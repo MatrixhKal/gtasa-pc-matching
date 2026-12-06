@@ -1062,10 +1062,6 @@ bool PortWindowPollEvent(PortEvent *event)
                 SDL_GL_MakeCurrent(window, context);
                 SDL_ShowWindow(window);
                 SDL_RestoreWindow(window);
-                int w, h;
-                SDL_GL_GetDrawableSize(window, &w, &h);
-                if (w > 0 && h > 0)
-                    glViewport(0, 0, w, h);
             }
             return true;
 
