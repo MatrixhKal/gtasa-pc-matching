@@ -9,6 +9,8 @@ import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
+
 /**
  * SDL's activity with the on-screen gamepad on top. The launcher (GateActivity)
  * writes the player's settings to SharedPreferences and to launcher.conf, which
@@ -27,10 +29,14 @@ public class GameActivity extends SDLActivity {
 
         SharedPreferences prefs = getSharedPreferences(LauncherSettings.PREFS, MODE_PRIVATE);
         if (mLayout != null && prefs.getBoolean(LauncherSettings.KEY_CONTROLS, true)) {
+            // the player's own button images: PNG files in "controls" inside the game folder
+            File textureDir = new File(
+                    prefs.getString(LauncherSettings.KEY_DIR, LauncherSettings.DEFAULT_DIR), "controls");
             controls = new TouchControlsView(this,
                     prefs.getInt(LauncherSettings.KEY_CONTROL_SCALE, 100) / 100f,
                     prefs.getInt(LauncherSettings.KEY_CONTROL_OPACITY, 55) / 100f,
-                    prefs.getInt(LauncherSettings.KEY_LOOK_SENSITIVITY, 100) / 100f);
+                    prefs.getInt(LauncherSettings.KEY_LOOK_SENSITIVITY, 100) / 100f,
+                    textureDir);
             mLayout.addView(controls,
                     new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
