@@ -1,20 +1,25 @@
 package mu.alma.gtasa.port;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The on-screen PlayStation pad, drawn over SDL's surface.
@@ -45,6 +50,10 @@ import java.util.List;
  * shoulder and stick buttons disappear so a stray tap can't press a game control. A new
  * touch, a lost pointer, the activity pausing, losing focus or being hidden all release every
  * button and centre every stick, so a missed ACTION_UP can't leave CJ walking.
+ *
+ * Custom looks: PNG files in a folder the player chooses (the game folder's "controls")
+ * replace the drawn buttons and sticks, one file per control, and anything without a file
+ * keeps the default look. See loadTextures for the file names.
  */
 public class TouchControlsView extends View {
 
@@ -81,6 +90,10 @@ public class TouchControlsView extends View {
     private static final float LOOK_GAIN_X = 1.0f;
     private static final float LOOK_GAIN_Y = 1.0f;
 
+    private static final String TAG = "TouchControls";
+    // custom images are shrunk (by powers of two) until their longest side is at most this
+    private static final int TEXTURE_MAX_SIZE = 512;
+
     private static final int FORWARD = 0, BACK = 1, LEFT = 2, RIGHT = 3;
     private static final int[][] MENU_KEYS = {
             {KeyEvent.KEYCODE_DPAD_UP},
@@ -107,6 +120,11 @@ public class TouchControlsView extends View {
         float x, y, r;
         int pointerId = -1;
         boolean pressed;
+
+        // the player's own images, loaded in the background; null draws the default look
+        volatile Bitmap texture;         // <name>.png
+        volatile Bitmap texturePressed;  // <name>_pressed.png, optional
+        volatile Bitmap textureMenu;     // <name>_menu.png, optional: used in the front-end
 
         Control(String label, int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr,
                 int symbol, boolean pill) {
@@ -141,6 +159,9 @@ public class TouchControlsView extends View {
     private final Paint symbolPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path symbolPath = new Path();
     private final RectF pillRect = new RectF();
+    private final Paint texturePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF textureRect = new RectF();
+    private volatile Bitmap stickBaseTexture, stickKnobTexture;
 
     // the left stick: it appears where the thumb lands, inside the screen
     private float stickX, stickY, stickRadius, knobX, knobY;
@@ -162,9 +183,17 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "PS PAD 1.0.5";
+    private static final String BUILD_TAG = "PS PAD 1.0.6";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
+        this(context, scale, opacity, lookSensitivity, null);
+    }
+
+    /**
+     * @param textureDir the folder with the player's own button images (PNG), or null for none
+     */
+    public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
+                             File textureDir) {
         super(context);
         this.scale = scale;
         this.opacity = opacity;
@@ -207,6 +236,8 @@ public class TouchControlsView extends View {
 
         labelPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+
+        loadTextures(textureDir);
     }
 
     private Control add(String label, int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr,
@@ -276,6 +307,97 @@ public class TouchControlsView extends View {
         super.onWindowVisibilityChanged(visibility);
     }
 
+    // ---- custom textures -------------------------------------------------
+
+    /**
+     * Looks in dir for the player's own images, on a background thread so a slow card can't
+     * stall the game's start. Every file is optional:
+     *
+     *   cross.png circle.png square.png triangle.png   the face buttons
+     *   l1.png l2.png r1.png r2.png                    shoulders and triggers
+     *   select.png start.png l3.png r3.png             the rest
+     *   stick_base.png stick_knob.png                  the movement stick
+     *
+     * and for any button, <name>_pressed.png while it is held and <name>_menu.png while a
+     * menu is open (without them the normal image is used).
+     */
+    private void loadTextures(final File dir) {
+        if (dir == null)
+            return;
+        final List<Control> all = new ArrayList<Control>(controls);
+        Thread loader = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (!dir.isDirectory()) {
+                    Log.i(TAG, "no custom controls folder at " + dir);
+                    return;
+                }
+                int loaded = 0;
+                for (Control c : all) {
+                    String name = c.label.toLowerCase(Locale.ROOT);
+                    c.texture = loadBitmap(new File(dir, name + ".png"));
+                    c.texturePressed = loadBitmap(new File(dir, name + "_pressed.png"));
+                    c.textureMenu = loadBitmap(new File(dir, name + "_menu.png"));
+                    if (c.texture != null)
+                        loaded++;
+                }
+                stickBaseTexture = loadBitmap(new File(dir, "stick_base.png"));
+                stickKnobTexture = loadBitmap(new File(dir, "stick_knob.png"));
+                Log.i(TAG, "custom controls from " + dir + ": " + loaded + " buttons"
+                        + (stickBaseTexture != null ? ", stick base" : "")
+                        + (stickKnobTexture != null ? ", stick knob" : ""));
+                postInvalidate();
+            }
+        }, "touch-textures");
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    private static Bitmap loadBitmap(File file) {
+        if (!file.isFile())
+            return null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getPath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                Log.w(TAG, "not a readable image: " + file.getName());
+                return null;
+            }
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / sample > TEXTURE_MAX_SIZE)
+                sample *= 2;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(file.getPath(), options);
+        } catch (Throwable t) {
+            // a broken file or too little memory must never stop the game
+            Log.w(TAG, "could not load " + file.getName() + ": " + t);
+            return null;
+        }
+    }
+
+    /** The image to show for a button now, or null for the default look. */
+    private Bitmap textureFor(Control c) {
+        if (frontend && c.textureMenu != null)
+            return c.textureMenu;
+        if (c.pressed && c.texturePressed != null)
+            return c.texturePressed;
+        return c.texture;
+    }
+
+    /** Draws a bitmap as large as fits in the box around (cx, cy), keeping its proportions. */
+    private void drawTexture(Canvas canvas, Bitmap bitmap, float cx, float cy, float halfW,
+                             float halfH, float zoom, int alpha) {
+        float scale = Math.min(halfW * 2f / bitmap.getWidth(), halfH * 2f / bitmap.getHeight()) * zoom;
+        float hw = bitmap.getWidth() * scale * 0.5f;
+        float hh = bitmap.getHeight() * scale * 0.5f;
+        textureRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        texturePaint.setAlpha(alpha);
+        canvas.drawBitmap(bitmap, null, textureRect, texturePaint);
+    }
+
     // ---- drawing ---------------------------------------------------------
 
     @Override
@@ -290,6 +412,16 @@ public class TouchControlsView extends View {
         for (Control c : controls) {
             if (!c.visible(inVehicle, frontend))
                 continue;
+
+            // the player's own image, drawn in the button's area at the launcher's opacity;
+            // with no separate pressed image the normal one shrinks a little while held
+            Bitmap tex = textureFor(c);
+            if (tex != null) {
+                float zoom = (c.pressed && tex != c.texturePressed) ? 0.92f : 1f;
+                drawTexture(canvas, tex, c.x, c.y, c.pill ? c.r * 1.45f : c.r, c.r, zoom, a);
+                continue;
+            }
+
             int accent = accentColor(c);
             int ar = Color.red(accent), ag = Color.green(accent), ab = Color.blue(accent);
 
@@ -321,15 +453,28 @@ public class TouchControlsView extends View {
 
     private void drawStick(Canvas canvas, float cx, float cy, float radius, float kx, float ky,
                            float knobScale, int a) {
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(Color.argb((int) (a * 0.26f), 10, 12, 14));
-        canvas.drawCircle(cx, cy, radius, fill);
-        border.setStyle(Paint.Style.STROKE);
-        border.setStrokeWidth(Math.max(2f, radius * 0.045f));
-        border.setColor(Color.argb((int) (a * 0.52f), 235, 238, 240));
-        canvas.drawCircle(cx, cy, radius, border);
-        fill.setColor(Color.argb((int) (a * 0.62f), 240, 243, 245));
-        canvas.drawCircle(kx, ky, radius * knobScale, fill);
+        // the base fills a square as wide as the ring; the knob, one half as wide as the ring
+        Bitmap baseTexture = stickBaseTexture;
+        if (baseTexture != null) {
+            drawTexture(canvas, baseTexture, cx, cy, radius, radius, 1f, a);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb((int) (a * 0.26f), 10, 12, 14));
+            canvas.drawCircle(cx, cy, radius, fill);
+            border.setStyle(Paint.Style.STROKE);
+            border.setStrokeWidth(Math.max(2f, radius * 0.045f));
+            border.setColor(Color.argb((int) (a * 0.52f), 235, 238, 240));
+            canvas.drawCircle(cx, cy, radius, border);
+        }
+
+        Bitmap knobTexture = stickKnobTexture;
+        if (knobTexture != null) {
+            drawTexture(canvas, knobTexture, kx, ky, radius * 0.5f, radius * 0.5f, 1f, a);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb((int) (a * 0.62f), 240, 243, 245));
+            canvas.drawCircle(kx, ky, radius * knobScale, fill);
+        }
     }
 
     private void drawShape(Canvas canvas, Control c, Paint paint) {
