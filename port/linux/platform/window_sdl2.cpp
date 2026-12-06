@@ -1041,6 +1041,34 @@ bool PortWindowPollEvent(PortEvent *event)
         case SDL_QUIT:
             event->type = PORT_EVENT_QUIT;
             return true;
+
+        // Android sends these when the app goes to background / foreground,
+        // for example when the recent apps screen is opened.
+        // SDL does not always send MINIMIZED on Android, so we must
+        // handle the app lifecycle events explicitly.
+        case SDL_APP_WILLENTERBACKGROUND:
+        case SDL_APP_DIDENTERBACKGROUND:
+            event->type = PORT_EVENT_MINIMISED;
+            event->down = true; // App is in background, pause rendering
+            return true;
+
+        case SDL_APP_WILLENTERFOREGROUND:
+        case SDL_APP_DIDENTERFOREGROUND:
+            event->type = PORT_EVENT_MINIMISED;
+            event->down = false; // App is back in foreground, resume rendering
+            // The EGL surface is recreated by the system, so re-attach
+            // the GL context to the new surface before drawing again.
+            if (window && context) {
+                SDL_GL_MakeCurrent(window, context);
+                SDL_ShowWindow(window);
+                SDL_RestoreWindow(window);
+                int w, h;
+                SDL_GL_GetDrawableSize(window, &w, &h);
+                if (w > 0 && h > 0)
+                    glViewport(0, 0, w, h);
+            }
+            return true;
+
         case SDL_WINDOWEVENT:
             switch (sdl.window.event) {
             case SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -1049,14 +1077,25 @@ bool PortWindowPollEvent(PortEvent *event)
                 event->down = sdl.window.event == SDL_WINDOWEVENT_FOCUS_GAINED;
                 return true;
             case SDL_WINDOWEVENT_MINIMIZED:
-            case SDL_WINDOWEVENT_RESTORED:
+            case SDL_WINDOWEVENT_HIDDEN:
                 event->type = PORT_EVENT_MINIMISED;
-                event->down = sdl.window.event == SDL_WINDOWEVENT_MINIMIZED;
+                event->down = true; // Window is hidden, pause rendering
+                return true;
+            case SDL_WINDOWEVENT_RESTORED:
+            case SDL_WINDOWEVENT_SHOWN:
+            case SDL_WINDOWEVENT_EXPOSED:
+                event->type = PORT_EVENT_MINIMISED;
+                event->down = false; // Window is visible again, resume rendering
                 return true;
             case SDL_WINDOWEVENT_SIZE_CHANGED:
-                // full screen, the window is the desktop's size and the camera keeps the mode's
-                if (windowFullScreen)
-                    break;
+                // On desktop fullscreen the window size never changes,
+                // but on Android the system resizes the window to 0x0
+                // when the recent apps screen is opened. Ignore only
+                // the invalid 0x0 size and forward the real size.
+                if (windowFullScreen) {
+                    if (sdl.window.data1 <= 0 || sdl.window.data2 <= 0)
+                        break;
+                }
                 event->type = PORT_EVENT_RESIZE;
                 event->x = sdl.window.data1;
                 event->y = sdl.window.data2;
@@ -1072,7 +1111,8 @@ bool PortWindowPollEvent(PortEvent *event)
             event->key = TranslateKey(sdl.key.keysym);
             return true;
         case SDL_MOUSEMOTION: {
-            // WM_MOUSEMOVE's position is in the client area, which on PC is the mode's size
+            // Mouse position is in client coordinates, which on PC
+            // match the current video mode size. Convert it to game coordinates.
             event->type = PORT_EVENT_MOUSE_MOVE;
             event->x = sdl.motion.x;
             event->y = sdl.motion.y;
@@ -1084,11 +1124,12 @@ bool PortWindowPollEvent(PortEvent *event)
             return true;
         }
         case SDL_MOUSEWHEEL:
-            // DirectInput's lZ is in WHEEL_DELTA units (120 a notch)
+            // DirectInput reports wheel movement in WHEEL_DELTA units (120 per notch).
             wheelSinceRead += sdl.wheel.y * 120;
             break;
-        // hot-plug (#4641): a pad offered to the game was unplugged, or a game controller that isn't one yet was
-        // plugged in (SDL also sends these for the devices there at start, which are pads already)
+        // Hot-plug: a gamepad was connected or disconnected.
+        // SDL also sends these events for devices already present at startup,
+        // which are already registered as pads, so ignore those.
         case SDL_JOYDEVICEADDED:
             if (NotAGameController(sdl.jdevice.which) ||
                 IsPad(SDL_JoystickGetDeviceInstanceID(sdl.jdevice.which))) {
