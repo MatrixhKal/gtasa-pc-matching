@@ -25,8 +25,9 @@ import java.util.List;
  *
  *  - the left stick is the pad's left stick (analog movement; the value is scaled by where
  *    the thumb is, so a small push walks and a full push sprints),
- *  - the right stick is the pad's right stick: the camera turns while it is held off centre,
- *    exactly as on a PlayStation,
+ *  - there is no drawn right stick: dragging a finger anywhere on the right part of the
+ *    screen turns the camera, like a regular Android shooter. The drag's speed is fed to the
+ *    pad's right stick, so the game still sees an ordinary controller,
  *  - the face buttons are the PlayStation diamond: Triangle (jump / handbrake), Circle
  *    (enter / exit a vehicle), Cross (fire / accelerate) and Square (sprint / brake),
  *  - L1/R1 and L2/R2 sit where a DualShock's shoulders do: L2/R2 cycle weapons on foot and
@@ -71,10 +72,14 @@ public class TouchControlsView extends View {
     // look left and right, Select changes the camera, Start pauses, L3 ducks/honks and R3
     // looks behind.
     private static final float STICK_DEAD = 0.30f;   // the game's own pad dead zone
-    private static final float LOOK_DEAD = 0.26f;
     private static final float MENU_ON = 0.34f;
     private static final float MENU_OFF = 0.22f;
-    private static final float LOOK_RATE = 1.0f;     // right stick at full travel, before the launcher's slider
+
+    // touch look: the speed of a drag becomes the deflection of the pad's right stick
+    private static final float LOOK_FULL_SPEED = 1.2f;  // screen heights per second that give a full stick, at sensitivity 1
+    private static final float LOOK_SMOOTH = 0.35f;     // share of the previous frame kept, to hide touch jitter
+    private static final float LOOK_BOOST = 0.30f;      // skips the game's pad dead zone so a slow drag still turns the camera
+    private static final long LOOK_MIN_DT_NS = 4000000L, LOOK_MAX_DT_NS = 50000000L;
 
     private static final int FORWARD = 0, BACK = 1, LEFT = 2, RIGHT = 3;
     private static final int[][] MENU_KEYS = {
@@ -145,10 +150,54 @@ public class TouchControlsView extends View {
     private int leftAxisX, leftAxisY;
     private final boolean[] directionHeld = new boolean[4];
 
-    // the right stick: a fixed PlayStation stick in the look half of the screen
-    private float lookHomeX, lookHomeY, lookRadius, lookKnobX, lookKnobY;
+    // touch look: the finger's travel since the last frame, turned into a right stick value
     private int lookPointer = -1;
+    private float lookLastX, lookLastY;      // where the finger was at its last event
+    private float lookDx, lookDy;            // travel not yet handed to the game
+    private float lookOutX, lookOutY;        // the smoothed stick value, -1..1
+    private long lookLastFrameNs;
+    private float lookUnit = 1f;             // the screen's short side, in pixels
     private int rightAxisX, rightAxisY;
+
+    // runs once per frame while a finger is down on the look area. A drag only produces
+    // events while the finger moves, so this is what brings the stick back to centre as soon
+    // as the finger stops, and keeps the camera speed independent of the touch event rate.
+    private final Runnable lookTick = new Runnable() {
+        @Override
+        public void run() {
+            if (lookPointer == -1)
+                return;
+            long now = System.nanoTime();
+            long dt = Math.max(LOOK_MIN_DT_NS, Math.min(LOOK_MAX_DT_NS, now - lookLastFrameNs));
+            lookLastFrameNs = now;
+
+            float perSecond = 1e9f / dt;
+            float full = lookUnit * LOOK_FULL_SPEED;
+            float targetX = clamp1(lookDx * perSecond / full * lookSensitivity);
+            float targetY = clamp1(lookDy * perSecond / full * lookSensitivity);
+            lookDx = 0f;
+            lookDy = 0f;
+
+            lookOutX = lookOutX * LOOK_SMOOTH + targetX * (1f - LOOK_SMOOTH);
+            lookOutY = lookOutY * LOOK_SMOOTH + targetY * (1f - LOOK_SMOOTH);
+            setAxis(AXIS_RIGHT_X, lookAxisValue(lookOutX));
+            setAxis(AXIS_RIGHT_Y, lookAxisValue(lookOutY));
+
+            postOnAnimation(this);
+        }
+    };
+
+    private static float clamp1(float v) {
+        return Math.max(-1f, Math.min(1f, v));
+    }
+
+    private static int lookAxisValue(float v) {
+        float a = Math.abs(v);
+        if (a < 0.02f)
+            return 0;
+        float boosted = LOOK_BOOST + (1f - LOOK_BOOST) * a;
+        return (int) (Math.signum(v) * boosted * 32767f);
+    }
 
     private int leftTrigger = TRIGGER_RELEASED, rightTrigger = TRIGGER_RELEASED;
 
@@ -156,7 +205,7 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "PS PAD 1.0.3";
+    private static final String BUILD_TAG = "PS PAD 1.0.4";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         super(context);
@@ -229,13 +278,7 @@ public class TouchControlsView extends View {
             knobY = stickY;
         }
 
-        lookRadius = unit * 0.115f * scale;
-        lookHomeX = w * 0.665f;
-        lookHomeY = h * 0.775f;
-        if (lookPointer == -1) {
-            lookKnobX = lookHomeX;
-            lookKnobY = lookHomeY;
-        }
+        lookUnit = unit;
 
         // the PlayStation diamond: Triangle top, Circle right, Cross bottom, Square left
         float faceCx = w * 0.850f;
@@ -287,10 +330,6 @@ public class TouchControlsView extends View {
 
         // the left stick
         drawStick(canvas, stickX, stickY, stickRadius, knobX, knobY, 0.42f, a);
-        // the right stick: always shown in play, like the pad's, and its knob returns to the
-        // middle; the front-end does not use it, so it is hidden there
-        if (!frontend)
-            drawStick(canvas, lookHomeX, lookHomeY, lookRadius, lookKnobX, lookKnobY, 0.38f, a);
 
         // the buttons
         for (Control c : controls) {
@@ -524,12 +563,17 @@ public class TouchControlsView extends View {
             return;
         }
 
-        // everything else is the camera stick (but not behind a menu). It is fixed at its
-        // drawn home, like the pad's right stick; the thumb pushes it from there.
+        // everything else is touch look (but not behind a menu): drag anywhere to turn the camera
         if (!frontend && lookPointer == -1) {
             lookPointer = id;
-            lookKnobX = lookHomeX;
-            lookKnobY = lookHomeY;
+            lookLastX = x;
+            lookLastY = y;
+            lookDx = 0f;
+            lookDy = 0f;
+            lookOutX = 0f;
+            lookOutY = 0f;
+            lookLastFrameNs = System.nanoTime();
+            postOnAnimation(lookTick);
         }
     }
 
@@ -551,7 +595,7 @@ public class TouchControlsView extends View {
             if (id == stickPointer) {
                 updateStick(x, y);
             } else if (id == lookPointer) {
-                updateLook(x, y);
+                trackLook(x, y);
             }
         }
     }
@@ -605,8 +649,11 @@ public class TouchControlsView extends View {
 
     private void releaseLook() {
         lookPointer = -1;
-        lookKnobX = lookHomeX;
-        lookKnobY = lookHomeY;
+        removeCallbacks(lookTick);
+        lookDx = 0f;
+        lookDy = 0f;
+        lookOutX = 0f;
+        lookOutY = 0f;
         setAxis(AXIS_RIGHT_X, 0);
         setAxis(AXIS_RIGHT_Y, 0);
     }
@@ -676,28 +723,11 @@ public class TouchControlsView extends View {
         setAxis(AXIS_LEFT_Y, (int) (shownY * 32767f));
     }
 
-    private void updateLook(float x, float y) {
-        // the right stick is rate based: how far it is pushed is how fast the camera turns
-        float dx = (x - lookHomeX) / lookRadius;
-        float dy = (y - lookHomeY) / lookRadius;
-        float length = (float) Math.hypot(dx, dy);
-        float shownX = dx, shownY = dy;
-        if (length > 1f) {
-            shownX /= length;
-            shownY /= length;
-            length = 1f;
-        }
-        lookKnobX = lookHomeX + shownX * lookRadius * 0.62f;
-        lookKnobY = lookHomeY + shownY * lookRadius * 0.62f;
-
-        if (length < LOOK_DEAD) {
-            setAxis(AXIS_RIGHT_X, 0);
-            setAxis(AXIS_RIGHT_Y, 0);
-            return;
-        }
-        float rate = Math.min(1f, lookSensitivity * LOOK_RATE);
-        setAxis(AXIS_RIGHT_X, (int) (shownX * 32767f * rate));
-        setAxis(AXIS_RIGHT_Y, (int) (shownY * 32767f * rate));
+    private void trackLook(float x, float y) {
+        lookDx += x - lookLastX;
+        lookDy += y - lookLastY;
+        lookLastX = x;
+        lookLastY = y;
     }
 
     private void setAxis(int axis, int value) {
