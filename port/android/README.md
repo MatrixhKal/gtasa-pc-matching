@@ -298,6 +298,26 @@ errors.
 
 ## Release history
 
+### 1.0.3 — mission retry and skip
+
+- **Retry after a failed mission.** A dialog offers **Retry** and **Not now**.
+  Retry puts the player back on the mission's marker — taken when the mission's
+  intro turned the controls off, or the launch position when there was no
+  intro — and lets the main script's own trigger launch the mission again.
+- **Skip after three failures.** The same mission's third failure adds **Skip
+  mission**. It retries, then makes the mission script's own debug branch
+  (`IS_PS2_KEYBOARD_KEY_PRESSED PS2_KEY_S` → `mission_*_passed`) fire, so the
+  mission passes itself with its own rewards and cleanup. The failure count
+  resets when the mission is passed.
+- **The dialog waits** for the mission's fade and message, and is dropped if
+  the player is still wasted/busted, in a menu, or loading a save.
+- Version `1.0.3` (versionCode 15). Everything from 1.0.2 and earlier is
+  unchanged.
+
+The skip is a restart-and-pass, not a mid-mission checkpoint, and a mission
+whose pass label expects variables set earlier in the mission can still behave
+oddly; the log prints which mission index was skipped.
+
 ### 1.0.2 — the modloader port, stage 1
 
 - **Data-file merging.** `gta.dat`, `default.dat`, `handling.cfg`,
