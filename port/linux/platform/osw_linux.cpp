@@ -1694,6 +1694,16 @@ static void TraceGameRate()
         frames = CTimer::m_FrameCounter;
         return;
     }
+    // a new game (or a mission that resets the clock) puts the counters back: the unsigned differences below would
+    // underflow (one "3256329339.3 fps" line in a phone's log), and the second isn't a frame rate anyway
+    if (CTimer::m_FrameCounter < frames || CTimer::m_snTimeInMilliseconds < gameStart) {
+        start = now.QuadPart;
+        gameStart = CTimer::m_snTimeInMilliseconds;
+        nonClippedStart = CTimer::m_snTimeInMillisecondsNonClipped;
+        frames = CTimer::m_FrameCounter;
+        shortFrames = midFrames = longFrames = 0;
+        return;
+    }
     double real = (now.QuadPart - start) / 1e9;
     if (real < 1.0)
         return;
