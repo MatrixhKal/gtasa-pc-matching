@@ -1,11 +1,16 @@
 package mu.alma.gtasa.port;
 
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.app.AlertDialog;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.RelativeLayout;
+import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
 
@@ -21,6 +26,18 @@ public class GameActivity extends SDLActivity {
     private TouchControlsView controls;
     private AlertDialog missionDialog;
     private boolean missionDialogAnswered;
+
+    private TextView fpsView;
+    private final Handler fpsHandler = new Handler(Looper.getMainLooper());
+    private final Runnable fpsUpdate = new Runnable() {
+        @Override
+        public void run() {
+            if (fpsView == null)
+                return;
+            fpsView.setText(nativeFps() + " FPS");
+            fpsHandler.postDelayed(this, 500);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,10 +58,50 @@ public class GameActivity extends SDLActivity {
                     new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
+
+        if (mLayout instanceof RelativeLayout && prefs.getBoolean(LauncherSettings.KEY_FPS, true))
+            addFpsView((RelativeLayout) mLayout);
+    }
+
+    /**
+     * The frame rate the swap has presented (platform/window_sdl2.cpp counts it), over the game: a per-second
+     * counter drawn by the activity, so the renderer and the game's own text are untouched.
+     */
+    private void addFpsView(RelativeLayout layout) {
+        fpsView = new TextView(this);
+        fpsView.setText("-- FPS");
+        fpsView.setTextColor(0xFF9CCC65);
+        fpsView.setTextSize(13);
+        fpsView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        fpsView.setShadowLayer(2f, 1f, 1f, 0xFF000000);
+        fpsView.setPadding(dp(6), dp(2), dp(6), dp(2));
+        fpsView.setBackgroundColor(0x66000000);
+        fpsView.setClickable(false);
+        fpsView.setFocusable(false);
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        params.topMargin = dp(8);
+        params.rightMargin = dp(8);
+        layout.addView(fpsView, params);
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        fpsHandler.removeCallbacks(fpsUpdate);
+        if (fpsView != null)
+            fpsHandler.post(fpsUpdate);
     }
 
     @Override
     protected void onPause() {
+        fpsHandler.removeCallbacks(fpsUpdate);
         if (controls != null)
             controls.releaseAll();
         super.onPause();
@@ -127,6 +184,8 @@ public class GameActivity extends SDLActivity {
     private static native void nativeMissionSkip();
 
     private static native void nativeMissionDismiss();
+
+    private static native int nativeFps();
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
