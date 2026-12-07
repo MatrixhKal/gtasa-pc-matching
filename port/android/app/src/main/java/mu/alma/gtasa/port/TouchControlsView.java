@@ -10,6 +10,7 @@ import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -18,8 +19,10 @@ import android.view.View;
 import org.libsdl.app.SDLActivity;
 
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileReader;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -167,8 +170,16 @@ public class TouchControlsView extends View {
         final int padButton;       // -1 for a trigger axis
         final int triggerAxis;     // -1 for a button
         final int menuKey;         // 0: not used in the front-end
-        float nx, ny, nr;          // position and radius, as fractions of the screen
         final boolean pill;        // Start is a rounded bar
+
+        // position and radius per state, as fractions of the screen: the original HUD puts
+        // a widget in a different place in each state (the brake is not where the jump is)
+        final float[] nx = new float[3];
+        final float[] ny = new float[3];
+        final float[] nr = new float[3];
+        final float[] x = new float[3];
+        final float[] y = new float[3];
+        final float[] r = new float[3];
 
         // what it is in each state: the Android texture it is made of, a second texture laid
         // over it, and the text of the default look. Not shown if unset.
@@ -183,7 +194,6 @@ public class TouchControlsView extends View {
         boolean toggle;             // a tap switches it on, the next tap off (lock-on)
         boolean latched;            // a toggle that is on
 
-        float x, y, r;
         int pointerId = -1;
         boolean pressed;
 
@@ -193,10 +203,12 @@ public class TouchControlsView extends View {
             this.padButton = padButton;
             this.triggerAxis = triggerAxis;
             this.menuKey = menuKey;
-            this.nx = nx;
-            this.ny = ny;
-            this.nr = nr;
             this.pill = pill;
+            for (int state = 0; state < 3; state++) {
+                this.nx[state] = nx;
+                this.ny[state] = ny;
+                this.nr[state] = nr;
+            }
         }
 
         private Control state(int state, String base, String icon, String text) {
@@ -217,6 +229,14 @@ public class TouchControlsView extends View {
 
         Control menu(String base, String icon, String text) {
             return state(STATE_MENU, base, icon, text);
+        }
+
+        /** Where the control sits in one state; the other states keep their own places. */
+        Control pos(int state, float nx, float ny, float nr) {
+            this.nx[state] = nx;
+            this.ny[state] = ny;
+            this.nr[state] = nr;
+            return this;
         }
     }
 
@@ -260,8 +280,25 @@ public class TouchControlsView extends View {
     private boolean inVehicle;
     private boolean frontend;
 
+    // ---- the layout editor -----------------------------------------------
+    // The folder buttons.cfg lives in (null when the game has no controls folder), the
+    // built-in positions for RESET, and the finger that is moving or sizing a button.
+    private final File layoutDir;
+    private float[][] defaultX, defaultY, defaultR;
+    private boolean editing;
+    private int editState = STATE_FOOT;
+    private Control editControl;
+    private boolean editResize;
+    private int editPointer = -1;
+    private float editGrabX, editGrabY;
+    private final RectF chipRect = new RectF();
+    private final RectF[] editBarRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+    private final Paint editPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private String editNote;
+    private long editNoteUntil;
+
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.4";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.6";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -276,6 +313,7 @@ public class TouchControlsView extends View {
         this.scale = scale;
         this.opacity = opacity;
         this.lookSensitivity = lookSensitivity;
+        this.layoutDir = textureDir;
 
         setClickable(true);
         setFocusable(false);
@@ -286,82 +324,107 @@ public class TouchControlsView extends View {
         // place are separate controls, one per state, so each is pressed through the pad button
         // its action is on: on foot the big button fires, in a vehicle it accelerates.
 
+        // The original Android HUD's layout, from TouchDefaultPhoneWidescreen.cfg: its
+        // 640x448 coordinates as fractions (x/640, y/448), and its SCALE_* sizes (with the
+        // widescreen 0.85 factor) as radii over 448. On foot the right column is the phone,
+        // enter, fire and sprint; in a vehicle it is the camera, horn, exit, handbrake, fire,
+        // gas and brake. The buttons the original has no widget for (jump, aim, duck, the
+        // weapon triggers, camera on foot, pause, look behind) keep this HUD's positions, and
+        // the front-end keeps its own: the PC menus are not the mobile front-end.
+
         // lower right, the big button: fire on foot (its icon follows the weapon: fists, a
         // firearm, a melee weapon...), accelerate in a vehicle, OK in a menu
-        attackControl = add("attack", PAD_B, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
+        attackControl = add("attack", PAD_B, -1, KeyEvent.KEYCODE_ENTER, 0.9484f, 0.6920f, 0.0455f, false)
                 .foot("punch", null, "FIRE")
-                .menu("hud_check", null, "OK");
+                .menu("hud_check", null, "OK")
+                .pos(STATE_MENU, 0.8850f, 0.7350f, 0.0880f);
         attackControl.dynamicFoot = true;
-        add("accelerate", PAD_A, -1, 0, 0.885f, 0.735f, 0.088f, false)
+        add("accelerate", PAD_A, -1, 0, 0.9406f, 0.8482f, 0.0550f, false)
                 .vehicle("accelerate", null, "GAS");
 
         // inner right: run on foot (the icon turns to hud_swim in the water), fire the drive-by
         // in a vehicle
-        sprintControl = add("sprint", PAD_A, -1, 0, 0.715f, 0.805f, 0.068f, false)
+        sprintControl = add("sprint", PAD_A, -1, 0, 0.9422f, 0.8504f, 0.0550f, false)
                 .foot("sprint", null, "RUN");
         sprintControl.dynamicFoot = true;
-        add("carfire", PAD_B, -1, 0, 0.715f, 0.805f, 0.068f, false)
+        add("carfire", PAD_B, -1, 0, 0.8656f, 0.6920f, 0.0455f, false)
                 .vehicle("shoot", null, "FIRE");
 
-        // jump on foot, brake in a vehicle
-        add("jump", PAD_X, -1, 0, 0.735f, 0.600f, 0.058f, false)
+        // jump on foot, brake in a vehicle: the same place, left of sprint (where the original
+        // puts the brake)
+        add("jump", PAD_X, -1, 0, 0.8453f, 0.8504f, 0.0550f, false)
                 .foot("hud_crouch|crouch", null, "JUMP")
                 .vehicle("brake", null, "BRAKE");
 
         // get into a vehicle or out of it; back in a menu. The icon is the one the game
         // reports: hud_car, hud_bike, hud_boat, hud_plane, hud_drop_jetpack...
-        enterControl = add("enter", PAD_Y, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
+        enterControl = add("enter", PAD_Y, -1, KeyEvent.KEYCODE_ESCAPE, 0.9484f, 0.5491f, 0.0455f, false)
                 .foot("hud_car", null, "ENTER")
                 .vehicle("hud_car", null, "EXIT")
-                .menu("menu_back", null, "BACK");
+                .menu("menu_back", null, "BACK")
+                .pos(STATE_MENU, 0.8850f, 0.4700f, 0.0620f);
         enterControl.dynamicFoot = true;
         enterControl.dynamicVehicle = true;
 
         // lock on (a toggle: one tap holds R1 down and the next lets go, as on Android) on
         // foot, the handbrake in a vehicle
-        Control aim = add("aim", PAD_RIGHT_SHOULDER, -1, 0, 0.600f, 0.640f, 0.055f, false)
+        Control aim = add("aim", PAD_RIGHT_SHOULDER, -1, 0, 0.8656f, 0.6920f, 0.0455f, false)
                 .foot("hud_lockon", null, "AIM");
         aim.toggle = true;
-        add("handbrake", PAD_RIGHT_SHOULDER, -1, 0, 0.600f, 0.640f, 0.055f, false)
+        add("handbrake", PAD_RIGHT_SHOULDER, -1, 0, 0.9484f, 0.6920f, 0.0455f, false)
                 .vehicle("handbrake", null, "E-BRAKE");
 
         // the triggers: cycle weapons on foot, look left and right in a vehicle (in the tank
         // they are the turret's, with the hud_tank_left and hud_tank_right icons)
-        weaponPrevControl = add("weaponprev", -1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
+        weaponPrevControl = add("weaponprev", -1, AXIS_TRIGGER_LEFT, 0, 0.0750f, 0.2050f, 0.0500f, false)
                 .foot("hud_swapgun", null, "PREV")
                 .vehicle("leftshoot", null, "LOOK L");
         weaponPrevControl.dynamicVehicle = true;
-        weaponNextControl = add("weaponnext", -1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
+        weaponNextControl = add("weaponnext", -1, AXIS_TRIGGER_RIGHT, 0, 0.9250f, 0.2050f, 0.0500f, false)
                 .foot("hud_swapgun", null, "NEXT")
                 .vehicle("shoot", null, "LOOK R");
         weaponNextControl.dynamicVehicle = true;
 
         // the phone on foot
-        add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.075f, 0.075f, 0.045f, false)
+        add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.9469f, 0.4063f, 0.0455f, false)
                 .foot("hud_Cellphone", null, "PHONE");
 
         // pressing the left stick: duck on foot, the horn in a vehicle
-        add("duck", PAD_LEFT_STICK, -1, 0, 0.600f, 0.885f, 0.050f, false)
+        add("duck", PAD_LEFT_STICK, -1, 0, 0.6000f, 0.8850f, 0.0500f, false)
                 .foot("hud_crouch", null, "DUCK")
-                .vehicle("horn", null, "HORN");
+                .vehicle("horn", null, "HORN")
+                .pos(STATE_VEHICLE, 0.9594f, 0.4263f, 0.0323f);
 
         // the middle: change the camera, and pause (Start is "PAUSE" and a front-end key in a
         // menu; the Android HUD has no widget for either, so both are plain buttons)
-        add("camera", PAD_BACK, -1, 0, 0.440f, 0.085f, 0.040f, false)
+        add("camera", PAD_BACK, -1, 0, 0.4400f, 0.0850f, 0.0400f, false)
                 .foot("cam-toggle", null, "CAM")
-                .vehicle("cam-toggle", null, "CAM");
-        Control start = add("start", PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.560f, 0.085f, 0.034f, true)
+                .vehicle("cam-toggle", null, "CAM")
+                .pos(STATE_VEHICLE, 0.9578f, 0.3192f, 0.0323f);
+        Control start = add("start", PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.5600f, 0.0850f, 0.0340f, true)
                 .foot(null, null, "START")
                 .vehicle(null, null, "START")
                 .menu(null, null, "PAUSE");
         start.alwaysKey = true;
 
         // pressing the right stick looks behind (there is no widget texture for it)
-        add("lookback", PAD_RIGHT_STICK, -1, 0, 0.700f, 0.940f, 0.036f, false)
+        add("lookback", PAD_RIGHT_STICK, -1, 0, 0.7000f, 0.9400f, 0.0360f, false)
                 .foot(null, null, "LOOK")
                 .vehicle(null, null, "LOOK");
 
         // the player's changes to the above, before the images are looked for
+        // (the positions as built are the editor's RESET)
+        defaultX = new float[controls.size()][3];
+        defaultY = new float[controls.size()][3];
+        defaultR = new float[controls.size()][3];
+        for (int i = 0; i < controls.size(); i++) {
+            Control c = controls.get(i);
+            for (int state = 0; state < 3; state++) {
+                defaultX[i][state] = c.nx[state];
+                defaultY[i][state] = c.ny[state];
+                defaultR[i][state] = c.nr[state];
+            }
+        }
         if (textureDir != null)
             applyLayoutFile(new File(textureDir, LAYOUT_FILE));
 
@@ -385,8 +448,11 @@ public class TouchControlsView extends View {
      *   attack.foot = shoot              the texture of a button in a state (foot, vehicle, menu)
      *   sprint.foot = hud_circle + sprint  a texture with a second one laid over it
      *   phone.foot = none                not shown in that state
-     *   attack.pos = 0.885 0.735 0.088   centre x, centre y and radius, as fractions of the
-     *                                    screen's width, height and height
+     *   attack.pos = 0.9484 0.6920 0.0455  centre x, centre y and radius, as fractions of the
+     *                                    screen's width, height and height, in every state
+     *   attack.menu.pos = 0.885 0.735 0.088  the same place, in one state only (a later
+     *                                    attack.pos applies to all three, so the state lines
+     *                                    come after it)
      *
      * Without an attack.foot line the attack button follows the player's weapon (punch for
      * fists, shoot for a firearm, and so on), the sprint button turns to hud_swim in the
@@ -397,6 +463,11 @@ public class TouchControlsView extends View {
      * A texture name may list alternatives with "|" (the first that has a file is used).
      * The buttons are attack, accelerate, sprint, carfire, jump, enter, aim, handbrake,
      * weaponprev, weaponnext, phone, duck, camera, start and lookback.
+     *
+     * The EDIT chip at the bottom left opens a layout editor: drag a button to move it, drag
+     * the square at its top right to size it, SAVE writes the pos lines here. The state
+     * button switches between on foot, vehicle and menu, and RESET puts back the built-in
+     * positions.
      */
     private void applyLayoutFile(File file) {
         if (!file.isFile())
@@ -417,16 +488,38 @@ public class TouchControlsView extends View {
                 String[] parts = key.split("\\.");
                 Control c = null;
                 for (Control candidate : controls) {
-                    if (parts.length == 2 && candidate.id.equals(parts[0]))
+                    if (candidate.id.equals(parts[0]))
                         c = candidate;
                 }
                 if (c == null) {
                     Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
                     continue;
                 }
-                int state = parts[1].equals("foot") ? STATE_FOOT : parts[1].equals("vehicle")
-                        ? STATE_VEHICLE : parts[1].equals("menu") ? STATE_MENU : -1;
-                if (state != -1) {
+                // "attack.foot", "attack.vehicle", "attack.menu": a texture, or "none";
+                // "attack.pos": a place in every state; "attack.menu.pos": a place in one
+                if (parts[parts.length - 1].equals("pos")) {
+                    int state = parts.length == 2 ? -2 : parts.length == 3 ? stateOf(parts[1]) : -1;
+                    if (state == -1) {
+                        Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                        continue;
+                    }
+                    String[] numbers = value.split("\\s+");
+                    float nx = Float.parseFloat(numbers[0]);
+                    float ny = Float.parseFloat(numbers[1]);
+                    float nr = Float.parseFloat(numbers[2]);
+                    for (int s = 0; s < 3; s++) {
+                        if (state == -2 || state == s) {
+                            c.nx[s] = nx;
+                            c.ny[s] = ny;
+                            c.nr[s] = nr;
+                        }
+                    }
+                } else if (parts.length == 2) {
+                    int state = stateOf(parts[1]);
+                    if (state == -1) {
+                        Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                        continue;
+                    }
                     if (value.equalsIgnoreCase("none")) {
                         c.shown[state] = false;
                         if (state == STATE_FOOT)
@@ -445,11 +538,6 @@ public class TouchControlsView extends View {
                         if (c.text[state] == null)
                             c.text[state] = c.id.toUpperCase(Locale.ROOT);
                     }
-                } else if (parts[1].equals("pos")) {
-                    String[] numbers = value.split("\\s+");
-                    c.nx = Float.parseFloat(numbers[0]);
-                    c.ny = Float.parseFloat(numbers[1]);
-                    c.nr = Float.parseFloat(numbers[2]);
                 } else {
                     Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
                 }
@@ -487,10 +575,33 @@ public class TouchControlsView extends View {
             knobY = stickY;
         }
 
+        layoutControls(w, h);
+
+        // the editor's chip sits above the build tag, and its bar takes the tag's line
+        float tagSize = Math.max(16f, w * 0.020f);
+        float chipH = Math.max(40f, tagSize * 1.2f);
+        float chipW = Math.max(tagSize * 2.4f, chipH * 1.8f);
+        chipRect.set(w * 0.022f, h * 0.985f - tagSize * 1.25f - chipH,
+                w * 0.022f + chipW, h * 0.985f - tagSize * 1.25f);
+        float barW = Math.min(w * 0.125f, chipH * 3.1f);
+        float barH = chipH;
+        float barY = h * 0.985f - barH * 0.55f;
+        float gap = Math.max(4f, w * 0.010f);
+        for (int i = 0; i < editBarRects.length; i++) {
+            float left = w * 0.022f + i * (barW + gap);
+            editBarRects[i].set(left, barY - barH * 0.5f, left + barW, barY + barH * 0.5f);
+        }
+    }
+
+    /** Places every button from its fractions: the size change and the editor's RESET both use it. */
+    private void layoutControls(int w, int h) {
+        float unit = Math.min(w, h);
         for (Control c : controls) {
-            c.x = w * c.nx;
-            c.y = h * c.ny;
-            c.r = unit * c.nr * scale;
+            for (int state = 0; state < 3; state++) {
+                c.x[state] = w * c.nx[state];
+                c.y[state] = h * c.ny[state];
+                c.r[state] = unit * c.nr[state] * scale;
+            }
         }
     }
 
@@ -748,6 +859,12 @@ public class TouchControlsView extends View {
         super.onDraw(canvas);
         int a = (int) (opacity * 255f);
 
+        // the editor replaces the game's controls: no stick, no tag, one state at a time
+        if (editing) {
+            drawEditor(canvas, a);
+            return;
+        }
+
         // the left stick
         drawStick(canvas, stickX, stickY, stickRadius, knobX, knobY, 0.42f, a);
 
@@ -763,6 +880,22 @@ public class TouchControlsView extends View {
         labelPaint.setTextSize(Math.max(16f, getWidth() * 0.020f));
         labelPaint.setColor(Color.argb((int) (a * 0.62f), 156, 204, 101));
         canvas.drawText(BUILD_TAG, getWidth() * 0.022f, getHeight() * 0.985f, labelPaint);
+
+        // the way into the layout editor, just above the tag
+        editPaint.setStyle(Paint.Style.FILL);
+        editPaint.setColor(Color.argb((int) (a * 0.30f), 12, 16, 20));
+        canvas.drawRoundRect(chipRect, chipRect.height() * 0.32f, chipRect.height() * 0.32f, editPaint);
+        editPaint.setStyle(Paint.Style.STROKE);
+        editPaint.setStrokeWidth(Math.max(1.5f, chipRect.height() * 0.035f));
+        editPaint.setColor(Color.argb((int) (a * 0.55f), 156, 204, 101));
+        canvas.drawRoundRect(chipRect, chipRect.height() * 0.32f, chipRect.height() * 0.32f, editPaint);
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTextSize(chipRect.height() * 0.42f);
+        labelPaint.setColor(Color.argb((int) (a * 0.72f), 235, 238, 240));
+        Paint.FontMetrics chipFont = labelPaint.getFontMetrics();
+        canvas.drawText("EDIT", chipRect.centerX(),
+                chipRect.centerY() - (chipFont.ascent + chipFont.descent) * 0.5f, labelPaint);
+
         labelPaint.setTextAlign(Paint.Align.CENTER);
     }
 
@@ -793,13 +926,14 @@ public class TouchControlsView extends View {
         }
     }
 
-    private void drawShape(Canvas canvas, Control c, Paint paint) {
+    private void drawShape(Canvas canvas, Control c, int state, Paint paint) {
         if (c.pill) {
-            float halfW = c.r * 1.45f;
-            pillRect.set(c.x - halfW, c.y - c.r, c.x + halfW, c.y + c.r);
-            canvas.drawRoundRect(pillRect, c.r, c.r, paint);
+            float halfW = c.r[state] * 1.45f;
+            pillRect.set(c.x[state] - halfW, c.y[state] - c.r[state],
+                    c.x[state] + halfW, c.y[state] + c.r[state]);
+            canvas.drawRoundRect(pillRect, c.r[state], c.r[state], paint);
         } else {
-            canvas.drawCircle(c.x, c.y, c.r, paint);
+            canvas.drawCircle(c.x[state], c.y[state], c.r[state], paint);
         }
     }
 
@@ -816,52 +950,57 @@ public class TouchControlsView extends View {
         Bitmap pressedImage = c.pressed ? image(textureName, "_pressed") : null;
 
         texturePaint.setColorFilter(c.pressed && pressedImage == null ? PRESSED_TINT : null);
-        float halfW = c.pill ? c.r * 1.45f : c.r;
+        float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
 
         if (baseImage != null)
-            drawTexture(canvas, pressedImage != null ? pressedImage : baseImage, c.x, c.y, halfW,
-                    c.r, 1f, a);
+            drawTexture(canvas, pressedImage != null ? pressedImage : baseImage, c.x[state],
+                    c.y[state], halfW, c.r[state], 1f, a);
         else
-            drawDefaultLook(canvas, c, a);
+            drawDefaultLook(canvas, c, state, a);
 
         if (iconImage != null)
-            drawTexture(canvas, iconImage, c.x, c.y, halfW, c.r, 0.76f, a);
+            drawTexture(canvas, iconImage, c.x[state], c.y[state], halfW, c.r[state], 0.76f, a);
         else if (baseImage == null || iconName != null)
-            drawLabel(canvas, c, c.text[state], a);   // an image that is the whole button has no text
+            drawLabel(canvas, c, state, c.text[state], a);   // an image that is the whole button has no text
 
         texturePaint.setColorFilter(null);
     }
 
-    private void drawDefaultLook(Canvas canvas, Control c, int a) {
+    private void drawDefaultLook(Canvas canvas, Control c, int state, int a) {
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(Color.argb((int) (a * (c.pressed ? 0.55f : 0.30f)), 16, 18, 22));
-        drawShape(canvas, c, fill);
+        drawShape(canvas, c, state, fill);
 
         border.setStyle(Paint.Style.STROKE);
-        border.setStrokeWidth(Math.max(2f, c.r * 0.075f));
+        border.setStrokeWidth(Math.max(2f, c.r[state] * 0.075f));
         if (c.pressed)
             border.setColor(Color.argb(a, 153, 204, 153));
         else
             border.setColor(Color.argb((int) (a * 0.88f), 235, 238, 240));
-        drawShape(canvas, c, border);
+        drawShape(canvas, c, state, border);
     }
 
-    private void drawLabel(Canvas canvas, Control c, String label, int a) {
+    private void drawLabel(Canvas canvas, Control c, int state, String label, int a) {
         if (label == null)
             return;
-        float maxWidth = c.pill ? c.r * 2.55f : c.r * 1.55f;
-        float textSize = Math.min(c.r * 1.05f, maxWidth / (0.60f * Math.max(1, label.length())));
-        textSize = Math.max(c.r * 0.42f, textSize);
+        float maxWidth = c.pill ? c.r[state] * 2.55f : c.r[state] * 1.55f;
+        float textSize = Math.min(c.r[state] * 1.05f, maxWidth / (0.60f * Math.max(1, label.length())));
+        textSize = Math.max(c.r[state] * 0.42f, textSize);
         labelPaint.setTextSize(textSize);
         labelPaint.setColor(Color.argb(a, 245, 247, 248));
         Paint.FontMetrics f = labelPaint.getFontMetrics();
-        canvas.drawText(label, c.x, c.y - (f.ascent + f.descent) * 0.5f, labelPaint);
+        canvas.drawText(label, c.x[state], c.y[state] - (f.ascent + f.descent) * 0.5f, labelPaint);
     }
 
     // ---- touch -----------------------------------------------------------
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (editing) {
+            editTouch(event);
+            invalidate();
+            return true;
+        }
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 // A down starts a gesture. A held button whose finger Android never sent the end
@@ -898,13 +1037,20 @@ public class TouchControlsView extends View {
         float x = event.getX(index);
         float y = event.getY(index);
 
+        // the editor chip, below the buttons and above the tag: a tap opens the layout editor
+        if (chipRect.contains(x, y)) {
+            enterEditor();
+            return;
+        }
+
         // a button under the finger, nearest first
         Control hit = null;
         float best = Float.MAX_VALUE;
+        int state = stateIndex();
         for (Control c : controls) {
             if (!visible(c))
                 continue;
-            float distance = hitDistance(c, x, y);
+            float distance = hitDistance(c, state, x, y);
             if (distance <= 1.15f && distance < best) {
                 hit = c;
                 best = distance;
@@ -947,14 +1093,14 @@ public class TouchControlsView extends View {
         }
     }
 
-    private static float hitDistance(Control c, float x, float y) {
-        float dx = x - c.x;
-        float dy = y - c.y;
+    private static float hitDistance(Control c, int state, float x, float y) {
+        float dx = x - c.x[state];
+        float dy = y - c.y[state];
         if (c.pill) {
-            float halfW = c.r * 1.45f;
-            return Math.max(Math.abs(dx) / halfW, Math.abs(dy) / c.r);
+            float halfW = c.r[state] * 1.45f;
+            return Math.max(Math.abs(dx) / halfW, Math.abs(dy) / c.r[state]);
         }
-        return (float) Math.hypot(dx, dy) / c.r;
+        return (float) Math.hypot(dx, dy) / c.r[state];
     }
 
     private void pointerMove(MotionEvent event) {
@@ -1206,5 +1352,377 @@ public class TouchControlsView extends View {
         setAxis(AXIS_TRIGGER_LEFT, TRIGGER_RELEASED);
         setAxis(AXIS_TRIGGER_RIGHT, TRIGGER_RELEASED);
         postInvalidate();
+    }
+
+    // ---- the layout editor -----------------------------------------------
+
+    /** Opens the editor: the game's controls are let go, and the state in play is the one shown. */
+    private void enterEditor() {
+        releaseAll();
+        editing = true;
+        editState = stateIndex();
+        editControl = null;
+        editResize = false;
+        editPointer = -1;
+        note("drag a button to move it, its square to resize");
+        postInvalidate();
+    }
+
+    /** Leaves the editor: what was not saved stays in this run only. */
+    private void exitEditor() {
+        editing = false;
+        editControl = null;
+        editPointer = -1;
+        releaseAll();
+    }
+
+    private void editTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && editPointer != -1)
+                    break;
+                int index = event.getActionIndex();
+                float x = event.getX(index);
+                float y = event.getY(index);
+                for (int i = 0; i < editBarRects.length; i++) {
+                    if (editBarRects[i].contains(x, y)) {
+                        editBarAction(i);
+                        return;
+                    }
+                }
+
+                // the selected button's square first, then any button under the finger
+                Control hit = editControl;
+                boolean resize = hit != null && hit.shown[editState]
+                        && editHandleHit(hit, editState, x, y);
+                if (!resize) {
+                    hit = null;
+                    float best = Float.MAX_VALUE;
+                    for (Control c : controls) {
+                        if (!c.shown[editState])
+                            continue;
+                        float distance = hitDistance(c, editState, x, y);
+                        if (distance <= 1.15f && distance < best) {
+                            hit = c;
+                            best = distance;
+                        }
+                    }
+                    if (hit != null)
+                        resize = editHandleHit(hit, editState, x, y);
+                }
+                if (hit != null) {
+                    editControl = hit;
+                    editResize = resize;
+                    editPointer = event.getPointerId(index);
+                    editGrabX = x - hit.x[editState];
+                    editGrabY = y - hit.y[editState];
+                }
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (editPointer == -1 || editControl == null)
+                    break;
+                int index = event.findPointerIndex(editPointer);
+                if (index == -1)
+                    break;
+                float x = event.getX(index);
+                float y = event.getY(index);
+                Control c = editControl;
+                int w = getWidth();
+                int h = getHeight();
+                float unit = Math.min(w, h);
+                if (editResize) {
+                    // nr is before the launcher's size scale, so the on-screen radius the
+                    // finger asks for is divided by it too
+                    float r = (float) Math.hypot(x - c.x[editState], y - c.y[editState]);
+                    c.nr[editState] = clamp(r / (unit * scale), 0.020f, 0.300f);
+                } else {
+                    c.nx[editState] = clamp((x - editGrabX) / w, 0.015f, 0.985f);
+                    c.ny[editState] = clamp((y - editGrabY) / h, 0.015f, 0.985f);
+                }
+                c.x[editState] = w * c.nx[editState];
+                c.y[editState] = h * c.ny[editState];
+                c.r[editState] = unit * c.nr[editState] * scale;
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (event.getPointerId(event.getActionIndex()) == editPointer)
+                    editPointer = -1;
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                editPointer = -1;
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return value < min ? min : (value > max ? max : value);
+    }
+
+    /** The little square at the top right of a button, which sizes it. */
+    private static float editHandleHalf(Control c, int state) {
+        return Math.max(10f, c.r[state] * 0.30f);
+    }
+
+    private static boolean editHandleHit(Control c, int state, float x, float y) {
+        float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
+        float hx = c.x[state] + halfW * 0.85f;
+        float hy = c.y[state] - c.r[state] * 0.85f;
+        float half = editHandleHalf(c, state);
+        return Math.abs(x - hx) <= half && Math.abs(y - hy) <= half;
+    }
+
+    private void editBarAction(int index) {
+        switch (index) {
+            case 0:
+                saveLayout();
+                break;
+            case 1:
+                resetLayout();
+                break;
+            case 2:
+                editState = (editState + 1) % 3;
+                editControl = null;
+                editPointer = -1;
+                note("editing " + stateName(editState));
+                break;
+            case 3:
+                exitEditor();
+                break;
+            default:
+                break;
+        }
+        postInvalidate();
+    }
+
+    private static String stateName(int state) {
+        return state == STATE_VEHICLE ? "VEHICLE" : state == STATE_MENU ? "MENU" : "ON FOOT";
+    }
+
+    /** The name of a state in buttons.cfg ("foot", "vehicle", "menu"), or -1 for none. */
+    private static int stateOf(String name) {
+        return name.equals("foot") ? STATE_FOOT : name.equals("vehicle") ? STATE_VEHICLE
+                : name.equals("menu") ? STATE_MENU : -1;
+    }
+
+    private static String stateKey(int state) {
+        return state == STATE_VEHICLE ? "vehicle" : state == STATE_MENU ? "menu" : "foot";
+    }
+
+    /** The first state a control is shown in: the one its .pos line is written from. */
+    private static int firstShown(Control c) {
+        for (int state = 0; state < 3; state++) {
+            if (c.shown[state])
+                return state;
+        }
+        return STATE_FOOT;
+    }
+
+    /** Puts every button back where the constructor had it; SAVE writes the result. */
+    private void resetLayout() {
+        for (int i = 0; i < controls.size(); i++) {
+            Control c = controls.get(i);
+            for (int state = 0; state < 3; state++) {
+                c.nx[state] = defaultX[i][state];
+                c.ny[state] = defaultY[i][state];
+                c.nr[state] = defaultR[i][state];
+            }
+        }
+        layoutControls(getWidth(), getHeight());
+        note("reset to the built-in layout (tap SAVE to keep it)");
+    }
+
+    /**
+     * Writes buttons.cfg into the controls folder, keeping the player's texture lines and
+     * replacing only the positions. The editor's positions are what the next start reads.
+     */
+    private void saveLayout() {
+        if (layoutDir == null) {
+            note("no controls folder: the game has nowhere to save");
+            return;
+        }
+        if (!layoutDir.isDirectory() && !layoutDir.mkdirs()) {
+            note("could not create " + layoutDir);
+            return;
+        }
+
+        File file = new File(layoutDir, LAYOUT_FILE);
+        List<String> kept = new ArrayList<String>();
+        if (file.isFile()) {
+            BufferedReader reader = null;
+            try {
+                reader = new BufferedReader(new FileReader(file));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int hash = line.indexOf('#');
+                    String body = hash == -1 ? line : line.substring(0, hash);
+                    int equals = body.indexOf('=');
+                    String key = equals == -1 ? ""
+                            : body.substring(0, equals).trim().toLowerCase(Locale.ROOT);
+                    if (!key.endsWith(".pos") && line.trim().length() > 0)
+                        kept.add(line);
+                }
+            } catch (Exception e) {
+                note("could not read the old " + LAYOUT_FILE + ": " + e.getMessage());
+                return;
+            } finally {
+                if (reader != null) {
+                    try {
+                        reader.close();
+                    } catch (Exception ignored) {
+                        // nothing to do
+                    }
+                }
+            }
+        }
+
+        // a temp file, renamed when complete: a half-written buttons.cfg would lose the
+        // player's texture lines on the next start
+        File temp = new File(layoutDir, LAYOUT_FILE + ".tmp");
+        BufferedWriter writer = null;
+        try {
+            writer = new BufferedWriter(new FileWriter(temp));
+            writer.write("# positions written by the HUD editor (" + BUILD_TAG + ")\n");
+            writer.write("# id.pos = centre x, centre y, radius (fractions of the screen)\n");
+            writer.write("# id.foot.pos, id.vehicle.pos, id.menu.pos = that state only\n\n");
+            for (String line : kept) {
+                writer.write(line);
+                writer.newLine();
+            }
+            writer.newLine();
+            for (Control c : controls) {
+                int base = firstShown(c);
+                writer.write(c.id + ".pos = " + number(c.nx[base]) + " " + number(c.ny[base])
+                        + " " + number(c.nr[base]));
+                writer.newLine();
+                for (int state = 0; state < 3; state++) {
+                    if (state == base || !c.shown[state])
+                        continue;
+                    if (c.nx[state] == c.nx[base] && c.ny[state] == c.ny[base]
+                            && c.nr[state] == c.nr[base])
+                        continue;
+                    writer.write(c.id + "." + stateKey(state) + ".pos = " + number(c.nx[state])
+                            + " " + number(c.ny[state]) + " " + number(c.nr[state]));
+                    writer.newLine();
+                }
+            }
+            writer.close();
+            writer = null;
+            if (!temp.renameTo(file)) {
+                note("could not replace " + LAYOUT_FILE);
+                temp.delete();
+                return;
+            }
+            note("saved " + LAYOUT_FILE);
+        } catch (Exception e) {
+            note("could not save: " + e.getMessage());
+            temp.delete();
+        } finally {
+            if (writer != null) {
+                try {
+                    writer.close();
+                } catch (Exception ignored) {
+                    // nothing to do
+                }
+            }
+        }
+    }
+
+    private static String number(float value) {
+        return String.format(Locale.US, "%.4f", value);
+    }
+
+    /** A line above the bar that fades after a few seconds. */
+    private void note(String text) {
+        editNote = text;
+        editNoteUntil = SystemClock.uptimeMillis() + 3500L;
+        postInvalidateDelayed(3600L);
+    }
+
+    private void drawEditor(Canvas canvas, int a) {
+        int state = editState;
+
+        // every button of the state being arranged
+        for (Control c : controls) {
+            if (c.shown[state])
+                drawButton(canvas, c, state, a);
+        }
+
+        // outlines, the selected one in green with the resize square
+        for (Control c : controls) {
+            if (!c.shown[state])
+                continue;
+            boolean selected = c == editControl;
+            border.setStyle(Paint.Style.STROKE);
+            border.setStrokeWidth(Math.max(1.5f, c.r[state] * 0.035f));
+            border.setColor(selected ? Color.argb(a, 156, 204, 101)
+                    : Color.argb((int) (a * 0.55f), 235, 238, 240));
+            drawShape(canvas, c, state, border);
+            if (selected) {
+                float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
+                float hx = c.x[state] + halfW * 0.85f;
+                float hy = c.y[state] - c.r[state] * 0.85f;
+                float half = editHandleHalf(c, state);
+                editPaint.setStyle(Paint.Style.FILL);
+                editPaint.setColor(Color.argb((int) (a * 0.85f), 156, 204, 101));
+                canvas.drawRect(hx - half, hy - half, hx + half, hy + half, editPaint);
+                editPaint.setStyle(Paint.Style.STROKE);
+                editPaint.setStrokeWidth(Math.max(1.5f, half * 0.16f));
+                editPaint.setColor(Color.argb(a, 245, 247, 248));
+                canvas.drawRect(hx - half, hy - half, hx + half, hy + half, editPaint);
+            }
+        }
+
+        // the title, and the selected button's numbers above the bar
+        float unit = Math.min(getWidth(), getHeight());
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTextSize(Math.max(14f, unit * 0.022f));
+        labelPaint.setColor(Color.argb((int) (a * 0.90f), 235, 238, 240));
+        canvas.drawText("HUD EDITOR \u2014 drag to move, square to resize",
+                getWidth() * 0.5f, getHeight() * 0.045f, labelPaint);
+
+        labelPaint.setTextAlign(Paint.Align.LEFT);
+        labelPaint.setTextSize(Math.max(12f, unit * 0.018f));
+        float infoY = editBarRects[0].top - labelPaint.getTextSize() * 0.7f;
+        if (editControl != null) {
+            labelPaint.setColor(Color.argb((int) (a * 0.85f), 156, 204, 101));
+            canvas.drawText(editControl.id + "   x " + number(editControl.nx[state]) + "   y "
+                            + number(editControl.ny[state]) + "   r " + number(editControl.nr[state]),
+                    getWidth() * 0.022f, infoY, labelPaint);
+        }
+
+        // the bar: SAVE, RESET, the state, DONE
+        String[] labels = {"SAVE", "RESET", stateName(state), "DONE"};
+        for (int i = 0; i < editBarRects.length; i++) {
+            RectF rect = editBarRects[i];
+            editPaint.setStyle(Paint.Style.FILL);
+            editPaint.setColor(Color.argb((int) (a * (i == 0 ? 0.55f : 0.34f)),
+                    i == 0 ? 46 : 12, i == 0 ? 74 : 16, i == 0 ? 46 : 20));
+            canvas.drawRoundRect(rect, rect.height() * 0.28f, rect.height() * 0.28f, editPaint);
+            editPaint.setStyle(Paint.Style.STROKE);
+            editPaint.setStrokeWidth(Math.max(1.5f, rect.height() * 0.035f));
+            editPaint.setColor(Color.argb((int) (a * 0.80f), 156, 204, 101));
+            canvas.drawRoundRect(rect, rect.height() * 0.28f, rect.height() * 0.28f, editPaint);
+            labelPaint.setTextAlign(Paint.Align.CENTER);
+            labelPaint.setTextSize(rect.height() * 0.42f);
+            labelPaint.setColor(Color.argb(a, 245, 247, 248));
+            Paint.FontMetrics font = labelPaint.getFontMetrics();
+            canvas.drawText(labels[i], rect.centerX(),
+                    rect.centerY() - (font.ascent + font.descent) * 0.5f, labelPaint);
+        }
+        labelPaint.setTextAlign(Paint.Align.LEFT);
+
+        // the note fades away on its own
+        if (editNote != null && SystemClock.uptimeMillis() < editNoteUntil) {
+            labelPaint.setTextSize(Math.max(12f, unit * 0.018f));
+            labelPaint.setColor(Color.argb((int) (a * 0.80f), 255, 235, 160));
+            canvas.drawText(editNote, getWidth() * 0.022f,
+                    infoY - labelPaint.getTextSize() * 1.5f, labelPaint);
+        }
+        labelPaint.setTextAlign(Paint.Align.CENTER);
     }
 }
