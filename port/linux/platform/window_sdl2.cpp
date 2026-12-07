@@ -550,6 +550,9 @@ const int standardSizes[][2] = {
     {640, 480},   {800, 600},   {1024, 768},  {1152, 864},  {1280, 720},  {1280, 768},  {1280, 800},
     {1280, 960},  {1280, 1024}, {1360, 768},  {1366, 768},  {1440, 900},  {1600, 900},  {1600, 1200},
     {1680, 1050}, {1920, 1080}, {1920, 1200}, {2560, 1440}, {2560, 1600}, {3840, 2160},
+    // the phone panels' 20:9, for a lower internal resolution that still fills the screen (the blit keeps the
+    // aspect: a 16:9 mode on a 20:9 phone has bars)
+    {1200, 540},  {1440, 648},  {1600, 720},  {1920, 864},
 };
 
 void AddMode(PortVideoMode *modes, int &count, int maxModes, int width, int height, int refreshRate)
