@@ -352,8 +352,9 @@ public class GateActivity extends Activity {
         int[][] common = {
                 {1920, 1080}, {1600, 900}, {1366, 768}, {1280, 720}, {1280, 800},
                 {1024, 768}, {960, 540}, {800, 600},
-                // 20:9, the phone panels' aspect: these fill the screen (16:9 gets bars)
-                {1920, 864}, {1600, 720}, {1440, 648}, {1200, 540},
+                // 20:9, the phone panels' aspect: these fill the screen (16:9 gets bars).
+                // 1080x486 is the lightest, about 800x600's pixels
+                {1920, 864}, {1600, 720}, {1440, 648}, {1200, 540}, {1080, 486},
         };
         for (int[] size : common)
             extra.add(size);
