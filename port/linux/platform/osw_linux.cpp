@@ -575,6 +575,9 @@ bool PortSelectDevice()
         if (!found && dialog.numModes > 0)
             dialog.mode = dialog.numModes - 1;
 #endif
+        // what the frame is drawn at, for a rate trace: the internal mode, scaled to the window if it is smaller
+        if (portRateTrace && dialog.mode >= 0 && dialog.mode < modeCount)
+            fprintf(stderr, "rate: video mode %dx%d\n", modes[dialog.mode].width, modes[dialog.mode].height);
     }
 
     char saved[32] = "";
@@ -1868,6 +1871,16 @@ int main(int argc, char **argv)
     uint32 lastState = ~0u;
     bool trace = getenv("GTASA_PORT_TRACE") != NULL;
     bool rateTrace = portRateTrace = getenv("GTASA_PORT_RATE") != NULL;
+    // the rate trace on Android, where the launcher can't set the process's environment: a rate.txt in the game's
+    // folder turns it on (main.c chdir's there before the game starts)
+    if (!rateTrace) {
+        FILE *marker = fopen("rate.txt", "r");
+        if (marker) {
+            fclose(marker);
+            rateTrace = portRateTrace = true;
+            fprintf(stderr, "rate: on (rate.txt)\n");
+        }
+    }
     int cmdShow = 1;  // WinMain's (SW_SHOWNORMAL): CreateVideoPlayer takes it and doesn't use it
 
     // the window and GL context only, then out (CI's check of the renderer's start with no game files)
