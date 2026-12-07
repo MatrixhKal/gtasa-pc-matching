@@ -1355,8 +1355,10 @@ void PortWindowSwap(bool vsync)
             interval = SDL_GL_SetSwapInterval(-1) == 0 ? -1 : 1;
         if (interval != -1 && SDL_GL_SetSwapInterval(interval) != 0)
             fprintf(stderr, "SDL2: swap interval %d: %s\n", interval, SDL_GetError());
-        else if (getenv("GTASA_PORT_TRACE"))
-            fprintf(stderr, "SDL2: swap interval %d\n", interval);
+        else
+            // one line per change: the swap's wait is the frame's, so a rate trace is read with it
+            fprintf(stderr, "SDL2: swap interval %d (%s)\n", interval,
+                    interval < 0 ? "vsync, adaptive" : interval > 0 ? "vsync" : "no vsync");
     }
     // the first swaps' errors (#4745): a surface that never shows (eglSwapBuffers failing on a window system its EGL
     // platform isn't) is a black window, said here once
