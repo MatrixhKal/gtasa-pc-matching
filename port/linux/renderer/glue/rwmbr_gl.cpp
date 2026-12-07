@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "../../platform/platform.h"
+#include "../../platform/imgui_overlay.h"
 #include "../OSWrapper/OS_BASE/OS/OSSystem.h"
 #include "fxaa_glsl.h"
 #include "renderer_glue.h"
@@ -586,6 +587,11 @@ void OS_ScreenSwapBuffers()
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             Screenshot(frame - 1, windowWidth, windowHeight, "window");
         }
+#if defined(GTASA_IMGUI)
+        // the debug overlay over the presented frame: it is drawn into the window (the game's
+        // frame is already blitted there), so it covers the bars too
+        PortImGuiRenderFrame(windowWidth, windowHeight);
+#endif
         Swap();
         // a new video mode's size or antialiasing's count, from the next frame on
         if (backWidth != (int)OS_ScreenGetWidth() || backHeight != (int)OS_ScreenGetHeight() ||
@@ -596,7 +602,15 @@ void OS_ScreenSwapBuffers()
         if (scissor)
             glEnable(GL_SCISSOR_TEST);
     } else
+    {
+#if defined(GTASA_IMGUI)
+        // no back buffer to blit (no GL ES 3.0): the game drew straight into the window
+        int width, height;
+        PortWindowGetDrawableSize(&width, &height);
+        PortImGuiRenderFrame(width, height);
+#endif
         Swap();
+    }
 }
 
 bool PortRendererCreateContext()

@@ -187,6 +187,13 @@ set(PLATFORM_SOURCES
 add_library(gtasa_platform OBJECT ${PLATFORM_SOURCES})
 target_link_libraries(gtasa_platform PRIVATE gtasa_port_flags SDL2::SDL2 openal)
 target_include_directories(gtasa_platform PRIVATE ${REPO_ROOT}/src/Game ${REPO_ROOT}/src/RenderWare)
+# Dear ImGui's overlay: window_sdl2.cpp queues its events and holds the game's input while it
+# is open, rwmbr_gl.cpp draws its windows over the presented frame. The overlay's own unit and
+# the library are built by the app's CMakeLists (port/android/app/src/main/cpp/CMakeLists.txt,
+# which fetches the sources by tools/fetch-imgui.sh); without the define both files are the
+# same as the Linux port's.
+target_compile_definitions(gtasa_platform PRIVATE GTASA_IMGUI)
+target_compile_definitions(gtasa_renderer PRIVATE GTASA_IMGUI)
 foreach(source ${PLATFORM_GAME_SOURCES})
     set_property(SOURCE ${source} APPEND PROPERTY COMPILE_OPTIONS ${GAME_CXX_OPTIONS})
 endforeach()
