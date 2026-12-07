@@ -43,6 +43,11 @@
 #include "Core/Pad.h"
 #include "Core/Main.h"
 #include "Core/player.h"
+#include "Peds/PlayerPed.h"
+#include "Peds/PedIntelligence.h"
+#include "Vehicles/Vehicle.h"
+#include "ModelInfo/VehicleModelInfo.h"
+#include "Core/ModelIds.h"
 #include "FrontEnd/Frontend.h"
 #include "FrontEnd/loadingscreen.h"
 #include "RwStuff/MemoryMgr.h"
@@ -1736,6 +1741,122 @@ extern "C" void __stack_chk_fail(void)
 #endif
 
 #if defined(__ANDROID__)
+// The icon the Android HUD's attack button shows for the player's weapon, numbered as
+// TouchControlsView's ATTACK_TEXTURES (the mobile build's WidgetButtonAttack.cpp).
+static int PadAttackIcon()
+{
+    CPlayerPed *player = FindPlayerPed(-1);
+    if (!player)
+        return 0;   // no player yet: the firearm icon
+    switch (player->GetWeapon()->GetWeaponType()) {
+    case WEAPONTYPE_UNARMED:
+    case WEAPONTYPE_PARACHUTE:
+        return 1;
+    case WEAPONTYPE_GRENADE:
+    case WEAPONTYPE_MOLOTOV:
+    case WEAPONTYPE_REMOTE_SATCHEL_CHARGE:
+        return 2;
+    case WEAPONTYPE_CHAINSAW:
+        return 3;
+    case WEAPONTYPE_KNIFE:
+        return 4;
+    case WEAPONTYPE_BASEBALLBAT:
+        return 5;
+    case WEAPONTYPE_DETONATOR:
+        return 6;
+    case WEAPONTYPE_SPRAYCAN:
+        return 7;
+    case WEAPONTYPE_TEARGAS:
+        return 8;
+    case WEAPONTYPE_EXTINGUISHER:
+        return 9;
+    case WEAPONTYPE_BRASSKNUCKLE:
+        return 10;
+    case WEAPONTYPE_FLAMETHROWER:
+        return 11;
+    case WEAPONTYPE_SHOVEL:
+        return 12;
+    case WEAPONTYPE_NIGHTVISION:
+    case WEAPONTYPE_INFRARED:
+        return 13;
+    case WEAPONTYPE_DILDO1:
+    case WEAPONTYPE_DILDO2:
+        return 14;
+    case WEAPONTYPE_VIBE1:
+    case WEAPONTYPE_VIBE2:
+        return 15;
+    case WEAPONTYPE_FLOWERS:
+        return 16;
+    case WEAPONTYPE_CANE:
+        return 17;
+    case WEAPONTYPE_POOL_CUE:
+        return 18;
+    case WEAPONTYPE_GOLFCLUB:
+        return 19;
+    case WEAPONTYPE_KATANA:
+        return 20;
+    case WEAPONTYPE_NIGHTSTICK:
+        return 21;
+    default:
+        return 0;   // firearms
+    }
+}
+
+// The icon the Android HUD's enter/exit button shows, numbered as TouchControlsView's
+// VEHICLE_TEXTURES (the mobile build's WidgetButtonEnterCar.cpp): the player's vehicle
+// type, or the jetpack while flying one.
+static int PadVehicleIcon()
+{
+    CPlayerPed *player = FindPlayerPed(-1);
+    if (!player)
+        return 0;   // hud_car
+    if (player->GetPedIntelligence() && player->GetPedIntelligence()->GetTaskJetPack())
+        return 1;   // hud_drop_jetpack
+    CVehicle *vehicle = FindPlayerVehicle(-1, false);
+    if (!vehicle)
+        return 0;   // on foot: the default enter icon
+    if (vehicle->GetModelIndex() == MODEL_VORTEX)
+        return 2;   // hud_boat
+    switch (vehicle->GetVehicleType()) {
+    case VEHICLE_TYPE_MONSTERTRUCK:
+        return 3;
+    case VEHICLE_TYPE_QUADBIKE:
+    case VEHICLE_TYPE_BIKE:
+        return 4;
+    case VEHICLE_TYPE_HELI:
+        return 5;
+    case VEHICLE_TYPE_PLANE:
+    case VEHICLE_TYPE_FAKE_PLANE:
+        return 6;
+    case VEHICLE_TYPE_BOAT:
+        return 2;
+    case VEHICLE_TYPE_TRAIN:
+        return 7;
+    case VEHICLE_TYPE_BMX:
+        return 8;
+    case VEHICLE_TYPE_TRAILER:
+        return 9;
+    default:
+        return 0;   // hud_car
+    }
+}
+
+// The sprint button's texture changes to the swim one in the water (the mobile build's
+// WidgetRegionSprint.cpp).
+static int PadSwimming()
+{
+    CPlayerPed *player = FindPlayerPed(-1);
+    return player && player->GetPedIntelligence() && player->GetPedIntelligence()->GetTaskSwim() ? 1 : 0;
+}
+
+// In the tank the look buttons are the turret's, drawn with hud_tank_left and hud_tank_right
+// (the mobile build's WIDGET_VEHICLE_TURRET_LEFT and _RIGHT).
+static int PadTank()
+{
+    CVehicle *vehicle = FindPlayerVehicle(-1, false);
+    return vehicle && vehicle->GetModelIndex() == MODEL_RHINO ? 1 : 0;
+}
+
 // SDL2's Android activity calls SDL_main, which calls this (port/android/app/src/main/cpp/main.c)
 extern "C" int gtasa_main(int argc, char **argv)
 #else
@@ -1877,8 +1998,11 @@ int main(int argc, char **argv)
             if (trace && gGameState != lastState)
                 fprintf(stderr, "game state %u\n", (unsigned)(lastState = gGameState));
 #if defined(__ANDROID__)
-            // The on-screen pad follows the game: on foot, in a vehicle, or in a menu. Only changes cross into Java;
-            // SDL_AndroidSendMessage posts them to GameActivity.onUnhandledMessage.
+            // The on-screen pad follows the game: on foot, in a vehicle, or in a menu, with the
+            // attack button's icon and the enter/exit one changing with the weapon and the
+            // vehicle. Only changes cross into Java; SDL_AndroidSendMessage posts them to
+            // GameActivity.onUnhandledMessage (bit 0 vehicle, 1 menu, 2-6 attack icon,
+            // 7-10 enter/exit icon, 11 in the water, 12 in the tank).
             {
                 static int padState = -1;
                 int now = 0;
@@ -1886,6 +2010,12 @@ int main(int argc, char **argv)
                     now |= 1;
                 if (gGameState == GS_FRONTEND || FrontEndMenuManager.m_field5c)
                     now |= 2;
+                if (gGameState == GS_PLAYING_GAME) {
+                    now |= PadAttackIcon() << 2;
+                    now |= PadVehicleIcon() << 7;
+                    now |= PadSwimming() << 11;
+                    now |= PadTank() << 12;
+                }
                 if (now != padState) {
                     padState = now;
                     SDL_AndroidSendMessage(0x8001, now);
