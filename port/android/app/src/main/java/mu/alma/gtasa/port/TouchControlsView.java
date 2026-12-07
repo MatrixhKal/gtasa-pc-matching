@@ -261,7 +261,7 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.3";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.4";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -864,10 +864,11 @@ public class TouchControlsView extends View {
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                // A down starts a gesture. Anything still marked held is a touch Android never
-                // sent the end of: let it go before this one starts, or a lost up leaves CJ
-                // walking on his own.
-                releaseAll();
+                // A down starts a gesture. A held button whose finger Android never sent the end
+                // of is let go before this one starts, or a lost up leaves CJ walking on his own.
+                // A latched toggle (the aim lock) has no finger of its own and stays on: a tap
+                // anywhere must not turn it off.
+                releaseHeld();
                 pointerDown(event, event.getActionIndex());
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -1170,6 +1171,24 @@ public class TouchControlsView extends View {
             else
                 SDLActivity.onNativeKeyUp(key);
         }
+    }
+
+    /**
+     * Lets go of buttons and pointers a lost touch left held, as a new gesture starts. A
+     * latched toggle (the aim lock) is not a finger of its own and stays on until its button
+     * is tapped again, so a tap anywhere else does not turn it off.
+     */
+    private void releaseHeld() {
+        for (Control c : controls) {
+            if (c.pointerId != -1 || (c.pressed && !c.latched)) {
+                releaseHard(c);
+                c.pointerId = -1;
+            }
+        }
+        if (stickPointer != -1)
+            releaseStick();
+        if (lookPointer != -1)
+            releaseLook();
     }
 
     /** Releases everything: called when the game pauses, loses focus, or opens a menu. */
