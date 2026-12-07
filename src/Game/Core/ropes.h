@@ -37,11 +37,6 @@ enum
 // (CRopes::aRopes). Real names unknown: Android has the literals
 #define ROPE_NUM_POINTS 32  // real name unknown
 #define MAX_ROPES 8  // real name unknown
-#if defined(GTA_FIXES)
-// what m_WinchDisabled (the wait after a winch lets go before it picks anything up) counts instead of frames (CRope::
-// Update, #4956): PC's frame at its 25 fps
-#define ROPE_WINCH_DISABLED_FRAME_MS 40
-#endif
 
 // 0x328 bytes: CRopes::aRopes' stride
 class CRope

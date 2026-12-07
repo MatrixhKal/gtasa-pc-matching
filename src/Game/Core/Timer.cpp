@@ -39,10 +39,6 @@ static uint64 oldTimerValue;
 static uint64 suspendTimerValue;
 TimerDefinition timerDef;
 #if defined(GTA_FIXES)
-// UpdateVariables' least time step, 0.01, in milliseconds (a step is 20 ms): 0.2 ms, 5,000 frames a second (#4956)
-static const double LEAST_TIME_STEP_MILLISECONDS = 0.01 * 20.0;
-#endif
-#if defined(GTA_FIXES)
 // The fractions of a millisecond the clocks have still to add (#4937, UpdateVariables): m_snTimeInMilliseconds',
 // m_snTimeInMillisecondsNonClipped's and m_snTimeInMillisecondsPauseMode's
 static double gTimeFraction;
@@ -138,21 +134,6 @@ void CTimer::Update()
     m_snPreviousTimeInMillisecondsNonClipped = m_snTimeInMillisecondsNonClipped;
 
     uint64 time = timerDef.GetTime();
-
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). UpdateVariables gives a frame
-    // shorter than its least time step (0.01) that step, so from about 5,000 fps on everything on the time step ran
-    // ahead of real time: a cutscene's clock, camera path and animations ran ahead of its audio (Sweet's Girl's first
-    // cutscene ended 2.3 s early at 5,300 fps headless, the intro 11 s), and so did the fades and the physics. A frame
-    // that short waits here for the rest of the step, as a frame limit of about 5,000 fps would. The pauses and the
-    // camera's snapshot, which have no least step, don't wait
-    if (!m_UserPause && !m_CodePause && !CSpecialFX::bSnapShotActive && ms_fTimeScale > 0.0f)
-    {
-        const double leastElapsed = LEAST_TIME_STEP_MILLISECONDS * timerDef.millisecondRatio / ms_fTimeScale;
-        while ((double)(time - oldTimerValue) < leastElapsed)
-            time = timerDef.GetTime();
-    }
-#endif
 
     float timeElapsed;
 

@@ -613,11 +613,6 @@ void CAutomobile::SetupSuspensionLines()
     }
 }
 
-#if defined(GTA_FIXES)
-// the hydraulics' counter's step (#4956): PC's 25 fps frame, 40 ms
-#define HYDRAULIC_COUNTER_INTERVAL_MS 40
-#endif
-
 /* PC's (done): the standard length is multiplied in each arm, (upper - lower) * mult (`*=` in each arm makes cl pick the
    constant and multiply once); the stopped limits are (1.0f - HYDRAULIC_CRAWL_LENGTH_MULT) * fStdLength * 0.5f from the
    standard ones (Android folds it to 0.15f); the lowering test is `< ACTIVE_COUNTER + 1` (`cmp cx, 3Dh; jae`, where
@@ -730,34 +725,6 @@ void CAutomobile::HydraulicControl()
     }
 
     bool bResetHistory = false;
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The counter that keeps the
-    // hydraulics up counts frames: once the car is still, it drops by one a frame from ACTIVE_COUNTER (after the stick)
-    // or CRAWL_COUNTER (after driving), and at 0 the car sinks to its parked height. So the shorter the frame, the
-    // sooner it sinks: a Savanna stayed up 2.4 s after the stick at 25 fps, 0.49 at 140 and 0.06 at 1000, and 0.76 s
-    // after stopping at 25 fps, 0.14 at 140 and 0.02 at 1000. Here the counter moves only on a frame that starts a
-    // new 40 ms (PC's 25 fps frame) of the game clock, so it counts 40 ms; at 25 fps nothing changes
-    bool bHydraulicsTick = CTimer::GetTimeInMilliseconds() / HYDRAULIC_COUNTER_INTERVAL_MS !=
-                           CTimer::GetPreviousTimeInMilliseconds() / HYDRAULIC_COUNTER_INTERVAL_MS;
-    if (m_nSuspensionHydraulics < CRAWL_COUNTER && fPrevSpeed > MAX_RESTING_SPEED && GetGasPedal() != 0.0f)
-    {
-        if (m_nSuspensionHydraulics == 0)
-        {
-            m_nSuspensionHydraulics = CRAWL_COUNTER;
-            m_VehicleAudioEntity.AddAudioEvent(AUDIO_EVENT_SUSPENSION_ON, 0.0f);
-            bResetHistory = true;
-        }
-        else if (bHydraulicsTick)
-            m_nSuspensionHydraulics++;
-    }
-    else if (m_nSuspensionHydraulics > 0 && m_nSuspensionHydraulics < ACTIVE_COUNTER + 1 &&
-             fPrevSpeed < MAX_LOWER_SPEED && bHydraulicsTick)
-    {
-        m_nSuspensionHydraulics--;
-        if (m_nSuspensionHydraulics == 0)
-            m_VehicleAudioEntity.AddAudioEvent(AUDIO_EVENT_SUSPENSION_OFF, 0.0f);
-    }
-#else
     if (m_nSuspensionHydraulics < CRAWL_COUNTER && fPrevSpeed > MAX_RESTING_SPEED && GetGasPedal() != 0.0f)
     {
         if (m_nSuspensionHydraulics == 0)
@@ -776,7 +743,6 @@ void CAutomobile::HydraulicControl()
         if (m_nSuspensionHydraulics == 0)
             m_VehicleAudioEntity.AddAudioEvent(AUDIO_EVENT_SUSPENSION_OFF, 0.0f);
     }
-#endif
 
     if (pPlayerPed && pPlayerPed->GetPadFromPlayer()->HornJustDown())
     {
@@ -872,12 +838,7 @@ void CAutomobile::HydraulicControl()
 
         if (m_nSuspensionHydraulics >= JACKED_COUNTER)
         {
-#if defined(GTA_FIXES)
-            // the jacked count's 4 steps, 40 ms each, as above
-            if (m_nSuspensionHydraulics < JACKED_COUNTER + 4 && bHydraulicsTick)
-#else
             if (m_nSuspensionHydraulics < JACKED_COUNTER + 4)
-#endif
                 m_nSuspensionHydraulics++;
 
             for (i = 0; i < MAX_WHEELS; i++)
@@ -1494,11 +1455,6 @@ void CAutomobile::dmgDrawCarCollidingParticles(const CVector &DamagePosition, fl
     }
 }
 
-#if defined(GTA_FIXES)
-// a burning heli's or plane's smoke, a 25 fps frame (#4956): PC's one particle a frame, on every other frame
-#define BURNING_SMOKE_PUFFS_PER_FRAME 1
-#endif
-
 void CAutomobile::ProcessCarOnFireAndExplode(bool8 forceExplode)
 {
     uint8 EngineDamage = Damage.GetEngineStatus();
@@ -1563,13 +1519,7 @@ void CAutomobile::ProcessCarOnFireAndExplode(bool8 forceExplode)
                         }
                     }
 
-#if defined(GTA_FIXES)
-                    // A fix of PC's own frame-rate dependence (#4956): a burning heli's or plane's smoke, one particle
-                    // every other frame in PC, every other 25 fps frame of the game clock here (fx.h)
-                    if (FxParticlesThisFrame(BURNING_SMOKE_PUFFS_PER_FRAME, this) > 0 && (FX_FRAME_COUNTER % 2) == 0)
-#else
                     if (EVERY_N_FRAMES(2))
-#endif
                     {
                         CVector pos = GetPosition();
                         CVector vel;
@@ -1608,17 +1558,7 @@ void CAutomobile::ProcessCarOnFireAndExplode(bool8 forceExplode)
                 else if (GetModelIndex() != MODEL_RCBARON && GetModelIndex() != MODEL_RCRAIDER && GetModelIndex() != MODEL_RCGOBLIN &&
                          GetModelIndex() != MODEL_RCBANDIT && GetModelIndex() != MODEL_RCTIGER)
                 {
-#if defined(GTA_FIXES)
-                    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). A burning
-                    // plane or helicopter that isn't the player's throws out an explosion on 3 frames in 250, so the
-                    // faster the frame rate, the more: 11 in 40 s at 25 fps, 92 at 140, 672 uncapped. Here the chance
-                    // is drawn every 40 ms of the game clock, PC's frame at its 25 fps
-                    if (CTimer::GetTimeInMilliseconds() / BURNING_AIRCRAFT_EXPLOSION_FRAME_MS !=
-                            CTimer::GetPreviousTimeInMilliseconds() / BURNING_AIRCRAFT_EXPLOSION_FRAME_MS &&
-                        CGeneral::GetRandomNumberInRange(0, 250) < 3)
-#else
                     if (CGeneral::GetRandomNumberInRange(0, 250) < 3)
-#endif
                     {
                         CExplosion::AddExplosion(this, pEntityThatSetUsOnFire, EXP_TYPE_ROCKET, GetPosition(), 0, true,
                                                  -1.0f, false);
@@ -3082,12 +3022,6 @@ void CAutomobile::ProcessBuoyancy()
     }
 }
 
-#if defined(GTA_FIXES)
-// the speed under which a car in neutral is held still, a time step (#4956): 0.005 a frame at PC's 25 fps, a frame of
-// 2.0 of time step
-#define RESTING_SPEED_LIMIT_PER_TIME_STEP 0.0025f
-#endif
-
 /* PC's: the taxi light, mobile-only, is gone; the model switch is an if-chain (firetruck, tank, the moving collision
    models, tow trucks, then hydraulics and the boost jump); the bomb is
    used on CarGunJustDown; the suspension ratio loop is a do-while (cl unrolls the for); bSkipPhysics is set after the
@@ -3225,30 +3159,6 @@ void CAutomobile::ProcessControl()
             fDistanceLimit = 0.005f;
         }
 
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). A car with no driver goes
-        // to sleep (its physics skipped) once it has been still for more than 10 frames, still being its speeds,
-        // averaged over about two frames, under limits times the time step and a frame's travel under a fixed
-        // distance: 440 ms at 25 fps, 79 ms at 140, with speed limits that tighten and a travel limit that loosens as
-        // the frame rate goes up. So a car woken still on the runway and lifted 2 m 200 ms later fell at 25 fps but
-        // stayed up in the air from 60 fps. Here the test is 25 fps's whatever the
-        // frame: its speed limits at 2.0 of time step, a 25 fps frame's share of its distance, the average's half kept
-        // a 25 fps frame, and the count moves only on a frame that starts a new 40 ms of the game clock; at 25 fps
-        // nothing changes
-        float fAverageKept = CMaths::Pow(STATIC_TEST_AVERAGE_KEPT, CTimer::GetTimeStep() / STATIC_TEST_FRAME_TIME_STEP);
-        m_vecAverageMoveSpeed = m_vecAverageMoveSpeed * fAverageKept + m_vecMoveSpeed * (1.0f - fAverageKept);
-        m_vecAverageTurnSpeed = m_vecAverageTurnSpeed * fAverageKept + m_vecTurnSpeed * (1.0f - fAverageKept);
-        if (((m_vecAverageMoveSpeed.MagnitudeSqr()) <= CMaths::Sqr(fMoveSpeedLimit * STATIC_TEST_FRAME_TIME_STEP) &&
-             (m_vecAverageTurnSpeed.MagnitudeSqr()) <= CMaths::Sqr(fTurnSpeedLimit * STATIC_TEST_FRAME_TIME_STEP) &&
-             GetDistanceTravelled() < fDistanceLimit * CTimer::GetTimeStep() / STATIC_TEST_FRAME_TIME_STEP &&
-             !(GetDamageImpulseMagnitude() > 0.0f && GetDamageEntity() && GetDamageEntity()->GetIsTypePed()) &&
-             !(m_nPhysicalFlags.bIsInWater && (GetPosition() - TheCamera.GetPosition()).MagnitudeSqr() < 2500.0f)) ||
-            bForceStatic)
-        {
-            if (CTimer::GetTimeInMilliseconds() / STATIC_TEST_FRAME_MS !=
-                CTimer::GetPreviousTimeInMilliseconds() / STATIC_TEST_FRAME_MS)
-                m_nNoOfStaticFrames++;
-#else
         m_vecAverageMoveSpeed = (m_vecAverageMoveSpeed + m_vecMoveSpeed) / 2.0f;
         m_vecAverageTurnSpeed = (m_vecAverageTurnSpeed + m_vecTurnSpeed) / 2.0f;
         // each MagnitudeSqr() bracketed, as libGTASA's columns show (docs/symptoms/2026-11-14-1327-*)
@@ -3260,7 +3170,6 @@ void CAutomobile::ProcessControl()
             bForceStatic)
         {
             m_nNoOfStaticFrames++;
-#endif
             if (m_nNoOfStaticFrames > 10 || bForceStatic)
             {
                 if (!CCarCtrl::MapCouldMoveInThisArea(GetPosition().x, GetPosition().y))
@@ -3864,26 +3773,10 @@ void CAutomobile::ProcessControl()
         m_vecMoveFriction = CVector(0.0f, 0.0f, 0.0f);
         m_vecTurnFriction = CVector(0.0f, 0.0f, 0.0f);
     }
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). With no throttle, a car is
-    // stopped dead on any frame its speed is under 0.005 (0.25 m/s) on all three axes, but what its springs and
-    // gravity add to the speed in a frame goes with the time step, so the shorter the frame, the less the speed can
-    // grow past the limit before the next stop: at high frame rates a car freezes wherever its bounce slows down, not
-    // where the springs hold it. A Savanna dropped onto the runway came to rest 13.40 m up at 25 fps, 13.50 at 60 and
-    // 140 and 13.22 from 300 fps, and its hydraulics' jump and tilt start from there (a jump 0.81 m high at 25 fps,
-    // 1.54 uncapped). Here the limit is 25 fps's to the time step's share of it, so a car is stopped where one 25 fps
-    // frame's forces couldn't move it; at 25 fps nothing changes
-    else if (!bSkipPhysics && (GetGasPedal() == 0.0f || GetStatus() == STATUS_WRECKED) &&
-             CMaths::Abs(m_vecMoveSpeed.x) < RESTING_SPEED_LIMIT_PER_TIME_STEP * CTimer::GetTimeStep() &&
-             CMaths::Abs(m_vecMoveSpeed.y) < RESTING_SPEED_LIMIT_PER_TIME_STEP * CTimer::GetTimeStep() &&
-             CMaths::Abs(m_vecMoveSpeed.z) < RESTING_SPEED_LIMIT_PER_TIME_STEP * CTimer::GetTimeStep() &&
-             !(GetDamageImpulseMagnitude() > 0.0f && GetDamageEntity() == FindPlayerPed()))
-#else
     else if (!bSkipPhysics && (GetGasPedal() == 0.0f || GetStatus() == STATUS_WRECKED) &&
              CMaths::Abs(m_vecMoveSpeed.x) < 0.005f && CMaths::Abs(m_vecMoveSpeed.y) < 0.005f &&
              CMaths::Abs(m_vecMoveSpeed.z) < 0.005f &&
              !(GetDamageImpulseMagnitude() > 0.0f && GetDamageEntity() == FindPlayerPed()))
-#endif
     {
         // "!(... && ... != 0.0f)": on arm64 the plane's throttle test branches away on "!=" (b.ne, then b), and the
         // branch frequencies move forceExplode's reload into the wheel count loop as in the original
@@ -6072,12 +5965,6 @@ int32 CAutomobile::ProcessEntityCollision(CEntity *pEntity, CColPoint *aColPoint
     }
 }
 
-#if defined(GTA_FIXES)
-// the handbrake rear steer's smoothing a time step (#4956): HB_REARSTEER_TURN_FRAC and HB_REARSTEER_RETURN_FRAC (0.9) kept
-// a frame at PC's 25 fps, per time step (their square root, a 25 fps frame being 2.0 of time step)
-#define HB_REARSTEER_FRAC_PER_TIME_STEP 0.9486833f
-#endif
-
 // PC steers with the mouse where Android has GetNewSteeringAmt (written from the asm, below), compares the pedals against
 // 150.0f, squares the steering (keeping its sign) before scaling it by the lock, and clamps the steering with Min first
 void CAutomobile::ProcessControlInputs(uint8 CtrlNum)
@@ -6255,27 +6142,11 @@ void CAutomobile::ProcessControlInputs(uint8 CtrlNum)
         // GetIsHandbrakeOn(), which hides the test from the first instcombine, and GetSteerAngle(), whose load EarlyCSE
         // forwards from SetSteerAngle()'s store: both go through CVehicle. Reading the bitfield or m_fSteerAngle
         // directly gives the inverted select; arm64's code is the same either way
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The rear wheels of a
-        // HF_HANDBRAKE_REARWHEELSTEER vehicle (the Rhino and the monster trucks among them) follow the steering while
-        // the handbrake is held and straighten after it, keeping 0.9 of their angle a frame, not a time step, so the
-        // higher the frame rate, the sooner they turn and come back: a Monster's rear wheels took 0.92 s to reach 90% of
-        // their lock at 25 fps and 0.33 at 300, and 0.90 s to straighten at 25 fps against 0.07 at 300. Here they keep
-        // HB_REARSTEER_FRAC_PER_TIME_STEP a time step, raised to the time step, so at 25 fps nothing changes
-        {
-            float fKeep = CMaths::Pow(HB_REARSTEER_FRAC_PER_TIME_STEP, CTimer::GetTimeStep());
-            if (GetIsHandbrakeOn())
-                Set2ndSteerAngle(fKeep * Get2ndSteerAngle() - (1.0f - fKeep) * GetSteerAngle());
-            else
-                Set2ndSteerAngle(fKeep * Get2ndSteerAngle());
-        }
-#else
         if (GetIsHandbrakeOn())
             Set2ndSteerAngle(HB_REARSTEER_TURN_FRAC * Get2ndSteerAngle() -
                              (1.0f - HB_REARSTEER_TURN_FRAC) * GetSteerAngle());
         else
             Set2ndSteerAngle(HB_REARSTEER_RETURN_FRAC * Get2ndSteerAngle());
-#endif
     }
 
     if (m_nVehicleFlags.bComedyControls)
@@ -8394,11 +8265,6 @@ void CAutomobile::DoSoftGroundResistance(uint32 &nProcContFlags)
    the geometry flag first; the hydraulic force is multiplied in both arms; the speed tests take CMaths::Abs of the
    forward speed again (an out-of-line call); the wheel ratio loops compare with BILLS_EXTENSION_LIMIT and the roll's
    tests with 1.0f (== as an integer compare) */
-#if defined(GTA_FIXES)
-// the roll back onto the wheels a time step (#4956): ROLL_ONTO_WHEELS_FORCE (doubled for a car no player drives) a frame
-// at PC's 25 fps, a frame being 2.0 of time step
-#define ROLL_ONTO_WHEELS_PER_TIME_STEP 0.5f
-#endif
 void CAutomobile::ProcessSuspension()
 {
     float aWheelSpringForces[MAX_WHEELS] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -8535,14 +8401,6 @@ void CAutomobile::ProcessSuspension()
         fSpeedLimit = 0.04f;
         fRollForce *= 2.0f;
     }
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC rolls a car stuck on its
-    // side back onto its wheels with a turn of ROLL_ONTO_WHEELS_FORCE a frame, so the higher the frame rate, the harder
-    // it's thrown: an Infernus rolled back up at 180 degrees a second at 25 fps, 240 at 140, and at 300 fps it went on
-    // over onto its roof; uncapped (1100 degrees a second) it rolled over and over. Here the roll is per time step,
-    // PC's push a 25 fps frame of 2.0 of time step, so at 25 fps nothing changes
-    fRollForce *= CTimer::GetTimeStep() * ROLL_ONTO_WHEELS_PER_TIME_STEP;
-#endif
 
     // roll a car stuck on its side (only one side's wheels touching, nearly stopped) back onto its wheels
     if (fForwardSpeed < fSpeedLimit && m_aWheelRatios[FRONT_LEFT_WHEEL] == 1.0f &&
@@ -8587,10 +8445,6 @@ void CAutomobile::ProcessSuspension()
         }
     }
 }
-#if defined(GTA_FIXES)
-// the burnout's turn a time step (#4956): PC's push a frame at its 25 fps, a frame being 2.0 of time step
-#define BURNOUT_PUSH_PER_TIME_STEP 0.5f
-#endif
 // PC's is compiled without optimisation
 #pragma optimize("", off)
 void CAutomobile::ProcessCarWheelPair(int32 nWheel1, int32 nWheel2, float fSteerAngle, CVector *aWheelSpeeds,
@@ -8619,19 +8473,7 @@ void CAutomobile::ProcessCarWheelPair(int32 nWheel1, int32 nWheel2, float fSteer
             fAdhesiveScalar = 0.0f;
             float fBurnoutRotForce = BURNOUT_STEER_MULT * m_fTurnMass * CMaths::Min(1.0f, 3000.0f / m_fTurnMass);
             // the force and the point are swapped (kept as the original has them)
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC turns a car in a
-            // burnout (gas and brake held at a standstill, the steering turned) with this push a frame, not a time
-            // step, so the higher the frame rate, the faster it spins on the spot: an Infernus turned 176 degrees in 4
-            // s at 25 fps, 265 at 140, 512 at 300 and over 1,400 uncapped. Here the push is per time step, PC's a 25
-            // fps frame (a frame of 2.0 of time step), all of it: the force and the point being swapped, the force (the
-            // wheel's offset) is what's scaled, as the turn it gives also has a part the steering doesn't scale. The
-            // front tyres' grip in a burnout is per time step too (ProcessWheel). At 25 fps nothing changes
-            ApplyTurnForce(aWheelOffsets[nWheel1] * (CTimer::GetTimeStep() * BURNOUT_PUSH_PER_TIME_STEP),
-                           m_fSteerAngle * fBurnoutRotForce * GetMatrix().GetRight());
-#else
             ApplyTurnForce(aWheelOffsets[nWheel1], m_fSteerAngle * fBurnoutRotForce * GetMatrix().GetRight());
-#endif
         }
         else if (!(hFlagsLocal & HF_NOS_INSTALLED) && mod_HandlingManager.IsRearWheelDrive(pHandling->nVehicleID))
         {
@@ -8804,33 +8646,6 @@ void CAutomobile::ProcessCarWheelPair(int32 nWheel1, int32 nWheel2, float fSteer
     {
         if (m_aWheelCounts[nWheel1] <= 0.0f)
         {
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC spins a wheel off
-            // the ground up by 0.1 (back by 0.05) a frame with the throttle on and slows it by 0.95 a frame with it
-            // off, so in a jump the wheels went 12 times faster at 300 fps and stopped in 0.15 s, not 1.8. Here
-            // they're so much a time step and Pow(0.9746794, time step), PC's values a frame at its 25 fps (a frame of
-            // 2.0 of time step), so at 25 fps nothing changes
-            if (bDriveWheels && fDriveForce != 0.0f)
-            {
-                if (fDriveForce > 0.0f)
-                {
-                    if (m_aWheelAngularVelocity[nWheel1] < 1.0f)
-                        m_aWheelAngularVelocity[nWheel1] -= WHEEL_AIR_SPIN_UP_PER_TIME_STEP * CTimer::GetTimeStep();
-                }
-                else
-                {
-                    if (m_aWheelAngularVelocity[nWheel1] > -1.0f)
-                        m_aWheelAngularVelocity[nWheel1] += WHEEL_AIR_SPIN_BACK_PER_TIME_STEP * CTimer::GetTimeStep();
-                }
-                m_aWheelPitchAngles[nWheel1] += m_aWheelAngularVelocity[nWheel1] * CTimer::GetTimeStep();
-            }
-            else
-            {
-                m_aWheelAngularVelocity[nWheel1] *=
-                    CMaths::Pow(WHEEL_AIR_SPIN_SLOW_PER_TIME_STEP, CTimer::GetTimeStep());
-                m_aWheelPitchAngles[nWheel1] += m_aWheelAngularVelocity[nWheel1] * CTimer::GetTimeStep();
-            }
-#else
             if (bDriveWheels && fDriveForce != 0.0f)
             {
                 if (fDriveForce > 0.0f)
@@ -8850,34 +8665,10 @@ void CAutomobile::ProcessCarWheelPair(int32 nWheel1, int32 nWheel2, float fSteer
                 m_aWheelAngularVelocity[nWheel1] *= 0.95f;
                 m_aWheelPitchAngles[nWheel1] += m_aWheelAngularVelocity[nWheel1] * CTimer::GetTimeStep();
             }
-#endif
         }
 
         if (m_aWheelCounts[nWheel2] <= 0.0f)
         {
-#if defined(GTA_FIXES)
-            // as the first wheel's (#4956)
-            if (bDriveWheels && fDriveForce != 0.0f)
-            {
-                if (fDriveForce > 0.0f)
-                {
-                    if (m_aWheelAngularVelocity[nWheel2] < 1.0f)
-                        m_aWheelAngularVelocity[nWheel2] -= WHEEL_AIR_SPIN_UP_PER_TIME_STEP * CTimer::GetTimeStep();
-                }
-                else
-                {
-                    if (m_aWheelAngularVelocity[nWheel2] > -1.0f)
-                        m_aWheelAngularVelocity[nWheel2] += WHEEL_AIR_SPIN_BACK_PER_TIME_STEP * CTimer::GetTimeStep();
-                }
-                m_aWheelPitchAngles[nWheel2] += m_aWheelAngularVelocity[nWheel2] * CTimer::GetTimeStep();
-            }
-            else
-            {
-                m_aWheelAngularVelocity[nWheel2] *=
-                    CMaths::Pow(WHEEL_AIR_SPIN_SLOW_PER_TIME_STEP, CTimer::GetTimeStep());
-                m_aWheelPitchAngles[nWheel2] += m_aWheelAngularVelocity[nWheel2] * CTimer::GetTimeStep();
-            }
-#else
             if (bDriveWheels && fDriveForce != 0.0f)
             {
                 if (fDriveForce > 0.0f)
@@ -8897,7 +8688,6 @@ void CAutomobile::ProcessCarWheelPair(int32 nWheel1, int32 nWheel2, float fSteer
                 m_aWheelAngularVelocity[nWheel2] *= 0.95f;
                 m_aWheelPitchAngles[nWheel2] += m_aWheelAngularVelocity[nWheel2] * CTimer::GetTimeStep();
             }
-#endif
         }
     }
 }

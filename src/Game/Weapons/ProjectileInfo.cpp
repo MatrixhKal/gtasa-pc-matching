@@ -452,11 +452,6 @@ void CProjectileInfo::RemoveProjectile(CProjectileInfo *pProjInfo, CProjectile *
     delete pProj;
 }
 
-#if defined(GTA_FIXES)
-// a rocket's trail, particles a metre of a 25 fps frame's flight (#4956): PC's one a metre of a frame's, at least one
-#define ROCKET_TRAIL_PARTICLES_PER_METRE 1.0f
-#endif
-
 // Updates every active projectile: the elasticity damping, the teargas, the rockets' smoke trail, the timeout and each
 // type's own movement and collision tests (an if chain where Android has a switch; PC's heat seeker is a projectile
 // type of its own with flare decoys). Matched with three invented parts (the first two accepted as readable on
@@ -530,18 +525,7 @@ void CProjectileInfo::Update()
                         if (CTimer::GetTimeInMilliseconds() >
                             pProjInfo->m_fTimeExpires - PROJECTILE_TEARGAS_GAS_TIME_LEFT)
                         {
-#if defined(GTA_FIXES)
-                            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The
-                            // 1 in 10 chance of a choking damage event (1 health each, CWorld::SetPedsChoking) is
-                            // drawn every frame, so the gas hurts faster the higher the frame rate: a ped 1.5 m from a
-                            // canister lost 25-37 health at 25 fps and died in 8.3 s at 140 fps, 2.8 s uncapped. Here
-                            // it's drawn once every 40 ms of the game clock, PC's frame at its 25 fps
-                            if (CTimer::GetTimeInMilliseconds() / PROJECTILE_TEARGAS_FRAME_MS !=
-                                    CTimer::GetPreviousTimeInMilliseconds() / PROJECTILE_TEARGAS_FRAME_MS &&
-                                CGeneral::GetRandomNumberInRange(0, 100) < 10)
-#else
                             if (CGeneral::GetRandomNumberInRange(0, 100) < 10)
-#endif
                                 CWorld::SetPedsChoking(pProj->GetPosition().x, pProj->GetPosition().y,
                                                        pProj->GetPosition().z, PROJECTILE_TEARGAS_RADIUS,
                                                        pProjInfo->m_pEntProjectileOwner);
@@ -555,14 +539,7 @@ void CProjectileInfo::Update()
                     FxPrtMult_c fxMults(0.3f, 0.3f, 0.3f, 0.3f, 0.5f, 1.0f, 0.08f);
                     CVector moveVec = pProj->m_vecMoveSpeed * CTimer::GetTimeStep();
                     float rocketSpeed = moveVec.Magnitude();
-#if defined(GTA_FIXES)
-                    // A fix of PC's own frame-rate dependence (#4956): a rocket's trail, one particle a metre of this
-                    // frame's flight and at least one a frame in PC, is PC's count for a 25 fps frame's flight here,
-                    // shared out by the game clock (fx.h)
-                    int32 numParticles = FxParticlesThisFrameAlong(ROCKET_TRAIL_PARTICLES_PER_METRE, pProj->m_vecMoveSpeed, pProj);
-#else
                     int32 numParticles = MAX(1, (int32)rocketSpeed);
-#endif
 
                     for (int32 i = 0; i < numParticles; i++)
                     {

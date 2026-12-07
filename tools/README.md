@@ -87,6 +87,5 @@ Python tools: only the two C programs below, which it builds itself (#4822).
 |---|---|
 | `report.py` | The progress report for decompilati.onl (`--summary`), from `tools/report/functions.csv`: the original's functions, with their sizes and units (config/'s until #4886) |
 | `post-report.py` | Sends the report from a maintainer's computer |
-| `release-notes.py` | A release's notes from git's history and `gh`: the fixes, the ports' changes, the build's and tools' since the previous tag, each with its pull request, and the decompilation as a count with its progress (`.github/workflows/release.yml`, README's Releases) |
 | `foldsymptoms.py` | Folds `docs/symptoms/` into `docs/decompiling.md` |
 | `bare-literals.py` | Counts the bare numeric literals left in `src/` by #4452's categories, per directory or file (`--per-file`, `--list`), for its named constants |

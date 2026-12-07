@@ -3,10 +3,6 @@
 # the two. Each .app gets a start with no game files: with Homebrew's folder moved away (so only what's bundled can
 # load), it must get to the data-folder check and exit with its message, not crash.
 #
-# Each build also writes its dSYM (dsymutil, while the objects it points at are still there), and the universal job
-# joins the two into the universal .app's (#4665's release): release.yml calls this workflow (workflow_call) for its
-# macOS assets, gtasa-pc-universal and gtasa-pc-universal-dsym.
-#
 # Separate from verify.yml, whose `gates` stays the one required check: this runs on pull requests that touch the
 # port or src/, and by hand. It needs no secrets, and no game files: the SDK headers the port compiles against (RenderWare,
 # EAX, DirectX) come from the public toolchain zip (as in .github/actions/toolchain), checked against
@@ -24,8 +20,6 @@ on:
       - 'thirdparty/**'
       - '.github/workflows/macos-port.yml'
   workflow_dispatch:
-  # release.yml's macOS build
-  workflow_call:
 
 permissions:
   contents: read
@@ -142,27 +136,12 @@ jobs:
           trap 'sudo mv "$cellar.away" "$cellar"' EXIT
           /bin/bash port/macos/tools/start-check.sh "$app"
 
-      # the debug information: on macOS it stays in the objects, which the executable only points at (its debug map),
-      # so dsymutil gathers it into a dSYM here, while build/macos's objects are there
-      - name: The dSYM
-        run: |
-          app=build/macos/gtasa-pc.app
-          dsymutil "$app/Contents/MacOS/gtasa-pc" -o "$RUNNER_TEMP/gtasa-pc.app.dSYM"
-          dwarfdump --uuid "$app/Contents/MacOS/gtasa-pc" "$RUNNER_TEMP/gtasa-pc.app.dSYM"
-          du -sh "$RUNNER_TEMP/gtasa-pc.app.dSYM"
-          ditto -c -k --keepParent "$RUNNER_TEMP/gtasa-pc.app.dSYM" "$RUNNER_TEMP/gtasa-pc-${{ matrix.arch }}-dsym.zip"
-
       - name: Upload the .app
         run: ditto -c -k --keepParent build/macos/gtasa-pc.app "$RUNNER_TEMP/gtasa-pc-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: gtasa-pc-${{ matrix.arch }}
           path: ${{ runner.temp }}/gtasa-pc-${{ matrix.arch }}.zip
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gtasa-pc-${{ matrix.arch }}-dsym
-          path: ${{ runner.temp }}/gtasa-pc-${{ matrix.arch }}-dsym.zip
           retention-days: 7
 
   universal:
@@ -174,23 +153,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # by name: a caller's run (release.yml) has its other platforms' artifacts too
       - uses: actions/download-artifact@v4
         with:
-          name: gtasa-pc-arm64
-          path: ${{ runner.temp }}/apps/gtasa-pc-arm64
-      - uses: actions/download-artifact@v4
-        with:
-          name: gtasa-pc-x86_64
-          path: ${{ runner.temp }}/apps/gtasa-pc-x86_64
-      - uses: actions/download-artifact@v4
-        with:
-          name: gtasa-pc-arm64-dsym
-          path: ${{ runner.temp }}/apps/gtasa-pc-arm64-dsym
-      - uses: actions/download-artifact@v4
-        with:
-          name: gtasa-pc-x86_64-dsym
-          path: ${{ runner.temp }}/apps/gtasa-pc-x86_64-dsym
+          path: ${{ runner.temp }}/apps
       - name: Join the two
         run: |
           cd "$RUNNER_TEMP/apps"
@@ -230,32 +195,10 @@ jobs:
           else
             echo "no Rosetta on this runner: the x86_64 slice was checked on its own runner"
           fi
-      # the two dSYMs' DWARF joined as the executable's slices are: each slice's UUID is its dSYM slice's, which lldb
-      # and the crash reports match them by
-      - name: Join the two dSYMs
-        run: |
-          cd "$RUNNER_TEMP/apps"
-          mkdir arm64-dsym x86_64-dsym
-          ditto -x -k gtasa-pc-arm64-dsym/gtasa-pc-arm64-dsym.zip arm64-dsym
-          ditto -x -k gtasa-pc-x86_64-dsym/gtasa-pc-x86_64-dsym.zip x86_64-dsym
-          dwarf=Contents/Resources/DWARF/gtasa-pc
-          ditto arm64-dsym/gtasa-pc.app.dSYM gtasa-pc.app.dSYM
-          lipo -create arm64-dsym/gtasa-pc.app.dSYM/$dwarf x86_64-dsym/gtasa-pc.app.dSYM/$dwarf -output gtasa-pc.app.dSYM/$dwarf
-          app_uuids=$(dwarfdump --uuid gtasa-pc.app/Contents/MacOS/gtasa-pc | awk '{print $2, $3}' | sort)
-          dsym_uuids=$(dwarfdump --uuid gtasa-pc.app.dSYM | awk '{print $2, $3}' | sort)
-          echo "the .app's: $app_uuids"; echo "the dSYM's: $dsym_uuids"
-          [ "$app_uuids" = "$dsym_uuids" ] || { echo "::error::the dSYM's UUIDs aren't the .app's"; exit 1; }
       - name: Upload the universal .app
-        run: |
-          ditto -c -k --keepParent "$RUNNER_TEMP/apps/gtasa-pc.app" "$RUNNER_TEMP/gtasa-pc-universal.zip"
-          ditto -c -k --keepParent "$RUNNER_TEMP/apps/gtasa-pc.app.dSYM" "$RUNNER_TEMP/gtasa-pc-universal-dsym.zip"
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/apps/gtasa-pc.app" "$RUNNER_TEMP/gtasa-pc-universal.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: gtasa-pc-universal
           path: ${{ runner.temp }}/gtasa-pc-universal.zip
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gtasa-pc-universal-dsym
-          path: ${{ runner.temp }}/gtasa-pc-universal-dsym.zip
           retention-days: 7

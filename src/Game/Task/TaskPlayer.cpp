@@ -2354,12 +2354,6 @@ void CTaskSimpleSwim::DestroyFxSystem()
     }
 }
 
-#if defined(GTA_FIXES)
-// a swimmer's wake, a 25 fps frame (#4956): PC's one a frame (Android holds it back to one every 100 ms instead,
-// m_nLastParticleTime, fewer than PC's 25 a second)
-#define SWIM_WAKES_PER_FRAME 1
-#endif
-
 // PC has no m_nLastParticleTime: the wake and the bubbles aren't held back to one every 100ms
 void CTaskSimpleSwim::ProcessEffects(CPed *pPed)
 {
@@ -2399,22 +2393,11 @@ void CTaskSimpleSwim::ProcessEffects(CPed *pPed)
             angle = CGeneral::LimitAngle(angle) + 180.0f;
             FxPrtMult_c fxMults(1.0f, 1.0f, 1.0f, SWIM_WAKE_ALPHA, SWIM_WAKE_SIZE, 0.0f, SWIM_WAKE_LIFE);
             CVector vel(0.0f, 0.0f, 0.0f);
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956): the swimming wake, one a frame in PC (25 a second at
-            // 25 fps, 120 at 120), comes as often as at 25 fps; so do the crawl's stroke splashes below, made on every
-            // frame a hand or foot is near the surface, and the bubbles' chance a frame
-            int32 strokeFrames = FxParticlesThisFrame(SWIM_WAKES_PER_FRAME, pPed);
-            for (int32 wakes = strokeFrames; wakes > 0; wakes--)
-#endif
             g_fx.m_fxSysWake->AddParticle(&ripplePos, &vel, 0.0f, &fxMults, angle, FX_LIGHT_MULT_FULL,
                                           FX_LIGHT_MULT_LIMIT, false);
             pPed->m_PedAudioEntity.AddAudioEvent(AUDIO_EVENT_PED_SWIM_WAKE, 0.0f, 1.0f, NULL, 0, 0, 0);
 
-#if defined(GTA_FIXES)
-            if (m_nSwimState == SWIM_CRAWL && strokeFrames > 0)
-#else
             if (m_nSwimState == SWIM_CRAWL)
-#endif
             {
                 RpHAnimHierarchy *pHierarchy = GetAnimHierarchyFromSkinClump((RpClump *)pPed->GetRwObject());
                 int32 boneId = RpHAnimIDGetIndex(pHierarchy, BONETAG_R_HAND);
@@ -2488,9 +2471,6 @@ void CTaskSimpleSwim::ProcessEffects(CPed *pPed)
                     pPed->GetPlayerData()->m_fBreath / CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER);
                 chance = (100.0f - fBreathRatio * 100.0f) / SWIM_PLAYER_BUBBLE_CHANCE_DIV;
             }
-#if defined(GTA_FIXES)
-            for (int32 tries = FxParticlesThisFrame(SWIM_WAKES_PER_FRAME, pPed); tries > 0; tries--)
-#endif
             if (CGeneral::GetRandomNumberInRange(0, 100) < chance)
             {
                 RpHAnimHierarchy *pHierarchy = GetAnimHierarchyFromSkinClump((RpClump *)pPed->m_pRwObject);

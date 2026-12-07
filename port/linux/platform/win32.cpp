@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include "platform.h"
+#include "modloader.h"
 #include "port_semaphore.h"
 
 #include <dirent.h>
@@ -15,6 +16,7 @@
 #include <pthread.h>
 #include <set>
 #include <stdio.h>
+#include <string.h>
 #include <string>
 #include <sys/stat.h>
 #include <time.h>
@@ -290,11 +292,18 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD, LPSECURITY_ATTRIBUTE
     int flags = (access & GENERIC_WRITE) ? ((access & GENERIC_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
     if (disposition == CREATE_ALWAYS)
         flags |= O_CREAT | O_TRUNC;
-    int fd = open(ResolvePath(name).c_str(), flags, 0644);
+    std::string path = ResolvePath(name);
+    // a read of a file the player's modloader replaces (modloader.h): a save or a
+    // setting opened for writing is never diverted
+    if ((access & GENERIC_WRITE) == 0 && disposition == OPEN_EXISTING) {
+        if (const char *mod = PortModLoaderFile(name))
+            path = mod;
+    }
+    int fd = open(path.c_str(), flags, 0644);
     if (fd < 0) {
         int error = errno;
         if (getenv("GTASA_PORT_TRACE"))
-            fprintf(stderr, "CreateFileA: no %s (%s): %s\n", name ? name : "(null)", ResolvePath(name).c_str(),
+            fprintf(stderr, "CreateFileA: no %s (%s): %s\n", name ? name : "(null)", path.c_str(),
                     strerror(error));
         lastError = FromErrno(error);
         return INVALID_HANDLE_VALUE;
@@ -380,7 +389,12 @@ static DWORD AttributesOf(const std::string &path)
 
 DWORD WINAPI GetFileAttributesA(LPCSTR name)
 {
-    DWORD attributes = AttributesOf(ResolvePath(name));
+    std::string path = ResolvePath(name);
+    DWORD attributes = AttributesOf(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        if (const char *mod = PortModLoaderFile(name))
+            attributes = AttributesOf(mod);
+    }
     if (attributes == INVALID_FILE_ATTRIBUTES)
         lastError = FromErrno(errno);
     return attributes;
@@ -542,10 +556,16 @@ DWORD WINAPI SuspendThread(HANDLE object)
 // CUserTracksStuff::CancelScan calls it, and nothing calls that
 BOOL WINAPI TerminateThread(HANDLE object, DWORD)
 {
+#if defined(__ANDROID__)
+    // bionic has no pthread_cancel; nothing calls this
+    (void)object;
+    return FALSE;
+#else
     ThreadHandle *thread = static_cast<ThreadHandle *>(object);
     if (!thread || !thread->started)
         return FALSE;
     return pthread_cancel(thread->thread) == 0;
+#endif
 }
 
 // Thread priorities are the scheduler's on Linux; the game only ever asks for normal ones
@@ -664,8 +684,8 @@ static ssize_t TextRead(void *cookie, char *buffer, size_t size)
     return (ssize_t)out;
 }
 
-#if defined(__APPLE__)
-// macOS has BSD's funopen where glibc has fopencookie (docs/macos-port.md#platform-layer)
+#if defined(__APPLE__) || defined(__ANDROID__)
+// macOS and bionic have BSD's funopen where glibc has fopencookie (docs/macos-port.md#platform-layer)
 static int TextReadBSD(void *cookie, char *buffer, int size)
 {
     return (int)TextRead(cookie, buffer, (size_t)(size < 0 ? 0 : size));
@@ -699,14 +719,20 @@ static int TextClose(void *cookie)
 
 FILE *gtasa_fopen(const char *name, const char *mode)
 {
-    FILE *file = fopen(ResolvePath(name).c_str(), mode);
+    std::string path = ResolvePath(name);
+    // a read of a file the player's modloader replaces (modloader.h)
+    if (mode && mode[0] == 'r' && !strchr(mode, '+')) {
+        if (const char *mod = PortModLoaderFile(name))
+            path = mod;
+    }
+    FILE *file = fopen(path.c_str(), mode);
     if (!file && getenv("GTASA_PORT_TRACE"))
-        fprintf(stderr, "fopen: no %s (%s)\n", name, ResolvePath(name).c_str());
+        fprintf(stderr, "fopen: no %s (%s)\n", name, path.c_str());
     if (!file || strchr(mode, 'b') || strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+'))
         return file;
     TextReader *reader = new TextReader;
     reader->file = file;
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__)
     FILE *text = funopen(reader, TextReadBSD, NULL, TextSeek, TextClose);
 #else
     cookie_io_functions_t functions = {TextRead, NULL, TextSeek, TextClose};

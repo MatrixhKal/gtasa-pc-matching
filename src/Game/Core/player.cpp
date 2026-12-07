@@ -1469,15 +1469,7 @@ void CPlayerInfo::Process(Int32 PlayerNumber)
     }
 
     // cars stuck upside down catch fire
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The check is made every 32
-    // frames, and four checks in a row set the car on fire, so a car left on its roof caught fire after 5.1 s at 25 fps,
-    // 1.1 s at 140 and 0.09 s uncapped. Here it's made every 32 of PC's 25 fps frames, 1280 ms of the game clock
-    if (CTimer::GetTimeInMilliseconds() / PLAYER_UPSIDE_DOWN_CHECK_MS !=
-        CTimer::GetPreviousTimeInMilliseconds() / PLAYER_UPSIDE_DOWN_CHECK_MS)
-#else
     if (EVERY_N_FRAMES(32))
-#endif
     {
         if (FindPlayerVehicle() && pPed->m_nPedFlags.bInVehicle &&
             FindPlayerVehicle()->GetMatrix().GetUp().z < 0.0f &&

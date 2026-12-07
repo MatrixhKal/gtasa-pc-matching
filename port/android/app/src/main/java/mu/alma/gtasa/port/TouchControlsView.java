@@ -1,0 +1,1065 @@
+package mu.alma.gtasa.port;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Color;
+import android.graphics.LightingColorFilter;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+
+import org.libsdl.app.SDLActivity;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The on-screen controls, drawn over SDL's surface and laid out like the Android version's
+ * touch HUD (CTouchInterface in the Android decompilation), but driving the PC game.
+ *
+ * The port attaches a virtual SDL game controller at start ("Phone Controls"), so GTA San
+ * Andreas runs in its console (joypad) mode even with no controller in the phone. This view
+ * feeds that controller:
+ *
+ *  - the left stick is the pad's left stick (analog movement; the value is scaled by where
+ *    the thumb is, so a small push walks and a full push sprints). Like the Android HUD it is
+ *    a "hud_circle" ring with a "hud_analognub" knob,
+ *  - there is no drawn right stick: dragging a finger anywhere on the right part of the
+ *    screen turns the camera, like a regular Android game. The drag is sent to the game as
+ *    relative mouse motion, the input its third-person camera reads on foot and in a vehicle,
+ *  - the buttons are the Android HUD's, and like there each one changes with the game's
+ *    state: on foot, in a vehicle, in a menu. Which texture each one uses by default is the
+ *    table in the constructor; the player can change any of them (and move them) in
+ *    controls/buttons.cfg without touching the code. Aim (R1) is a toggle, as on Android:
+ *    one tap locks on, the next lets go,
+ *  - Start pauses and R3 looks behind; the Android HUD has neither, so they are named "start"
+ *    and "r3".
+ *
+ * Because it is the same virtual controller, the game's own Controller Setup menu still
+ * works. A new touch, a lost pointer, the activity pausing, losing focus or being hidden all
+ * release every button and centre every stick, so a missed ACTION_UP can't leave CJ walking.
+ *
+ * Custom looks: PNG files in a folder the player chooses (the game folder's "controls"),
+ * named after the Android version's textures, replace the drawn buttons. Anything without a
+ * file keeps the default look. See loadTextures.
+ */
+public class TouchControlsView extends View {
+
+    // SDL_GameControllerAxis: the pads a game controller has
+    private static final int AXIS_LEFT_X = 0, AXIS_LEFT_Y = 1, AXIS_RIGHT_X = 2, AXIS_RIGHT_Y = 3;
+    private static final int AXIS_TRIGGER_LEFT = 4, AXIS_TRIGGER_RIGHT = 5;
+
+    // SDL_GameControllerButton: the buttons a game controller has
+    private static final int PAD_A = 0, PAD_B = 1, PAD_X = 2, PAD_Y = 3;
+    private static final int PAD_BACK = 4, PAD_START = 6, PAD_LEFT_STICK = 7, PAD_RIGHT_STICK = 8;
+    private static final int PAD_LEFT_SHOULDER = 9, PAD_RIGHT_SHOULDER = 10;
+
+    // SDL's virtual pad keeps a released trigger at the bottom of its travel (-32768); 0 is
+    // the middle. The game treats the middle of the travel as a press, and both triggers
+    // held at once mean "look behind" in a vehicle, so a release must go all the way down.
+    private static final int TRIGGER_RELEASED = -32768;
+    private static final int TRIGGER_PRESSED = 32767;
+
+    // what the game's default pad configuration makes of each (ControllerConfig.cpp's
+    // InitDefaultControlConfigJoyPad): Cross fires, Square sprints/accelerates, Triangle
+    // jumps/brakes, Circle enters and exits, R1 aims/handbrakes, L2 and R2 cycle weapons and
+    // look left and right, Select changes the camera, Start pauses, L3 ducks/honks and R3
+    // looks behind.
+    private static final float STICK_DEAD = 0.30f;   // the game's own pad dead zone
+    private static final float MENU_ON = 0.34f;
+    private static final float MENU_OFF = 0.22f;
+
+    // touch look: mouse counts sent per pixel of drag, before the launcher's slider. The game
+    // scales them again (field of view and its mouse sensitivity). Negative inverts an axis.
+    private static final float LOOK_GAIN_X = 1.0f;
+    private static final float LOOK_GAIN_Y = 1.0f;
+
+    private static final String TAG = "TouchControls";
+    private static final String LAYOUT_FILE = "buttons.cfg";
+
+    // the three looks a button can have, as in the Android HUD
+    private static final int STATE_FOOT = 0, STATE_VEHICLE = 1, STATE_MENU = 2;
+
+    // the Android sprint button: tap twice within this time to jump
+    private static final long DOUBLE_TAP_MS = 330;
+    private static final long JUMP_PULSE_MS = 120;
+
+    // a held button is tinted pale green (CWidgetButton::Update: 153, 204, 153)
+    private static final ColorFilter PRESSED_TINT = new LightingColorFilter(0xFF99CC99, 0);
+    // the runner on the sprint button fills most of its ring (CWidgetButtonSprint's fill sprite)
+    private static final float ICON_SCALE = 0.76f;
+    // custom images are shrunk (by powers of two) until their longest side is at most this
+    private static final int TEXTURE_MAX_SIZE = 512;
+
+    private static final int FORWARD = 0, BACK = 1, LEFT = 2, RIGHT = 3;
+    private static final int[][] MENU_KEYS = {
+            {KeyEvent.KEYCODE_DPAD_UP},
+            {KeyEvent.KEYCODE_DPAD_DOWN},
+            {KeyEvent.KEYCODE_DPAD_LEFT},
+            {KeyEvent.KEYCODE_DPAD_RIGHT},
+    };
+
+    private static int stateIndex(boolean inVehicle, boolean frontend) {
+        return frontend ? STATE_MENU : (inVehicle ? STATE_VEHICLE : STATE_FOOT);
+    }
+
+    private static final class Control {
+        final String id;           // its name in buttons.cfg
+        final int padButton;       // -1 for a trigger axis
+        final int triggerAxis;     // -1 for a button
+        final int menuKey;         // 0: not used in the front-end
+        float nx, ny, nr;          // position and radius, as fractions of the screen
+        final boolean pill;        // Start is a rounded bar
+
+        // what it is in each state: the Android texture it is made of, a second texture laid
+        // over it (the sprint runner), and the text of the default look. Not shown if unset.
+        final boolean[] shown = new boolean[3];
+        final String[] base = new String[3];
+        final String[] icon = new String[3];
+        final String[] text = new String[3];
+
+        boolean alwaysKey;          // a front-end key in play too (the pause button)
+        boolean jumpOnDoubleTap;    // the Android sprint button: two quick taps jump
+        boolean toggle;             // a tap switches it on, the next tap off (lock-on)
+        boolean latched;            // a toggle that is on
+        long lastReleaseMs = -1000;
+
+        float x, y, r;
+        int pointerId = -1;
+        boolean pressed;
+
+        Control(String id, int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr,
+                boolean pill) {
+            this.id = id;
+            this.padButton = padButton;
+            this.triggerAxis = triggerAxis;
+            this.menuKey = menuKey;
+            this.nx = nx;
+            this.ny = ny;
+            this.nr = nr;
+            this.pill = pill;
+        }
+
+        private Control state(int state, String base, String icon, String text) {
+            this.shown[state] = true;
+            this.base[state] = base;
+            this.icon[state] = icon;
+            this.text[state] = text;
+            return this;
+        }
+
+        Control foot(String base, String icon, String text) {
+            return state(STATE_FOOT, base, icon, text);
+        }
+
+        Control vehicle(String base, String icon, String text) {
+            return state(STATE_VEHICLE, base, icon, text);
+        }
+
+        Control menu(String base, String icon, String text) {
+            return state(STATE_MENU, base, icon, text);
+        }
+
+        boolean visible(boolean inVehicle, boolean frontend) {
+            return shown[stateIndex(inVehicle, frontend)];
+        }
+    }
+
+    private final float scale;
+    private final float opacity;
+    private final float lookSensitivity;
+
+    private final List<Control> controls = new ArrayList<Control>();
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF pillRect = new RectF();
+    private final Paint texturePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF textureRect = new RectF();
+
+    // the player's own images by lowercase texture name (and name_pressed), loaded in the
+    // background; a name that is not here is drawn in the default look
+    private final Map<String, Bitmap> images = new ConcurrentHashMap<String, Bitmap>();
+
+    // the jump the sprint button's second tap presses on the pad for a moment
+    private boolean jumpHeld;
+    private final Runnable jumpRelease = new Runnable() {
+        @Override
+        public void run() {
+            if (jumpHeld) {
+                jumpHeld = false;
+                nativePadButton(PAD_Y, false);
+            }
+        }
+    };
+
+    // the left stick: it appears where the thumb lands, inside the screen
+    private float stickX, stickY, stickRadius, knobX, knobY;
+    private float stickHomeX, stickHomeY;
+    private float stickOriginX, stickOriginY;
+    private int stickPointer = -1;
+    private int leftAxisX, leftAxisY;
+    private final boolean[] directionHeld = new boolean[4];
+
+    // touch look: the finger that is dragging the camera and where it was at its last event
+    private int lookPointer = -1;
+    private float lookLastX, lookLastY;
+    private float lookRemX, lookRemY;   // the fraction of a mouse count not sent yet
+    private int rightAxisX, rightAxisY;
+
+    private int leftTrigger = TRIGGER_RELEASED, rightTrigger = TRIGGER_RELEASED;
+
+    private boolean inVehicle;
+    private boolean frontend;
+
+    /** Drawn on the overlay so a screenshot tells this build from an older one. */
+    private static final String BUILD_TAG = "ANDROID HUD 1.0.8";
+
+    public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
+        this(context, scale, opacity, lookSensitivity, null);
+    }
+
+    /**
+     * @param textureDir the folder with the player's own button images (PNG), or null for none
+     */
+    public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
+                             File textureDir) {
+        super(context);
+        this.scale = scale;
+        this.opacity = opacity;
+        this.lookSensitivity = lookSensitivity;
+
+        setClickable(true);
+        setFocusable(false);
+
+        // The buttons of the Android HUD, on the virtual controller's buttons, with the texture
+        // each one has in the version of the game the port is used with (see buttons.cfg to
+        // change any of them). A button that has no name in a state is not shown there.
+
+        // lower right: the big button attacks and shoots on foot and accelerates in a vehicle
+        add("attack", PAD_A, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
+                .foot("hud_car", null, "FIRE")
+                .vehicle("accelerate", null, "GAS")
+                .menu("hud_check", null, "OK");
+
+        // run on foot, brake in a vehicle. Two quick taps on foot are a jump, as on Android
+        Control sprint = add("sprint", PAD_X, -1, 0, 0.715f, 0.805f, 0.068f, false)
+                .foot("punch", null, "RUN")
+                .vehicle("brake", null, "BRAKE");
+        sprint.jumpOnDoubleTap = true;
+
+        // jump on foot, the handbrake in a vehicle
+        add("jump", PAD_Y, -1, 0, 0.735f, 0.600f, 0.058f, false)
+                .foot("sprint", null, "JUMP")
+                .vehicle("handbrake", null, "E-BRAKE");
+
+        // get into a vehicle, or out of it
+        add("enter", PAD_B, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
+                .foot("enterandexit", null, "ENTER")
+                .vehicle("enterandexit", null, "EXIT")
+                .menu("menu_back", null, "BACK");
+
+        // lock on: a toggle, one tap holds R1 down and the next lets go, as on Android
+        Control aim = add("aim", PAD_RIGHT_SHOULDER, -1, 0, 0.600f, 0.640f, 0.055f, false)
+                .foot("hud_lockon", null, "AIM");
+        aim.toggle = true;
+
+        // top right: swap weapons on foot; "shoot" looks right in a vehicle. Top left: the
+        // phone on foot, "leftshoot" looks left in a vehicle
+        add("weapon", -1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
+                .foot("hud_swapgun", null, "WEAPON")
+                .vehicle("shoot", null, "LOOK R");
+        add("lookleft", -1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
+                .vehicle("leftshoot", null, "LOOK L");
+        add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.075f, 0.120f, 0.045f, false)
+                .foot("hud_Cellphone", null, "PHONE");
+
+        // pressing the left stick: duck on foot, the horn in a vehicle
+        add("duck", PAD_LEFT_STICK, -1, 0, 0.600f, 0.885f, 0.050f, false)
+                .foot("crouch|hud_crouch", null, "DUCK")
+                .vehicle("horn", null, "HORN");
+
+        // the middle: change the camera, and pause (Start is "PAUSE" and a front-end key in a menu)
+        add("camera", PAD_BACK, -1, 0, 0.440f, 0.085f, 0.040f, false)
+                .foot("cam-toggle", null, "CAM")
+                .vehicle("cam-toggle", null, "CAM");
+        Control start = add("start", PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.560f, 0.085f, 0.034f, true)
+                .foot("start", null, "START")
+                .vehicle("start", null, "START")
+                .menu("start", null, "PAUSE");
+        start.alwaysKey = true;
+
+        // pressing the right stick looks behind
+        add("lookback", PAD_RIGHT_STICK, -1, 0, 0.700f, 0.940f, 0.036f, false)
+                .foot("r3", null, "LOOK")
+                .vehicle("r3", null, "LOOK");
+
+        // the player's changes to the above, before the images are looked for
+        if (textureDir != null)
+            applyLayoutFile(new File(textureDir, LAYOUT_FILE));
+
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+
+        loadTextures(textureDir);
+    }
+
+    private Control add(String id, int padButton, int triggerAxis, int menuKey, float nx, float ny,
+                        float nr, boolean pill) {
+        Control control = new Control(id, padButton, triggerAxis, menuKey, nx, ny, nr, pill);
+        controls.add(control);
+        return control;
+    }
+
+    /**
+     * Reads the player's controls/buttons.cfg, if there is one. One setting per line, "#"
+     * starts a comment:
+     *
+     *   attack.foot = hud_car              the texture of a button in a state (foot, vehicle, menu)
+     *   sprint.foot = hud_circle + sprint  a texture with a second one laid over it
+     *   phone.foot = none                  not shown in that state
+     *   attack.pos = 0.885 0.735 0.088     centre x, centre y and radius, as fractions of the
+     *                                      screen's width, height and height
+     *
+     * A texture name may list alternatives with "|" (the first that has a file is used).
+     * The buttons are attack, sprint, jump, enter, aim, weapon, phone, lookleft, duck,
+     * camera, start and lookback.
+     */
+    private void applyLayoutFile(File file) {
+        if (!file.isFile())
+            return;
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader(file));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int hash = line.indexOf('#');
+                if (hash != -1)
+                    line = line.substring(0, hash);
+                int equals = line.indexOf('=');
+                if (equals == -1)
+                    continue;
+                String key = line.substring(0, equals).trim().toLowerCase(Locale.ROOT);
+                String value = line.substring(equals + 1).trim();
+                String[] parts = key.split("\\.");
+                Control c = null;
+                for (Control candidate : controls) {
+                    if (parts.length == 2 && candidate.id.equals(parts[0]))
+                        c = candidate;
+                }
+                if (c == null) {
+                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                    continue;
+                }
+                int state = parts[1].equals("foot") ? STATE_FOOT : parts[1].equals("vehicle")
+                        ? STATE_VEHICLE : parts[1].equals("menu") ? STATE_MENU : -1;
+                if (state != -1) {
+                    if (value.equalsIgnoreCase("none")) {
+                        c.shown[state] = false;
+                    } else {
+                        String[] names = value.split("\\+");
+                        c.shown[state] = true;
+                        c.base[state] = names[0].trim();
+                        c.icon[state] = names.length > 1 ? names[1].trim() : null;
+                        if (c.text[state] == null)
+                            c.text[state] = c.id.toUpperCase(Locale.ROOT);
+                    }
+                } else if (parts[1].equals("pos")) {
+                    String[] numbers = value.split("\\s+");
+                    c.nx = Float.parseFloat(numbers[0]);
+                    c.ny = Float.parseFloat(numbers[1]);
+                    c.nr = Float.parseFloat(numbers[2]);
+                } else {
+                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                }
+            }
+        } catch (Exception e) {
+            // a typo in the file must never stop the game: what was read before it stays
+            Log.w(TAG, "could not read " + file.getName() + ": " + e);
+        } finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                } catch (Exception ignored) {
+                    // nothing to do
+                }
+            }
+        }
+    }
+
+    private static native void nativePadAxis(int axis, int value);
+
+    private static native void nativePadButton(int button, boolean down);
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        float unit = Math.min(w, h);
+
+        stickRadius = unit * 0.140f * scale;
+        stickHomeX = w * 0.165f;
+        stickHomeY = h * 0.725f;
+        if (stickPointer == -1) {
+            stickX = stickHomeX;
+            stickY = stickHomeY;
+            knobX = stickX;
+            knobY = stickY;
+        }
+
+        for (Control c : controls) {
+            c.x = w * c.nx;
+            c.y = h * c.ny;
+            c.r = unit * c.nr * scale;
+        }
+    }
+
+    // A touch can end without an ACTION_UP: the system takes the gesture, the activity goes
+    // away, or the window is hidden. Releasing here is the safety net that keeps a held stick
+    // or button from moving CJ while nobody is touching.
+    @Override
+    protected void onDetachedFromWindow() {
+        releaseAll();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        if (visibility != VISIBLE)
+            releaseAll();
+        super.onWindowVisibilityChanged(visibility);
+    }
+
+    // ---- custom textures -------------------------------------------------
+
+    /**
+     * Looks in dir for the player's own images, on a background thread so a slow card can't
+     * stall the game's start. Every file is a PNG named after a texture of the Android
+     * version's HUD (any letter case), and every file is optional. Which texture a button uses
+     * is its entry in the constructor, or in buttons.cfg if the player changed it; by default:
+     *
+     *   hud_car (attack) punch (run) sprint (jump) enterandexit hud_lockon hud_swapgun
+     *   crouch horn hud_Cellphone cam-toggle   on foot
+     *   accelerate brake handbrake enterandexit horn leftshoot shoot cam-toggle   in a vehicle
+     *   hud_check menu_back   in a menu
+     *   hud_circle   the ring of the movement stick
+     *   hud_analognub   the knob of the movement stick
+     *   start r3   the two controls the Android HUD does not have
+     *
+     * and for any of the buttons, name_pressed.png while it is held (without it the image is
+     * tinted pale green, as on Android). A name with no file is drawn in the default look.
+     */
+    private void loadTextures(final File dir) {
+        if (dir == null)
+            return;
+
+        final Set<String> wanted = new LinkedHashSet<String>();
+        for (Control c : controls) {
+            for (int state = 0; state < 3; state++) {
+                addNames(wanted, c.base[state]);
+                addNames(wanted, c.icon[state]);
+            }
+        }
+        wanted.add("hud_circle");
+        wanted.add("hud_analognub");
+
+        Thread loader = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File[] files = dir.listFiles();
+                if (!dir.isDirectory() || files == null) {
+                    Log.i(TAG, "no custom controls folder at " + dir);
+                    return;
+                }
+
+                // by lowercase name without ".png", so "hud_Cellphone" matches any spelling
+                Map<String, File> byName = new HashMap<String, File>();
+                for (File file : files) {
+                    String name = file.getName().toLowerCase(Locale.ROOT);
+                    if (name.endsWith(".png"))
+                        byName.put(name.substring(0, name.length() - 4), file);
+                }
+
+                int loaded = 0;
+                for (String name : wanted) {
+                    for (String variant : new String[] {name, name + "_pressed"}) {
+                        File file = byName.remove(variant);
+                        if (file == null)
+                            continue;
+                        Bitmap bitmap = loadBitmap(file);
+                        if (bitmap != null) {
+                            images.put(variant, bitmap);
+                            loaded++;
+                        }
+                    }
+                }
+                for (File unused : byName.values())
+                    Log.i(TAG, "ignored " + unused.getName() + ": no control has that name");
+                Log.i(TAG, "custom controls from " + dir + ": " + loaded + " images");
+                postInvalidate();
+            }
+        }, "touch-textures");
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    /** Adds each of the alternatives in "a|b" to the set, in lowercase. */
+    private static void addNames(Set<String> names, String alternatives) {
+        if (alternatives == null)
+            return;
+        for (String name : alternatives.split("\\|"))
+            names.add(name.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static Bitmap loadBitmap(File file) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getPath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                Log.w(TAG, "not a readable image: " + file.getName());
+                return null;
+            }
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / sample > TEXTURE_MAX_SIZE)
+                sample *= 2;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(file.getPath(), options);
+        } catch (Throwable t) {
+            // a broken file or too little memory must never stop the game
+            Log.w(TAG, "could not load " + file.getName() + ": " + t);
+            return null;
+        }
+    }
+
+    /** The player's image for a texture name, or null for the default look. */
+    private Bitmap image(String names) {
+        return image(names, "");
+    }
+
+    /** The first of the alternatives in "a|b" that has an image (name + suffix), or null. */
+    private Bitmap image(String names, String suffix) {
+        if (names == null)
+            return null;
+        for (String name : names.split("\\|")) {
+            Bitmap bitmap = images.get(name.trim().toLowerCase(Locale.ROOT) + suffix);
+            if (bitmap != null)
+                return bitmap;
+        }
+        return null;
+    }
+
+    /** Draws a bitmap as large as fits in the box around (cx, cy), keeping its proportions. */
+    private void drawTexture(Canvas canvas, Bitmap bitmap, float cx, float cy, float halfW,
+                             float halfH, float zoom, int alpha) {
+        float scale = Math.min(halfW * 2f / bitmap.getWidth(), halfH * 2f / bitmap.getHeight()) * zoom;
+        float hw = bitmap.getWidth() * scale * 0.5f;
+        float hh = bitmap.getHeight() * scale * 0.5f;
+        textureRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        texturePaint.setAlpha(alpha);
+        canvas.drawBitmap(bitmap, null, textureRect, texturePaint);
+    }
+
+    // ---- drawing ---------------------------------------------------------
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        int a = (int) (opacity * 255f);
+
+        // the left stick
+        drawStick(canvas, stickX, stickY, stickRadius, knobX, knobY, 0.42f, a);
+
+        // the buttons, as the game's state makes them
+        int state = stateIndex(inVehicle, frontend);
+        for (Control c : controls) {
+            if (c.shown[state])
+                drawButton(canvas, c, state, a);
+        }
+
+        // a small build tag, so a screenshot shows which controls are running
+        labelPaint.setTextAlign(Paint.Align.LEFT);
+        labelPaint.setTextSize(Math.max(16f, getWidth() * 0.020f));
+        labelPaint.setColor(Color.argb((int) (a * 0.62f), 156, 204, 101));
+        canvas.drawText(BUILD_TAG, getWidth() * 0.022f, getHeight() * 0.985f, labelPaint);
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    private void drawStick(Canvas canvas, float cx, float cy, float radius, float kx, float ky,
+                           float knobScale, int a) {
+        // as on Android: the ring is "hud_circle" and the knob "hud_analognub", a third of
+        // the ring's size
+        texturePaint.setColorFilter(null);
+        Bitmap ring = image("hud_circle");
+        if (ring != null) {
+            drawTexture(canvas, ring, cx, cy, radius, radius, 1f, a);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb((int) (a * 0.26f), 10, 12, 14));
+            canvas.drawCircle(cx, cy, radius, fill);
+            border.setStyle(Paint.Style.STROKE);
+            border.setStrokeWidth(Math.max(2f, radius * 0.045f));
+            border.setColor(Color.argb((int) (a * 0.52f), 235, 238, 240));
+            canvas.drawCircle(cx, cy, radius, border);
+        }
+
+        Bitmap nub = image("hud_analognub");
+        if (nub != null) {
+            drawTexture(canvas, nub, kx, ky, radius / 3f, radius / 3f, 1f, a);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb((int) (a * 0.62f), 240, 243, 245));
+            canvas.drawCircle(kx, ky, radius * knobScale, fill);
+        }
+    }
+
+    private void drawShape(Canvas canvas, Control c, Paint paint) {
+        if (c.pill) {
+            float halfW = c.r * 1.45f;
+            pillRect.set(c.x - halfW, c.y - c.r, c.x + halfW, c.y + c.r);
+            canvas.drawRoundRect(pillRect, c.r, c.r, paint);
+        } else {
+            canvas.drawCircle(c.x, c.y, c.r, paint);
+        }
+    }
+
+    /**
+     * One button in its current state. The look is the player's image if there is one, else a
+     * plain dark button with its text. A held button gets the player's name_pressed image, or
+     * the same image tinted pale green as on Android.
+     */
+    private void drawButton(Canvas canvas, Control c, int state, int a) {
+        String baseName = c.base[state];
+        String iconName = c.icon[state];
+        Bitmap baseImage = image(baseName);
+        Bitmap iconImage = image(iconName);
+        Bitmap pressedImage = c.pressed ? image(baseName, "_pressed") : null;
+
+        texturePaint.setColorFilter(c.pressed && pressedImage == null ? PRESSED_TINT : null);
+        float halfW = c.pill ? c.r * 1.45f : c.r;
+
+        if (baseImage != null)
+            drawTexture(canvas, pressedImage != null ? pressedImage : baseImage, c.x, c.y, halfW,
+                    c.r, 1f, a);
+        else
+            drawDefaultLook(canvas, c, a);
+
+        if (iconImage != null)
+            drawTexture(canvas, iconImage, c.x, c.y, halfW, c.r, ICON_SCALE, a);
+        else if (baseImage == null || iconName != null)
+            drawLabel(canvas, c, c.text[state], a);   // an image that is the whole button has no text
+
+        texturePaint.setColorFilter(null);
+    }
+
+    private void drawDefaultLook(Canvas canvas, Control c, int a) {
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(Color.argb((int) (a * (c.pressed ? 0.55f : 0.30f)), 16, 18, 22));
+        drawShape(canvas, c, fill);
+
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(Math.max(2f, c.r * 0.075f));
+        if (c.pressed)
+            border.setColor(Color.argb(a, 153, 204, 153));
+        else
+            border.setColor(Color.argb((int) (a * 0.88f), 235, 238, 240));
+        drawShape(canvas, c, border);
+    }
+
+    private void drawLabel(Canvas canvas, Control c, String label, int a) {
+        float maxWidth = c.pill ? c.r * 2.55f : c.r * 1.55f;
+        float textSize = Math.min(c.r * 1.05f, maxWidth / (0.60f * Math.max(1, label.length())));
+        textSize = Math.max(c.r * 0.42f, textSize);
+        labelPaint.setTextSize(textSize);
+        labelPaint.setColor(Color.argb(a, 245, 247, 248));
+        Paint.FontMetrics f = labelPaint.getFontMetrics();
+        canvas.drawText(label, c.x, c.y - (f.ascent + f.descent) * 0.5f, labelPaint);
+    }
+
+    // ---- the game's state ------------------------------------------------
+
+    /**
+     * Called when the game starts or stops a vehicle and when a menu opens or closes.
+     * The pad changes with it, and a menu releases everything so a direction held when the
+     * menu opened cannot move CJ behind it.
+     */
+    public void setGameState(boolean vehicle, boolean menu) {
+        if (vehicle != inVehicle) {
+            for (Control c : controls) {
+                if ((c.pressed || c.latched) && !c.visible(vehicle, frontend)) {
+                    releaseHard(c);
+                    c.pointerId = -1;
+                }
+            }
+            inVehicle = vehicle;
+            invalidate();
+        }
+        if (menu != frontend) {
+            releaseAll();
+            frontend = menu;
+            invalidate();
+        }
+    }
+
+    // ---- touch -----------------------------------------------------------
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                // A down starts a gesture. Anything still marked held is a touch Android never
+                // sent the end of: let it go before this one starts, or a lost up leaves CJ
+                // walking on his own.
+                releaseAll();
+                pointerDown(event, event.getActionIndex());
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                pointerDown(event, event.getActionIndex());
+                break;
+            case MotionEvent.ACTION_MOVE:
+                pointerMove(event);
+                releaseLostPointers(event);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                pointerUp(event, event.getActionIndex());
+                break;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_OUTSIDE:
+                releaseAll();
+                break;
+            default:
+                break;
+        }
+        invalidate();
+        return true;
+    }
+
+    private void pointerDown(MotionEvent event, int index) {
+        int id = event.getPointerId(index);
+        float x = event.getX(index);
+        float y = event.getY(index);
+
+        // a button under the finger, nearest first
+        Control hit = null;
+        float best = Float.MAX_VALUE;
+        for (Control c : controls) {
+            if (!c.visible(inVehicle, frontend))
+                continue;
+            float distance = hitDistance(c, x, y);
+            if (distance <= 1.15f && distance < best) {
+                hit = c;
+                best = distance;
+            }
+        }
+        if (hit != null) {
+            if (hit.pointerId == -1 && press(hit))
+                hit.pointerId = id;
+            return;
+        }
+
+        // the left part of the screen is the movement stick: it appears where the thumb lands,
+        // so it can be kept off the radar at the bottom left
+        if (x < getWidth() * 0.45f) {
+            if (stickPointer == -1) {
+                stickPointer = id;
+                stickX = Math.max(stickRadius * 0.7f,
+                        Math.min(x, getWidth() * 0.45f - stickRadius * 0.3f));
+                stickY = Math.max(stickRadius * 0.7f,
+                        Math.min(y, getHeight() - stickRadius * 0.7f));
+                // directions count from the ring the thumb can see, not from a clamped point
+                stickOriginX = stickX;
+                stickOriginY = stickY;
+                knobX = stickX;
+                knobY = stickY;
+                // a direction a lost touch left held goes with the new one
+                for (int d = 0; d < 4; d++)
+                    setMenuDirection(d, false);
+            }
+            return;
+        }
+
+        // everything else is touch look (but not behind a menu): drag anywhere to turn the camera
+        if (!frontend && lookPointer == -1) {
+            lookPointer = id;
+            lookLastX = x;
+            lookLastY = y;
+            lookRemX = 0f;
+            lookRemY = 0f;
+        }
+    }
+
+    private static float hitDistance(Control c, float x, float y) {
+        float dx = x - c.x;
+        float dy = y - c.y;
+        if (c.pill) {
+            float halfW = c.r * 1.45f;
+            return Math.max(Math.abs(dx) / halfW, Math.abs(dy) / c.r);
+        }
+        return (float) Math.hypot(dx, dy) / c.r;
+    }
+
+    private void pointerMove(MotionEvent event) {
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            int id = event.getPointerId(i);
+            float x = event.getX(i);
+            float y = event.getY(i);
+            if (id == stickPointer) {
+                updateStick(x, y);
+            } else if (id == lookPointer) {
+                trackLook(x, y);
+            }
+        }
+    }
+
+    private void pointerUp(MotionEvent event, int index) {
+        int id = event.getPointerId(index);
+        for (Control c : controls) {
+            if (c.pointerId == id) {
+                release(c);
+                c.pointerId = -1;
+            }
+        }
+        if (id == stickPointer)
+            releaseStick();
+        if (id == lookPointer)
+            releaseLook();
+    }
+
+    /**
+     * A pointer we were tracking is gone from the event, though no ACTION_UP named it:
+     * Android can lose one when a system gesture or a second window takes over. Releasing
+     * it here keeps a direction or a button from staying held forever.
+     */
+    private void releaseLostPointers(MotionEvent event) {
+        for (Control c : controls) {
+            if (c.pointerId != -1 && event.findPointerIndex(c.pointerId) == -1) {
+                release(c);
+                c.pointerId = -1;
+            }
+        }
+        if (stickPointer != -1 && event.findPointerIndex(stickPointer) == -1)
+            releaseStick();
+        if (lookPointer != -1 && event.findPointerIndex(lookPointer) == -1)
+            releaseLook();
+    }
+
+    private void releaseStick() {
+        stickPointer = -1;
+        stickX = stickHomeX;
+        stickY = stickHomeY;
+        knobX = stickX;
+        knobY = stickY;
+        if (frontend) {
+            for (int d = 0; d < 4; d++)
+                setMenuDirection(d, false);
+        } else {
+            setAxis(AXIS_LEFT_X, 0);
+            setAxis(AXIS_LEFT_Y, 0);
+        }
+    }
+
+    private void releaseLook() {
+        lookPointer = -1;
+        lookRemX = 0f;
+        lookRemY = 0f;
+        setAxis(AXIS_RIGHT_X, 0);
+        setAxis(AXIS_RIGHT_Y, 0);
+    }
+
+    private boolean press(Control c) {
+        // a toggle's second tap lets go of what the first one pressed
+        if (c.toggle && c.latched) {
+            releaseHard(c);
+            return true;
+        }
+        // the Android sprint button: a second tap soon after the first is a jump, on foot only
+        if (c.jumpOnDoubleTap && !inVehicle && !frontend
+                && SystemClock.uptimeMillis() - c.lastReleaseMs <= DOUBLE_TAP_MS) {
+            removeCallbacks(jumpRelease);
+            jumpHeld = true;
+            nativePadButton(PAD_Y, true);
+            postDelayed(jumpRelease, JUMP_PULSE_MS);
+        }
+        c.pressed = true;
+        c.latched = c.toggle;
+        if (c.alwaysKey) {
+            SDLActivity.onNativeKeyDown(c.menuKey);
+        } else if (frontend) {
+            if (c.menuKey != 0)
+                SDLActivity.onNativeKeyDown(c.menuKey);
+        } else if (c.triggerAxis != -1) {
+            setAxis(c.triggerAxis, TRIGGER_PRESSED);
+        } else {
+            nativePadButton(c.padButton, true);
+        }
+        return true;
+    }
+
+    /** A finger lifted: a toggle that is on stays on until the next tap. */
+    private void release(Control c) {
+        if (c.toggle && c.latched)
+            return;
+        releaseHard(c);
+    }
+
+    /** Lets go of a button whatever the finger is doing: the game's state changed or paused. */
+    private void releaseHard(Control c) {
+        c.latched = false;
+        if (!c.pressed)
+            return;
+        if (c.alwaysKey) {
+            SDLActivity.onNativeKeyUp(c.menuKey);
+        } else if (frontend) {
+            if (c.menuKey != 0)
+                SDLActivity.onNativeKeyUp(c.menuKey);
+        } else if (c.triggerAxis != -1) {
+            setAxis(c.triggerAxis, TRIGGER_RELEASED);
+        } else {
+            nativePadButton(c.padButton, false);
+        }
+        c.pressed = false;
+        c.lastReleaseMs = SystemClock.uptimeMillis();
+    }
+
+    private void updateStick(float x, float y) {
+        // travel from where the thumb landed, not from the drawn ring's centre
+        float dx = (x - stickOriginX) / stickRadius;
+        float dy = (y - stickOriginY) / stickRadius;
+        float length = (float) Math.hypot(dx, dy);
+
+        float shownX = dx, shownY = dy;
+        if (length > 1f) {
+            shownX /= length;
+            shownY /= length;
+            length = 1f;
+        }
+        knobX = stickX + shownX * stickRadius * 0.62f;
+        knobY = stickY + shownY * stickRadius * 0.62f;
+
+        if (frontend) {
+            updateMenuDirection(FORWARD, -dy);
+            updateMenuDirection(BACK, dy);
+            updateMenuDirection(LEFT, -dx);
+            updateMenuDirection(RIGHT, dx);
+            return;
+        }
+
+        // the pad's own dead zone is 0.3 of the radius in CapturePad; below it the stick is
+        // centred, and the knob still follows the thumb so the pad feels alive
+        if (length < STICK_DEAD) {
+            setAxis(AXIS_LEFT_X, 0);
+            setAxis(AXIS_LEFT_Y, 0);
+            return;
+        }
+        setAxis(AXIS_LEFT_X, (int) (shownX * 32767f));
+        setAxis(AXIS_LEFT_Y, (int) (shownY * 32767f));
+    }
+
+    /**
+     * Sends how far the finger moved since the last event as relative mouse motion. Mouse
+     * counts are whole numbers, so the fraction left over is carried to the next event and a
+     * slow drag still turns the camera.
+     */
+    private void trackLook(float x, float y) {
+        float ax = lookRemX + (x - lookLastX) * LOOK_GAIN_X * lookSensitivity;
+        float ay = lookRemY + (y - lookLastY) * LOOK_GAIN_Y * lookSensitivity;
+        lookLastX = x;
+        lookLastY = y;
+
+        int ix = (int) ax;
+        int iy = (int) ay;
+        lookRemX = ax - ix;
+        lookRemY = ay - iy;
+        if (ix != 0 || iy != 0)
+            SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, ix, iy, true);
+    }
+
+    private void setAxis(int axis, int value) {
+        // only send a change: SDL's event queue and the game's pad code both read these, and
+        // a stream of identical values would keep the event thread busy
+        if (axis == AXIS_LEFT_X) {
+            if (leftAxisX == value)
+                return;
+            leftAxisX = value;
+        } else if (axis == AXIS_LEFT_Y) {
+            if (leftAxisY == value)
+                return;
+            leftAxisY = value;
+        } else if (axis == AXIS_RIGHT_X) {
+            if (rightAxisX == value)
+                return;
+            rightAxisX = value;
+        } else if (axis == AXIS_RIGHT_Y) {
+            if (rightAxisY == value)
+                return;
+            rightAxisY = value;
+        } else if (axis == AXIS_TRIGGER_LEFT) {
+            if (leftTrigger == value)
+                return;
+            leftTrigger = value;
+        } else if (axis == AXIS_TRIGGER_RIGHT) {
+            if (rightTrigger == value)
+                return;
+            rightTrigger = value;
+        }
+        nativePadAxis(axis, value);
+    }
+
+    private void updateMenuDirection(int direction, float amount) {
+        // hysteresis, so a thumb resting on a threshold doesn't scroll a menu forever
+        float threshold = directionHeld[direction] ? MENU_OFF : MENU_ON;
+        setMenuDirection(direction, amount > threshold);
+    }
+
+    private void setMenuDirection(int direction, boolean on) {
+        if (directionHeld[direction] == on)
+            return;
+        directionHeld[direction] = on;
+        for (int key : MENU_KEYS[direction]) {
+            if (on)
+                SDLActivity.onNativeKeyDown(key);
+            else
+                SDLActivity.onNativeKeyUp(key);
+        }
+    }
+
+    /** Releases everything: called when the game pauses, loses focus, or opens a menu. */
+    public void releaseAll() {
+        for (Control c : controls) {
+            if (c.pointerId != -1 || c.pressed || c.latched) {
+                releaseHard(c);
+                c.pointerId = -1;
+            }
+        }
+        for (Control c : controls)
+            c.lastReleaseMs = -1000;   // a release the game forced is not the first tap of a jump
+        removeCallbacks(jumpRelease);
+        jumpRelease.run();
+        releaseStick();
+        releaseLook();
+        for (int d = 0; d < 4; d++)
+            setMenuDirection(d, false);
+        setAxis(AXIS_TRIGGER_LEFT, TRIGGER_RELEASED);
+        setAxis(AXIS_TRIGGER_RIGHT, TRIGGER_RELEASED);
+        invalidate();
+    }
+}

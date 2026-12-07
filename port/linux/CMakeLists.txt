@@ -502,7 +502,7 @@ endif()
 set(PLATFORM_GAME_SOURCES platform/osw_linux.cpp platform/cdstream_linux.cpp platform/aliases.cpp ${WINDOW_SOURCE}
     ${RENDER_SOURCE})
 set(PLATFORM_SOURCES platform/win32.cpp platform/crt.c platform/paths.cpp platform/settings.cpp platform/dinput_port.cpp
-    platform/diagnostics.cpp platform/hang_watchdog.cpp ${MOVIE_SOURCE}
+    platform/diagnostics.cpp platform/hang_watchdog.cpp platform/modloader.cpp platform/mission_tools.cpp ${MOVIE_SOURCE}
     ${PLATFORM_GAME_SOURCES})
 if(USERTRACKS_FFMPEG)
   list(APPEND PLATFORM_SOURCES ${USERTRACKS_SOURCE})
@@ -609,7 +609,7 @@ target_link_libraries(gtasa_survey PRIVATE gtasa_port_flags)
 # The Win32 shim's own test (ctest --test-dir build/linux): its file calls on a handle that isn't an open file fail
 # as on Windows (#4758)
 enable_testing()
-add_executable(win32_handles_test tests/win32_handles.cpp platform/win32.cpp)
+add_executable(win32_handles_test tests/win32_handles.cpp platform/win32.cpp platform/modloader.cpp)
 target_link_libraries(win32_handles_test PRIVATE gtasa_port_flags pthread)
 add_test(NAME win32_handles COMMAND win32_handles_test)
 

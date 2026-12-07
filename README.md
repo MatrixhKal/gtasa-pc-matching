@@ -246,49 +246,32 @@ supported. 32-bit libraries are shrinking in every distribution, which is why x8
 [docs/linux-port.md](docs/linux-port.md) has the details: the platform layer, the renderer, audio, input, folders, the
 x86-64 and arm64 builds, and the CI.
 
-## Releases
+## Android port
 
-Ready-built games are published on [GitHub's Releases](https://github.com/Almamu/gtasa-pc-matching/releases), one per
-tag `vX.Y.Z`, by `.github/workflows/release.yml`. None has any game file in it: each needs your own copy of the game
-(1.0 for PC). Every build has `GTA_FIXES` on (the fixes of PC's own bugs, the ports' default) and ships its debug
-information.
+`port/android/` builds the game as a sideloadable arm64 Android APK with a launcher, a PlayStation-style touch pad,
+physical-controller support, OpenAL/OpenSL ES sound and the modloader file behaviour. It is **vibecoded**: the Android
+layer, launcher, overlay and much of the debugging were written with heavy AI assistance, and it is a hobby port, not
+a commercial release. Back up your saves.
 
-| Asset | What it is | Debug information |
-|---|---|---|
-| `gtasa-pc-<version>-windows-x86.zip` | the clang exe (`tools/modern.py --link --opt --fixes`, built on Linux from the toolchain zip): Direct3D 9, OpenGL and Vulkan | `gta_sa.pdb` in the zip |
-| `gtasa-pc-<version>-windows-x64.zip` | the 64-bit exe (`modern.py --link --x64 --opt --fixes`, on a Windows runner with its Visual Studio's MSVC and Windows SDK), with the DLLs it loads: `D3DX9_43.dll`, OpenAL Soft and FFmpeg (their licences in `licences/`) | `gta_sa.pdb` in the zip |
-| `gtasa-pc-<version>-linux-{x86-64,i386,aarch64}.tar.xz` | the Linux port (SDL2, GL ES 2 and Vulkan, OpenAL, FFmpeg), built from Ubuntu 24.04's packages and loading them from the system (its `README.txt` lists them); aarch64 is built and started on GitHub's arm64 runner only, untested on real hardware | `gtasa-pc-<version>-linux-<arch>-debug.tar.xz`: `gta_sa.debug` |
-| `gtasa-pc-<version>-macos-universal.zip` | the universal (arm64 and x86_64) Metal `gtasa-pc.app` from `macos-port.yml`, signed ad hoc and not notarised (#4665) | `gtasa-pc-<version>-macos-universal-debug.zip`: `gtasa-pc.app.dSYM` |
-| `SHA256SUMS` | every asset's SHA-256 | |
+**What you need:** your own PC GTA San Andreas 1.0 folder, copied to `/storage/emulated/0/GTA-SA/`. The APK contains
+no game assets.
 
-The notes list what changed since the previous tag, by `tools/release-notes.py`: the fixes (those from SilentPatch say
-so), the ports' changes, the build's and tools', each with its pull request, and the decompilation's pull requests as a
-count with its progress. Run it locally the same way: `python3 tools/release-notes.py v1.2.3 --to HEAD` (`--from` or
-`--since` for another start; it reads git's history and `gh`).
+**Known limits:** `.asi` and CLEO plugins are compiled x86 Windows code and do not run on arm64; whole-`gta3.img`
+replacement mods are skipped; the renderer is OpenGL ES 2 only; there is no online multiplayer. Loose-file mods
+(`.dff`, `.txd`, `.col`, `.ipl`, `.ifp`, `.rrr` and data files) do work.
 
-**Cutting one.** Tag main's commit and push the tag; the workflow builds everything from that commit (about two hours,
-the matching build and the Windows and macOS runners included) and publishes the release with its notes and assets:
-
-```sh
-git tag -a v1.2.3 -m "gtasa-pc v1.2.3" origin/main && git push origin v1.2.3
-```
-
-A dry run builds the same from any branch without a tag: Actions, release, "Run workflow" with a version (or `gh
-workflow run release.yml --ref <branch> -f version=v0.0.0-dryrun`). It makes a **draft** release (no tag is created
-until a draft is published) with the run's artifacts: check it, then delete it (`gh release delete v0.0.0-dryrun --yes`).
-
-**The debug files.**
-
-- **Windows, the PDB:** keep `gta_sa.pdb` next to `gta_sa.exe`. Visual Studio (File, Open, Project/Solution, the exe;
-  set its working directory to the game's folder), x64dbg (x32dbg for the 32-bit exe) and WinDbg load it by
-  themselves; IDA asks for it when the exe is opened (or File, Load file, PDB file). It has types, statics and line
-  numbers; the sources are this repository at the tag.
-- **Linux, gdb:** unpack the `-debug` tarball over the main one, so `gta_sa.debug` is beside `gta_sa`; gdb follows the
-  binary's `.gnu_debuglink` to it (`gdb --args ./gta_sa --data <the game's folder>`; for the sources, `set
-  substitute-path /__w/gtasa-pc-matching/gtasa-pc-matching <a checkout at the tag>`, the CI container's folder). The binary keeps its symbol table, so a backtrace has function names without it.
-- **macOS, lldb:** unzip the dSYM next to the `.app` (Spotlight indexes it, and lldb finds it by UUID), or `lldb
-  gtasa-pc.app/Contents/MacOS/gtasa-pc` then `add-dsym gtasa-pc.app.dSYM`. Crash reports symbolicate against it
-  (`atos -o gtasa-pc.app.dSYM/Contents/Resources/DWARF/gtasa-pc -arch arm64 -l <load address> <address>`).
+The latest release is 1.0.3, which adds mission retry and, after the same
+mission has failed three times, a **Skip mission** option. A failed mission
+shows a dialog; **Retry** puts the player back on the mission marker and the
+main script launches the mission again, and **Skip mission** restarts it and
+lets the mission script take its own debug pass branch, with its own rewards
+and cleanup. Its notes are in [RELEASE-1.0.3.md](RELEASE-1.0.3.md); 1.0.2
+added the first stage of the PC Mod Loader port
+([RELEASE-1.0.2.md](RELEASE-1.0.2.md)), 1.0.1 added the folder picker
+([RELEASE-1.0.1.md](RELEASE-1.0.1.md)), and 1.0 is in
+[RELEASE-1.0.md](RELEASE-1.0.md). The full port documentation is in
+[port/android/README.md](port/android/README.md). CI builds the APK from
+`.github/workflows/android.yml`.
 
 ## Modding: the symbols file
 

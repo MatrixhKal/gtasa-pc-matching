@@ -217,12 +217,6 @@ CPlane::~CPlane()
     m_VehicleAudioEntity.Terminate();
 }
 
-#if defined(GTA_FIXES)
-// a plane's smoke (burning, damaged parts, the crop duster's spray and the stunt plane's trail), a 25 fps frame
-// (#4956): PC adds it once a frame
-#define PLANE_SMOKE_PUFFS_PER_FRAME 1
-#endif
-
 void CPlane::ProcessControl()
 {
     if (GetStatus() == STATUS_PLAYER && (GetModelIndex() == MODEL_CROPDUST || GetModelIndex() == MODEL_STUNT))
@@ -277,19 +271,10 @@ void CPlane::ProcessControl()
         CVector vel = -m_vecMoveSpeed * 5.0f;
 
         FxPrtMult_c fxMults(0.0f, 0.0f, 0.0f, 0.2f, 1.0f, 1.0f, 0.1f);
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956): a burning plane's smoke trail, two particles a frame in PC,
-        // comes as often as at 25 fps (fx.h)
-        for (int32 puffs = FxParticlesThisFrame(PLANE_SMOKE_PUFFS_PER_FRAME, this); puffs > 0; puffs--)
-        {
-#endif
         g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.0f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL,
                                            FX_LIGHT_MULT_LIMIT, false);
         g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.05f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL,
                                            FX_LIGHT_MULT_LIMIT, false);
-#if defined(GTA_FIXES)
-        }
-#endif
 
         if (m_fireTime <= 0 || m_nVehicleFlags.bIsDrowning)
         {
@@ -636,15 +621,8 @@ void CPlane::ProcessFlyingCarStuff()
                 }
             }
 
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956): a damaged part's smoke, one particle a frame in PC (or
-            // one frame in eight, slow), as often as at 25 fps
-            if (fDamageRatio > 0.0f && !m_nVehicleFlags.bIsDrowning && FxParticlesThisFrame(PLANE_SMOKE_PUFFS_PER_FRAME, this) > 0 &&
-                (fDamageControlSpeed > 0.3f || (CGeneral::GetRandomNumber() & 7) == 0))
-#else
             if (fDamageRatio > 0.0f && !m_nVehicleFlags.bIsDrowning &&
                 (fDamageControlSpeed > 0.3f || (CGeneral::GetRandomNumber() & 7) == 0))
-#endif
             {
                 CVector camToVeh = GetPosition() - TheCamera.GetPosition();
                 float distToVehSqr = camToVeh.MagnitudeSqr();
@@ -1070,13 +1048,7 @@ void CPlane::PreRender()
                     m_aWheelPitchAngles[i] = -fPitch;
                 }
                 else
-#if defined(GTA_FIXES)
-                    // the Andromada's wheels level off by 0.95 a frame in the air, here per time step (#4956,
-                    // GTA_FIXES), as at PC's 25 fps
-                    m_aWheelPitchAngles[i] *= CMaths::Pow(WHEEL_AIR_SPIN_SLOW_PER_TIME_STEP, CTimer::GetTimeStep());
-#else
                     m_aWheelPitchAngles[i] *= 0.95f;
-#endif
             }
         }
     }
@@ -1548,13 +1520,7 @@ void CPlane::PreRender()
         CMotionBlurStreaks::RegisterStreak((u_native)this + 1, 255, 255, 255, alpha, wingPos1, wingPos2);
     }
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956): the crop duster's spray and the stunt plane's smoke, one
-    // particle a frame in PC, as often as at 25 fps
-    if (m_fxActive && FxParticlesThisFrame(PLANE_SMOKE_PUFFS_PER_FRAME, this) > 0)
-#else
     if (m_fxActive)
-#endif
     {
         if (GetModelIndex() == MODEL_CROPDUST)
         {

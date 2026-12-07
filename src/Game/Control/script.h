@@ -30,9 +30,6 @@ struct RwStream;
 // ADD_TO_CAR_ROTATION_VELOCITY's spin added per time step: PC adds it once a frame, and its one caller in main.scm,
 // LA1FIN2's Ballas van, calls it every frame for 800 ms, tuned at PC's 25 fps (a frame of 2.0 time steps) (#4956)
 #define SCRIPT_CAR_SPIN_PER_TIME_STEP 0.5f
-// SLIDE_OBJECT's step per time step: PC moves the object its x, y and z increments once a call, and every caller in
-// main.scm and script.img calls it once a frame from a WAIT 0 loop, tuned at PC's 25 fps (2.0 time steps) (#4956)
-#define SCRIPT_SLIDE_PER_TIME_STEP 0.5f
 #endif
 #define SIZE_MAIN_SCRIPT 200000  // real name unknown: main.scm's part of ScriptSpace, read whole at Init
 #define SIZE_MISSION_SCRIPT 69000  // real name unknown: the mission's part, after the main script's

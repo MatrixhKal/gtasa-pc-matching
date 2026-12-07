@@ -163,8 +163,7 @@ the same structure (device, shaders, state, buffers, textures), the same GL stat
   compiles at run time. Xcode's offline `metal` compiler isn't needed. SPIRV-Cross's bindings: the uniforms' block at
   buffer 16 in both stages, the three texture units at texture and sampler 0-2, each attribute its own vertex buffer
   at its `VAT_` index. A new shader takes 50-60 ms on the M4 Pro the first time (shaderc, SPIRV-Cross and Metal's
-  compiler); Metal's own cache makes the next start's 10 front-end shaders 50 ms in all. Since #5171 every shader the
-  renderer can ask for is compiled in the background as it starts ([Hitches](#hitches-shader-compiles-5171)).
+  compiler); Metal's own cache makes the next start's 10 front-end shaders 50 ms in all.
 - **Rows:** as `rq/vulkan`, GL's row order is kept: SPIRV-Cross flips each vertex's y (Metal's clip space has y up and
   its first framebuffer row at the top), so viewports and scissors have GL's numbers, GL's counter-clockwise front
   faces are clockwise, and only the swap's pass turns the picture up.
@@ -232,42 +231,6 @@ its whole outline shows in the difference. The Mac's scenes ran at 120 frames a 
 layer's vsync with the frame limiter off). The front end, the legal screen, the main menu and a new game (the intro's
 cutscene) draw too.
 
-### Hitches: shader compiles (#5171)
-
-The user saw the game lag from time to time on the Mac (M4 Pro, 120 Hz). Every frame of 25 ms or longer in a
-fly-through of Los Santos had a first-time shader compile in it (all but one of 21; that one new pipeline states): 30-45 ms of Metal's compiler a stage (1-2 ms of shaderc
-and SPIRV-Cross), so 75 ms for a shader's two stages, plus 8-10 ms for each new pipeline state; several met together
-made frames of 200-600 ms. Nothing else made a long frame: no wait on the CD stream, texture uploads under 0.1 ms a
-frame. Metal keeps what it compiles in the app's cache (`$(getconf DARWIN_USER_CACHE_DIR)/<bundle id>/com.apple.metal`,
-by the source, kept across builds of the same bundle id): a shader met before costs about 3 ms, a pipeline about 1 ms.
-But the game has 2,846 different shader stages (`tools/vkspirv.py`'s `reachable()`: the pipelines, texture, alpha test,
-fog, the colour terms and 0-7 lights) and meets new ones all through play.
-
-So `RQMTLShader.mm` compiles all of them in the background as the renderer starts (its first shader, on the main
-thread: the builder's sources for `reachable()`'s 2,288 flag sets), on a quarter of the cores (at most four threads,
-utility QoS), the most common first (the fewest lights, the default pipelines); the draws find them made, and one not
-reached yet is compiled where it's met, as before. The first start with an empty Metal cache takes 2-3 minutes of
-those threads (138 s on the M4 Pro, while the game plays); later starts 1 s. The functions cost about 50 MB.
-`$GTASA_PORT_METAL_PRECOMPILE=0` turns it off; `$GTASA_PORT_TRACE` prints the start and the end.
-
-The fly-through (never committed: a hook in `CGame::Process` moving the camera and the player at 40 m/s along nine
-points from Grove Street through downtown, Vinewood, Santa Maria Beach and the airport back to Grove Street, 131 s;
-Metal on a layer in no window under SDL's offscreen driver; frame limit 120; frames timed on the main thread), each
-build with a bundle id of its own so that it started with an empty Metal cache:
-
-| run | frames of 25 ms or more | of 50 ms or more | worst frame | shader compiles while drawing |
-|---|---|---|---|---|
-| before, first start | 21 (9.4 a minute) | 19 (8.5 a minute) | 610 ms | 39, 2,873 ms |
-| before, second start | 2 (0.9 a minute) | 2 (0.9 a minute) | 252 ms | 53, 454 ms (new ones: the peds and cars differ) |
-| after, first start | 9 (4.1 a minute) | 2 (0.9 a minute) | 100 ms | 0 |
-| after, second start | 0 | 0 | 18.9 ms | 0 |
-
-The long frames left on the first start are new pipeline states (54 in the run, 526 ms; up to 9 in one frame), which
-Metal caches as well: the second start made 44 in 10 ms. The Linux port hardly has the cost: the same run on its x86-64
-Vulkan build (Radeon RX 5700 XT, RADV), first start with empty caches, had 4 frames of 25 ms or more, the worst 59 ms;
-shaderc takes about 1 ms a shader, and the SPIR-V and the pipeline cache are kept on disk (`RQVKCache.cpp`). Metal's
-own compiler of the MSL is what's slow.
-
 ### Sound, movies and input (#4663)
 
 On the user's Mac (arm64, the [Metal](#metal) build), with no code change needed for macOS:
@@ -296,22 +259,6 @@ On the user's Mac (arm64, the [Metal](#metal) build), with no code change needed
   With the screen unlocked, the game's window took focus and three crosses went from the menu into a new game
   (state 9). The test pads now turn the hint on, since the test pad's `key` lines are pushed as events and arrive
   either way. Players keep SDL's default, which is PC's behaviour (`DISCL_FOREGROUND` pads).
-- **A real pad: the wired Xbox Series X|S controller** (045e:0b12, USB, Bluetooth off; #4666, 2026-12-05). It works
-  with no change. macOS binds its own driver to the wired pad (`com.apple.gamecontroller.driver.XboxGamepad`, a
-  DriverKit extension that makes a HID gamepad, usage 1/5), and the Game Controller framework offers it. The bundled
-  SDL (sdl2-compat 2.32.74 on Homebrew's SDL3 3.4.22, no libusb) takes it through its MFi driver as
-  "Xbox Series X Controller" (045e:0b13, the framework's product id), about 90 ms after the pad subsystem starts, on
-  the first event pump. SDL's HIDAPI drivers leave it alone (`driver = NONE (DISABLED)`, also with the HIDAPI Xbox
-  hints on), so libusb isn't needed and wouldn't be used. The pad comes too late for `diPadInit` in `WinMain`, so the
-  game takes it through the hot-plug path (#4641): `SDL2: Xbox Series X Controller plugged in`, `pad 0: ... a game
-  controller`, `pads: 1 attached`. In a windowed run with the user at the Mac, the pad drove the menus (A, B, D-pad),
-  and a headless SDL program counted 150 of their presses. The user's earlier run where it did nothing had the pad
-  connected badly: the kernel log shows the cable dropping (`terminateDevice: ... hardware connection lost`) at
-  02:19 and again at 02:23. **If the pad isn't seen, unplug it and plug it in again**, in or out of the game. Two
-  limits: the Game Controller framework needs the Cocoa event loop, so a run on SDL's `offscreen` driver sees no pad
-  (with `SDL_JOYSTICK_MFI=0` SDL's IOKit driver takes it instead), and without focus SDL drops a pad's presses unless
-  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS` is on (above). Bluetooth pads go the same way, through the Game Controller
-  framework. The app needs no Bluetooth usage description, since it doesn't use CoreBluetooth itself.
 
 ### Checks without a person (#4666)
 
@@ -354,8 +301,7 @@ These were run on the user's Mac (M4 Pro, macOS 27.2.1) without opening a window
 - [ ] The mouse: the menus' cursor, and the camera in play (SDL's relative mode, the cursor hidden and kept in the
       window).
 - [ ] A real controller (an Xbox, PlayStation or MFi pad over USB or Bluetooth): the menus and play, with the
-      PlayStation 2 layout's buttons. The wired Xbox Series pad drives the menus (2026-12-05, above); play, and a
-      Bluetooth pad, still to try.
+      PlayStation 2 layout's buttons.
 - [ ] Full screen on the real display, the menu's resolution changes, and moving between Spaces or displays.
 - [ ] The data folder chooser panel on a Finder start (#4673): choosing the folder, cancelling, a wrong folder.
 - [ ] A save made on the Mac loaded in the Windows game, and a Windows save loaded on the Mac.

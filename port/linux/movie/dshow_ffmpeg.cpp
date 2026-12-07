@@ -548,12 +548,9 @@ private:
         }
         RwUInt8 *pixels = RwRasterLock(raster, 0, rwRASTERLOCKWRITE | rwRASTERLOCKNOFETCH);
         if (pixels) {
-            // a locked 8888 raster is D3D9's A8R8G8B8, a 32-bit word that is B, G, R, A in memory, as
-            // _rwD3D9RasterLock gives it and RWMBR's unlock reads it (OpenGLRasterPixelsToRGBA, #4579), so FFmpeg's
-            // BGRA, alpha opaque. Written R, G, B, A, as before #4579's raster layout, the movies had red and blue
-            // swapped on every renderer
+            // RenderWare's 8888 texels are R, G, B, A in memory here (RwRGBA), alpha opaque
             scaler = sws_getCachedContext(scaler, width, height, (AVPixelFormat)shown->format, width, height,
-                                          AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL);
+                                          AV_PIX_FMT_RGBA, SWS_BILINEAR, NULL, NULL, NULL);
             uint8_t *planes[4] = {pixels, NULL, NULL, NULL};
             int strides[4] = {RwRasterGetStride(raster), 0, 0, 0};
             sws_scale(scaler, shown->data, shown->linesize, 0, height, planes, strides);

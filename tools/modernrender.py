@@ -150,23 +150,13 @@ def header_folders():
     return folders
 
 
-def pkg_config_folders(*packages):
-    """pkg-config's include folders for packages, or none. Run by the path shutil.which gives: Windows runners have
-    Strawberry Perl's pkg-config.bat on the PATH, which CreateProcess doesn't find by its bare name (release.yml's
-    windows-x64 job: FileNotFoundError); one that doesn't run gives none."""
-    tool = shutil.which("pkg-config")
-    if not tool:
-        return []
-    try:
-        result = subprocess.run([tool, "--cflags-only-I", *packages], capture_output=True, text=True)
-    except OSError:
-        return []
-    return [flag[2:] for flag in result.stdout.split() if flag.startswith("-I")]
-
-
 def gl_headers():
     """The folder with GLES2/gl2.h, EGL/egl.h and KHR/khrplatform.h, or None."""
-    for folder in header_folders() + pkg_config_folders("glesv2", "egl"):
+    folders = header_folders()
+    if shutil.which("pkg-config"):
+        result = subprocess.run(["pkg-config", "--cflags-only-I", "glesv2", "egl"], capture_output=True, text=True)
+        folders += [flag[2:] for flag in result.stdout.split() if flag.startswith("-I")]
+    for folder in folders:
         if all(os.path.isfile(os.path.join(folder, *name.split("/")))
                for name in ("GLES2/gl2.h", "EGL/egl.h", "KHR/khrplatform.h")):
             return folder
@@ -175,7 +165,11 @@ def gl_headers():
 
 def vulkan_headers():
     """The folder with vulkan/vulkan.h and vulkan/vulkan_core.h, or None."""
-    for folder in header_folders() + pkg_config_folders("vulkan"):
+    folders = header_folders()
+    if shutil.which("pkg-config"):
+        result = subprocess.run(["pkg-config", "--cflags-only-I", "vulkan"], capture_output=True, text=True)
+        folders += [flag[2:] for flag in result.stdout.split() if flag.startswith("-I")]
+    for folder in folders:
         if all(os.path.isfile(os.path.join(folder, "vulkan", name)) for name in ("vulkan.h", "vulkan_core.h")):
             return folder
     return None

@@ -10,12 +10,6 @@ class CClumpModelInfo;
 class CEntity;
 class CPed;
 
-#if defined(GTA_FIXES)
-// a ped's, vehicle's or object's fade steps its clump's alpha once for every 40 ms of the game clock (#4956): PC's
-// frame at its 25 fps, where PC steps it once a frame
-#define CLUMP_FADE_FRAME_MS 40
-#endif
-
 class CVisibilityPlugins
 {
     friend class CRenderer;

@@ -295,11 +295,6 @@ Bool8 CPlayerPed::CanPlayerStartMission()
     return false;
 }
 
-#if defined(GTA_FIXES)
-// a fading drunkenness loses 1 for every 40 ms of the game clock (#4956): PC's frame at its 25 fps
-#define DRUNK_FADE_FRAME_MS 40
-#endif
-
 void CPlayerPed::ProcessControl()
 {
     if (GetPlayerData()->m_nCarDangerCounter > 0)
@@ -308,25 +303,6 @@ void CPlayerPed::ProcessControl()
     if (GetPlayerData()->m_nCarDangerCounter == 0)
         GetPlayerData()->m_pDangerCar = NULL;
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC takes 1 off a fading
-    // drunkenness each frame, so a mission's drunk camera and blur wore off in 4 s at 25 fps (from 100) and in a
-    // third of a second at 300 fps. Here it's 1 for every 40 ms of the game clock (PC's 25 fps frame) the frame
-    // starts, so at 25 fps nothing changes
-    Int32 DrunkFadeSteps = CTimer::GetTimeInMilliseconds() / DRUNK_FADE_FRAME_MS -
-                           CTimer::GetPreviousTimeInMilliseconds() / DRUNK_FADE_FRAME_MS;
-    if (GetPlayerData()->m_bFadeDrunkenness && DrunkFadeSteps > 0)
-    {
-        if (GetPlayerData()->m_nDrunkenness - DrunkFadeSteps <= 0)
-        {
-            GetPlayerData()->m_nDrunkenness = 0;
-            CMBlur::ClearDrunkBlur();
-            GetPlayerData()->m_bFadeDrunkenness = false;
-        }
-        else
-            GetPlayerData()->m_nDrunkenness -= DrunkFadeSteps;
-    }
-#else
     if (GetPlayerData()->m_bFadeDrunkenness)
     {
         if (GetPlayerData()->m_nDrunkenness - 1 <= 0)
@@ -338,7 +314,6 @@ void CPlayerPed::ProcessControl()
         else
             GetPlayerData()->m_nDrunkenness -= 1;
     }
-#endif
 
     if (GetPlayerData()->m_nDrunkenness)
         CMBlur::SetDrunkBlur(GetPlayerData()->m_nDrunkenness / 255.0f);
@@ -2898,12 +2873,6 @@ void CPlayerPed::ResetPlayerBreath()
     GetPlayerData()->m_bRequireHandleBreath = false;
 }
 
-#if defined(GTA_FIXES)
-// the step drowning damage is dealt in (#4956): PC's 25 fps frame, 40 ms, and its time step there
-#define PLAYER_DROWN_FRAME_MS 40
-#define PLAYER_DROWN_FRAME_TIME_STEP 2.0f
-#endif
-
 void CPlayerPed::HandlePlayerBreath(bool bUnderwater, float fRate)
 {
     if (bUnderwater && !CCheat::IsCheatActive(CCheat::SCUBA_CHEAT))
@@ -2912,24 +2881,7 @@ void CPlayerPed::HandlePlayerBreath(bool bUnderwater, float fRate)
         if (GetPlayerData()->m_fBreath > 0.0f && m_nPedFlags.bDrownsInWater)
             GetPlayerData()->m_fBreath = CMaths::Max(0.0f, GetPlayerData()->m_fBreath - ts);
         else
-        {
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC deals the time
-            // step times 3 a frame, cut to whole health, so the faster the frame rate the more is cut off, and from
-            // 150 fps (a step under 1/3) none is left: out of breath, CJ drowned in 20 s at 25 and 30 fps, 25 s at
-            // 60, 21 s at 140 and never at 300 fps or uncapped. Here PC's 25 fps damage, 6 a frame (times fRate,
-            // cut as PC cuts it), is dealt once for every 40 ms of the game clock the frame passed, PC's frame at
-            // its 25 fps: 20 s at every rate
-            Int32 nSteps = (Int32)(CTimer::GetTimeInMilliseconds() / PLAYER_DROWN_FRAME_MS -
-                                   CTimer::GetPreviousTimeInMilliseconds() / PLAYER_DROWN_FRAME_MS);
-            if (nSteps > 0)
-                CWeapon::GenerateDamageEvent(this, this, WEAPONTYPE_DROWNING,
-                                             nSteps * (Int32)(PLAYER_DROWN_FRAME_TIME_STEP * fRate * 3.0f),
-                                             PED_SPHERE_CHEST, 0);
-#else
             CWeapon::GenerateDamageEvent(this, this, WEAPONTYPE_DROWNING, (int32)(ts * 3.0f), PED_SPHERE_CHEST, 0);
-#endif
-        }
     }
     else if (GetPlayerData()->m_fBreath < CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER))
     {

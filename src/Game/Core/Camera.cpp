@@ -287,12 +287,6 @@ float INIT_SYPHON_Z_OFFSET = -0.5f;
 float MAX_ANGLE_BEFORE_AIMWEAPON_JUMPCUT = 30.0f;
 bool TEST_FOLLOW_CAR_USING_FOLLOW_PED_CODE = true;
 static float DrunkRotation = 0.0f;
-#if defined(GTA_FIXES)
-// the drunk camera's sway a time step (#4956): 5 degrees a frame at PC's 25 fps, a frame being 2.0 of time step
-#define DRUNK_ROTATION_PER_TIME_STEP 2.5f
-// the camera shake's random offset is drawn again on each new 40 ms of the game clock: PC's frame at its 25 fps
-#define CAM_SHAKE_FRAME_MS 40
-#endif
 // the DWARF's Camera.cpp:294 (Android's 225), between DrunkRotation (272) and gCinematicModeSwitchDir (297)
 CCamera TheCamera;
 int8 gCinematicModeSwitchDir = 1;
@@ -14893,15 +14887,7 @@ void CCamera::Process()
         FinalUp = CrossProduct(Right, FinalFront);
         FinalUp.Normalise();
 
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC turns the drunk
-        // camera's sway 5 degrees each frame, so it circles with the frame rate: once in 2.9 s at 25 fps, about 4
-        // times a second at 300 fps and a blur uncapped ("Cleaning the Hood"'s scene with the dope pusher, played
-        // drunk). Here it turns so much a time step, PC's 5 degrees a frame at its 25 fps, so at 25 fps nothing changes
-        DrunkRotation += DRUNK_ROTATION_PER_TIME_STEP * CTimer::GetTimeStep();
-#else
         DrunkRotation += 5.0f;
-#endif
     }
 
     TestTempRight = CrossProduct(FinalUp, FinalFront);
@@ -14923,20 +14909,7 @@ void CCamera::Process()
     CurrentShakeForce = MIN(CurrentShakeForce, 2.0f);
     CurrentShakeForce = MAX(CurrentShakeForce, 0.0f);
     const float blur_delta = CurrentShakeForce;
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The shake's strength and
-    // length are on the game clock, but PC moves the camera to a new random offset every frame, so a shake was a
-    // 25-a-second jolt at 25 fps and a vibration at 300 fps and uncapped. Here a new offset is drawn only on a frame
-    // that starts a new 40 ms of the game clock (PC's 25 fps frame) and is kept until then, so at 25 fps, where
-    // every frame starts one, nothing changes
-    static UInt32 ShakeRandom;
-    if (CTimer::GetTimeInMilliseconds() / CAM_SHAKE_FRAME_MS !=
-        CTimer::GetPreviousTimeInMilliseconds() / CAM_SHAKE_FRAME_MS)
-        ShakeRandom = CGeneral::GetRandomNumber();
-    Random = ShakeRandom;
-#else
     Random = CGeneral::GetRandomNumber();
-#endif
     CurrentShakeForce *= 0.1f;
     // three 4-bit fields of the random number, each centred on 7, shake the three axes
     m_cameraMatrix.tx += CurrentShakeForce * ((Random & 0xF) - 7);

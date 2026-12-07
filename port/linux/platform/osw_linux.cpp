@@ -9,6 +9,7 @@
 // states, their pause on focus) on movie/dshow_ffmpeg.cpp's DirectShow (FFmpeg). DirectInput's mouse and pads are
 // osw.cpp's own code, on platform/dinput_port.cpp's DirectInput (the window layer's mouse and pads).
 #include "platform.h"
+#include "modloader.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -17,6 +18,10 @@
 
 #include <rwcore.h>
 #include <rwplcore.h>
+
+#if defined(__ANDROID__)
+#include <SDL_system.h>
+#endif
 
 #include <execinfo.h>
 #include <math.h>
@@ -37,6 +42,7 @@
 #include "Core/controllerconfig.h"
 #include "Core/Pad.h"
 #include "Core/Main.h"
+#include "Core/player.h"
 #include "FrontEnd/Frontend.h"
 #include "FrontEnd/loadingscreen.h"
 #include "RwStuff/MemoryMgr.h"
@@ -539,15 +545,45 @@ bool PortSelectDevice()
     PortWindowSetDisplay(dialog.display);
     ListDialogModes(&dialog);
 
+    // the launcher's resolution ($GTASA_PORT_VIDEOMODE, "WxH", set by the Android app) picks the mode of that size;
+    // without one, an Android build takes the display's largest mode, so the game fills the phone instead of starting
+    // at PC's 800x600 in a box on a 20:9 screen
+    {
+        PortVideoMode modes[PortSelectionDialog::MAX_ITEMS];
+        int modeCount = PortWindowGetVideoModes(modes, PortSelectionDialog::MAX_ITEMS);
+        const char *wanted = getenv("GTASA_PORT_VIDEOMODE");
+        bool found = false;
+        if (wanted && *wanted) {
+            int width = 0, height = 0;
+            if (sscanf(wanted, "%dx%d", &width, &height) == 2) {
+                for (int i = 0; i < modeCount && i < dialog.numModes; i++)
+                    if (modes[i].width == width && modes[i].height == height) {
+                        dialog.mode = i;
+                        found = true;
+                        break;
+                    }
+            }
+            if (!found)
+                fprintf(stderr, "selection: no %s in the display's modes\n", wanted);
+        }
+#if defined(__ANDROID__)
+        if (!found && dialog.numModes > 0)
+            dialog.mode = dialog.numModes - 1;
+#endif
+    }
+
     char saved[32] = "";
     PortSettingsGetString(SETTINGS_SECTION, "Renderer", saved, sizeof(saved));
     if (getenv("GTASA_RENDERER"))
         snprintf(saved, sizeof(saved), "%s", getenv("GTASA_RENDERER"));
     dialog.renderer = -1;
     dialog.numRenderers = sizeof(rendererOptions) / sizeof(rendererOptions[0]);
+    int linkedRenderers = 0;
     for (int i = 0; i < dialog.numRenderers; i++) {
         PortSelectionItem &item = dialog.renderers[i];
         item.enabled = PortRenderBackendLinked(rendererOptions[i].backend);
+        if (item.enabled)
+            linkedRenderers++;
         snprintf(item.label, sizeof(item.label), "%s%s", rendererOptions[i].label,
                  item.enabled ? "" : " (not in this build)");
         if (item.enabled && (dialog.renderer < 0 || strcmp(saved, rendererOptions[i].backend) == 0))
@@ -569,7 +605,7 @@ bool PortSelectDevice()
     // (gta_sa.set's) else 800x600, full screen on the desktop as every mode is. The menu's Display Setup still changes
     // them. Linux and Windows, with several renderers, keep the window
     const char *select = getenv("GTASA_PORT_SELECT");
-    bool skip = (select && strcmp(select, "skip") == 0) || dialog.numRenderers <= 1;
+    bool skip = (select && strcmp(select, "skip") == 0) || linkedRenderers <= 1;
     if (!skip) {
         // the window waits for the user, which the hang watchdog doesn't count
         PortHangWaitForUser(true);
@@ -577,8 +613,8 @@ bool PortSelectDevice()
         PortHangWaitForUser(false);
         if (!chosen)
             return false;
-    } else if (dialog.numRenderers <= 1 && getenv("GTASA_PORT_TRACE")) {
-        fprintf(stderr, "selection: one renderer, no window\n");
+    } else if (linkedRenderers <= 1 && getenv("GTASA_PORT_TRACE")) {
+        fprintf(stderr, "selection: one renderer linked, no window\n");
     }
 
     PortSettingsSetInt(SETTINGS_SECTION, "Display", dialog.display);
@@ -1685,7 +1721,7 @@ static void CrashHandler(int signal)
     _exit(128 + signal);
 }
 
-#if !defined(__APPLE__)  // Mach-O has no __executable_start: macOS keeps libSystem's handler
+#if !defined(__APPLE__) && !defined(__ANDROID__)  // Mach-O and Android have no __executable_start
 // a hardened toolchain's stack protector names the function whose frame was overrun, which glibc's doesn't
 extern "C" char __executable_start;
 extern "C" void __stack_chk_fail(void)
@@ -1699,7 +1735,12 @@ extern "C" void __stack_chk_fail(void)
 }
 #endif
 
+#if defined(__ANDROID__)
+// SDL2's Android activity calls SDL_main, which calls this (port/android/app/src/main/cpp/main.c)
+extern "C" int gtasa_main(int argc, char **argv)
+#else
 int main(int argc, char **argv)
+#endif
 {
     bool8 firstRun = true;
     RwV2d pos;
@@ -1719,6 +1760,10 @@ int main(int argc, char **argv)
     // the game's folder, before anything reads it (CFileMgr::Initialise takes the working directory)
     if (!PortSelectDataDirectory(&argc, argv))
         return 1;
+
+    // the player's modloader folder, before the game opens anything: its data files replace the
+    // game's from here on, and its loose models are packed into an image CStreaming reads first
+    PortModLoaderInitialise();
 
     {
         // on a stack of its own, as a crash may be the stack's
@@ -1831,6 +1876,22 @@ int main(int argc, char **argv)
 
             if (trace && gGameState != lastState)
                 fprintf(stderr, "game state %u\n", (unsigned)(lastState = gGameState));
+#if defined(__ANDROID__)
+            // The on-screen pad follows the game: on foot, in a vehicle, or in a menu. Only changes cross into Java;
+            // SDL_AndroidSendMessage posts them to GameActivity.onUnhandledMessage.
+            {
+                static int padState = -1;
+                int now = 0;
+                if (gGameState == GS_PLAYING_GAME && FindPlayerVehicle(0))
+                    now |= 1;
+                if (gGameState == GS_FRONTEND || FrontEndMenuManager.m_field5c)
+                    now |= 2;
+                if (now != padState) {
+                    padState = now;
+                    SDL_AndroidSendMessage(0x8001, now);
+                }
+            }
+#endif
             switch (gGameState) {
             case GS_START_UP:
                 CLoadingScreen::LoadSplashes(true, false);

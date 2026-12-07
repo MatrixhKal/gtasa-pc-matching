@@ -56,18 +56,6 @@ Bool8 CAEFrontendAudioEntity::IsRadioTuneSoundActive()
 // case, `if (Playing) break;` inside the if, the three tests in one `&&`, `break;` in the outer if, no `break;` in the
 // last case, a `default: break;`, a `return;` after the switch, a `return;` in the last case or in TIMER_COUNT's inner
 // test, and fEventVolume declared where it's set or the two scaling factors declared in the RESPRAY case.
-#if defined(GTA_FIXES)
-// A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC keeps a pick-up's, a bullet
-// pass's and a part-mission's sounds 5 frames apart, so they could come 5 times a second at 25 fps and 60 at 300.
-// Here they're 200 ms of the game clock apart (5 of PC's 25 fps frames), so at 25 fps nothing changes. The difference
-// is unsigned, so a save loaded with an earlier clock doesn't hold them back
-#define FRONTEND_EVENT_NOW CTimer::GetTimeInMilliseconds()
-#define FRONTEND_EVENT_DUE(last) (CTimer::GetTimeInMilliseconds() - (last) >= 200)
-#else
-#define FRONTEND_EVENT_NOW CTimer::m_FrameCounter
-#define FRONTEND_EVENT_DUE(last) (CTimer::m_FrameCounter >= (last) + 5)
-#endif
-
 void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolumeOffsetdB, float fFrequencyScaling)
 {
     float fEventVolume, fFrequencyScalingFactorL, fFrequencyScalingFactorR;
@@ -205,9 +193,9 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_PURCHASE_WEAPON:
         if (AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_FRONTEND_GAME, SND_BANK_SLOT_FRONTEND_GAME))
         {
-            if (FRONTEND_EVENT_DUE(m_LastPickupEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastPickupEventFrame + 5)
             {
-                m_LastPickupEventFrame = FRONTEND_EVENT_NOW;
+                m_LastPickupEventFrame = CTimer::m_FrameCounter;
                 newSound.Initialise(SND_BANK_SLOT_FRONTEND_GAME, SND_GENRL_FRONTEND_GAME_WEAPONL, this, vLeft,
                                     fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                 newSound.SetRelativeFrequency(fFrequencyScaling);
@@ -229,9 +217,9 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_PICKUP_BODY_ARMOUR:
         if (AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_FRONTEND_GAME, SND_BANK_SLOT_FRONTEND_GAME))
         {
-            if (FRONTEND_EVENT_DUE(m_LastPickupEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastPickupEventFrame + 5)
             {
-                m_LastPickupEventFrame = FRONTEND_EVENT_NOW;
+                m_LastPickupEventFrame = CTimer::m_FrameCounter;
                 newSound.Initialise(SND_BANK_SLOT_FRONTEND_GAME, SND_GENRL_FRONTEND_GAME_MONEYL, this, vLeft,
                                     fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                 newSound.SetRelativeFrequency(fFrequencyScaling);
@@ -280,9 +268,9 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_CAR_ALREADY_RIGGED:
         if (AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_FRONTEND_GAME, SND_BANK_SLOT_FRONTEND_GAME))
         {
-            if (FRONTEND_EVENT_DUE(m_LastPickupEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastPickupEventFrame + 5)
             {
-                m_LastPickupEventFrame = FRONTEND_EVENT_NOW;
+                m_LastPickupEventFrame = CTimer::m_FrameCounter;
                 newSound.Initialise(SND_BANK_SLOT_FRONTEND_GAME, SND_GENRL_FRONTEND_GAME_WEAPONL, this, vLeft,
                                     fEventVolume, 1.0f, 0.841f, 1.0f, 0, 0, 0.0f, 0);
                 newSound.SetEnvironment(SOUND_FRONT_END | SOUND_UNCANCELLABLE | SOUND_PLAY_PHYSICALLY |
@@ -317,7 +305,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_BULLET_PASS_LEFT_REAR:
         if (AEAudioHardware.IsSoundBankLoaded(m_BulletPassBank, SND_BANK_SLOT_BULLET_PASS))
         {
-            if (FRONTEND_EVENT_DUE(m_LastBulletPassEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastBulletPassEventFrame + 5)
             {
                 if (m_BulletPassCount > 10)
                 {
@@ -332,7 +320,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
                 }
                 else
                 {
-                    m_LastBulletPassEventFrame = FRONTEND_EVENT_NOW;
+                    m_LastBulletPassEventFrame = CTimer::m_FrameCounter;
                     newSound.Initialise(SND_BANK_SLOT_BULLET_PASS, CAEAudioUtility::GetRandomNumberInRange(0, 2), this,
                                         vLeftRear, fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                     newSound.SetFrequencyVariance(0.03125f);
@@ -347,7 +335,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_BULLET_PASS_LEFT_FRONT:
         if (AEAudioHardware.IsSoundBankLoaded(m_BulletPassBank, SND_BANK_SLOT_BULLET_PASS))
         {
-            if (FRONTEND_EVENT_DUE(m_LastBulletPassEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastBulletPassEventFrame + 5)
             {
                 if (m_BulletPassCount > 10)
                 {
@@ -362,7 +350,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
                 }
                 else
                 {
-                    m_LastBulletPassEventFrame = FRONTEND_EVENT_NOW;
+                    m_LastBulletPassEventFrame = CTimer::m_FrameCounter;
                     newSound.Initialise(SND_BANK_SLOT_BULLET_PASS, CAEAudioUtility::GetRandomNumberInRange(0, 2), this,
                                         vLeftFront, fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                     newSound.SetFrequencyVariance(0.03125f);
@@ -377,7 +365,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_BULLET_PASS_RIGHT_REAR:
         if (AEAudioHardware.IsSoundBankLoaded(m_BulletPassBank, SND_BANK_SLOT_BULLET_PASS))
         {
-            if (FRONTEND_EVENT_DUE(m_LastBulletPassEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastBulletPassEventFrame + 5)
             {
                 if (m_BulletPassCount > 10)
                 {
@@ -392,7 +380,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
                 }
                 else
                 {
-                    m_LastBulletPassEventFrame = FRONTEND_EVENT_NOW;
+                    m_LastBulletPassEventFrame = CTimer::m_FrameCounter;
                     newSound.Initialise(SND_BANK_SLOT_BULLET_PASS, CAEAudioUtility::GetRandomNumberInRange(0, 2), this,
                                         vRightRear, fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                     newSound.SetFrequencyVariance(0.03125f);
@@ -407,7 +395,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_BULLET_PASS_RIGHT_FRONT:
         if (AEAudioHardware.IsSoundBankLoaded(m_BulletPassBank, SND_BANK_SLOT_BULLET_PASS))
         {
-            if (FRONTEND_EVENT_DUE(m_LastBulletPassEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastBulletPassEventFrame + 5)
             {
                 if (m_BulletPassCount > 10)
                 {
@@ -422,7 +410,7 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
                 }
                 else
                 {
-                    m_LastBulletPassEventFrame = FRONTEND_EVENT_NOW;
+                    m_LastBulletPassEventFrame = CTimer::m_FrameCounter;
                     newSound.Initialise(SND_BANK_SLOT_BULLET_PASS, CAEAudioUtility::GetRandomNumberInRange(0, 2), this,
                                         vRightFront, fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                     newSound.SetFrequencyVariance(0.03125f);
@@ -558,9 +546,9 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
     case AUDIO_EVENT_FRONTEND_PART_MISSION_COMPLETE:
         if (AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_FRONTEND_GAME, SND_BANK_SLOT_FRONTEND_GAME))
         {
-            if (FRONTEND_EVENT_DUE(m_LastPartMissionCompleteEventFrame))
+            if (CTimer::m_FrameCounter >= m_LastPartMissionCompleteEventFrame + 5)
             {
-                m_LastPartMissionCompleteEventFrame = FRONTEND_EVENT_NOW;
+                m_LastPartMissionCompleteEventFrame = CTimer::m_FrameCounter;
                 newSound.Initialise(SND_BANK_SLOT_FRONTEND_GAME, SND_GENRL_FRONTEND_GAME_PARTMISSIONL, this, vLeft,
                                     fEventVolume, 1.0f, 1.0f, 1.0f, 0, 0, 0.0f, 0);
                 newSound.SetRelativeFrequency(fFrequencyScaling);

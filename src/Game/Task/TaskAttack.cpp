@@ -1583,24 +1583,10 @@ bool CTaskSimpleFightingControl::ProcessPed(CPed *pPed)
         if (pPed->m_nExtraMeleeCombo != MCOMBO_UNARMED_1 && pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_UNARMED)
             nCommand = MCOMMAND_ATTACK_2;
     }
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Between its attacks a melee
-    // ped draws the chance of starting a 0.5-2 s block (2 in 100 at the default shoot rate) every frame, so the faster
-    // the frame rate the more it blocks: an unarmed ped fighting CJ asked to block for 39% of the time at 25 fps, 86%
-    // at 300 and 98% uncapped. Here the chance is drawn once every 40 ms of the game clock, PC's frame at its 25 fps
-    // (and CalcMoveCommand's shuffle and side step chances the same)
-    else if (m_pTargetEntity->GetIsTypePed() && m_nBlockCounter == 0 &&
-             CTimer::GetTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS !=
-                 CTimer::GetPreviousTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS &&
-             CGeneral::GetRandomNumberInRange(0.0f,
-                                              100.0f) < fShootRate * FIGHT_CONTROL_BLOCK_CHANCE /
-                                                  FIGHT_CONTROL_SHOOT_RATE_SCALE)
-#else
     else if (m_pTargetEntity->GetIsTypePed() && m_nBlockCounter == 0 &&
              CGeneral::GetRandomNumberInRange(0.0f,
                                               100.0f) < fShootRate * FIGHT_CONTROL_BLOCK_CHANCE /
                                                   FIGHT_CONTROL_SHOOT_RATE_SCALE)
-#endif
     {
         m_nBlockCounter =
             CGeneral::GetRandomNumberInRange((int32)FIGHT_CONTROL_BLOCK_MINTIME, (int32)FIGHT_CONTROL_BLOCK_MAXTIME);
@@ -1658,16 +1644,7 @@ int16 CTaskSimpleFightingControl::CalcMoveCommand(CPed *pPed)
     }
     else if (m_pTargetEntity->GetIsTypePed())
     {
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page): the shuffle (1 in 16) and
-        // side step (1 in 64 each way) chances below are drawn once every 40 ms of the game clock, PC's frame at its
-        // 25 fps, not every frame (ProcessPed's block chance has the same fix)
-        bool bRollFrame = CTimer::GetTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS !=
-                          CTimer::GetPreviousTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS;
-        bool bNecessaryMoveFwd = bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SHUFFLE_ROLL_MASK) == 0;
-#else
         bool bNecessaryMoveFwd = (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SHUFFLE_ROLL_MASK) == 0;
-#endif
         if (fRangeDiff - m_fAttackRange > FIGHT_CONTROL_RANGE_TOLERANCE)
             return MCOMMAND_MOVE_FWD;
         else if (fRangeDiff - m_fAttackRange > -FIGHT_CONTROL_RANGE_TOLERANCE)
@@ -1680,17 +1657,10 @@ int16 CTaskSimpleFightingControl::CalcMoveCommand(CPed *pPed)
             if (bNecessaryMoveFwd)
                 return MCOMMAND_SHUFFLE_BACK;
         }
-#if defined(GTA_FIXES)
-        else if (bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
-            return MCOMMAND_SHUFFLE_LEFT;
-        else if (bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
-            return MCOMMAND_SHUFFLE_RIGHT;
-#else
         else if ((CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
             return MCOMMAND_SHUFFLE_LEFT;
         else if ((CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
             return MCOMMAND_SHUFFLE_RIGHT;
-#endif
     }
     else if (m_pTargetEntity->GetIsTypeVehicle())
     {
@@ -1813,11 +1783,6 @@ bool CTaskSimpleUseGun::MakeAbortable(CPed *pPed, const int iPriority, const CEv
     return false;
 }
 
-
-#if defined(GTA_FIXES)
-// the minigun's shortest time between shots (#4956): PC's 25 fps frame, 40 ms
-#define MINIGUN_SHOT_INTERVAL_MS 40
-#endif
 
 // CWeaponInfo::GetAnimLoopEnd for fLoopEnd is the original's out-of-line call to its copy (608f20, as
 // GetAnimLoopStart's 608f00)
@@ -2021,26 +1986,9 @@ bool CTaskSimpleUseGun::ProcessPed(CPed *pPed)
             }
             else
             {
-#if defined(GTA_FIXES)
-                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). A gun fires when
-                // its anim passes the fire time, once a loop, but the minigun's loop (weapon.dat's 11-12) is shorter
-                // than a 25 fps frame, so it fires on every frame up to about 70 a second: 25 rounds a second at
-                // 25 fps, 30 at 30, 60 at 60 and about 70 from 140 fps, each 140 damage. Here the minigun fires at
-                // most once in each 40 ms (PC's 25 fps frame) of the game clock: not in the 40 ms its last shot was in
-                // (CWeapon::Fire leaves m_nTimer at that shot's time, as it sets a ped's minigun no timer), so 25 a
-                // second at every rate, as at 25 fps; the other guns' loops are longer than a frame, and they're
-                // untouched
-                if (m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING) && m_pAnim->GetCurrentTime() > fLoopFire &&
-                    m_pAnim->GetCurrentTime() - m_pAnim->GetTimeStep() <= fLoopFire &&
-                    (m_nLastCommand == GCOMMAND_FIRE || m_nLastCommand == GCOMMAND_FIREBURST) &&
-                    (pPed->GetWeapon()->GetWeaponType() != WEAPONTYPE_MINIGUN ||
-                     CTimer::GetTimeInMilliseconds() / MINIGUN_SHOT_INTERVAL_MS !=
-                         pPed->GetWeapon()->m_nTimer / MINIGUN_SHOT_INTERVAL_MS))
-#else
                 if (m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING) && m_pAnim->GetCurrentTime() > fLoopFire &&
                     m_pAnim->GetCurrentTime() - m_pAnim->GetTimeStep() <= fLoopFire &&
                     (m_nLastCommand == GCOMMAND_FIRE || m_nLastCommand == GCOMMAND_FIREBURST))
-#endif
                 {
                     m_nFireGunThisFrame |= 1;
                     m_bFiredGun = true;

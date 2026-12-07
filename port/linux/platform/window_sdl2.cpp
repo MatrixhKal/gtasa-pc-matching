@@ -279,6 +279,70 @@ void StartTestPads()
         fprintf(stderr, "test pad: %s: %s\n", path, strerror(errno));
 }
 
+// ---- the touch overlay's controller (Android) ----
+//
+// The port's on-screen pad is a game controller the game really sees, not a keyboard in disguise: SDL's virtual
+// joystick API makes one with a game controller's axes and buttons, and the Java overlay feeds it. GTA San Andreas PC
+// then runs in its console mode (its joypad control configuration, menus and all) with no physical controller
+// plugged in, and the right stick turns the camera as on a PlayStation.
+static SDL_Joystick *touchPad;
+static bool touchPadStickLogged;
+static bool touchPadButtonLogged;
+
+// SDL controller axis and button numbers, as SDL_GameControllerAxis and SDL_GameControllerButton have them
+extern "C" void PortVirtualPadAttach()
+{
+    if (touchPad)
+        return;
+    SDL_VirtualJoystickDesc desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+    desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    desc.nhats = 1;
+    desc.name = "Phone Controls";
+    int device = SDL_JoystickAttachVirtualEx(&desc);
+    if (device < 0) {
+        fprintf(stderr, "touch pad: %s\n", SDL_GetError());
+        return;
+    }
+    touchPad = SDL_JoystickOpen(device);
+    if (!touchPad) {
+        fprintf(stderr, "touch pad: %s\n", SDL_GetError());
+        return;
+    }
+    fprintf(stderr, "touch pad: %s attached (pad %d)\n", SDL_JoystickName(touchPad), device);
+}
+
+extern "C" void PortVirtualPadAxis(int axis, int value)
+{
+    if (touchPad && axis >= 0 && axis < SDL_CONTROLLER_AXIS_MAX) {
+        if (!touchPadStickLogged && value != 0) {
+            touchPadStickLogged = true;
+            fprintf(stderr, "touch pad: first stick movement (axis %d = %d)\n", axis, value);
+        }
+        SDL_JoystickSetVirtualAxis(touchPad, axis, (Sint16)value);
+    }
+}
+
+extern "C" void PortVirtualPadButton(int button, int down)
+{
+    if (touchPad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX) {
+        if (!touchPadButtonLogged && down) {
+            touchPadButtonLogged = true;
+            fprintf(stderr, "touch pad: first button press (button %d)\n", button);
+        }
+        SDL_JoystickSetVirtualButton(touchPad, button, down ? 1 : 0);
+    }
+}
+
+extern "C" void PortVirtualPadHat(int value)
+{
+    if (touchPad)
+        SDL_JoystickSetVirtualHat(touchPad, 0, (Uint8)value);
+}
+
 pthread_mutex_t screenshotLock = PTHREAD_MUTEX_INITIALIZER;
 std::string screenshotPath;
 
@@ -420,6 +484,16 @@ bool IsPad(SDL_JoystickID id)
 
 bool PortWindowInitialise()
 {
+#if defined(__ANDROID__)
+    // A phone's accelerometer is not a game controller: SDL otherwise lists it as a
+    // joystick named "Android Accelerometer", whose X and Y axes the game's pad code
+    // could read as a stick, moving the player with nobody touching the screen.
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+    // The on-screen pad turns touches into the game's keys and relative mouse counts
+    // itself. SDL's synthetic mouse events from a touch would add a second, absolute
+    // pointer behind it (a tap would fire the weapon and move the camera).
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
@@ -435,6 +509,11 @@ bool PortWindowInitialise()
     eventThread = pthread_self();
     pumpTrace = getenv("GTASA_PORT_TRACE") != NULL;
     StartTestPads();
+#if defined(__ANDROID__)
+    // The on-screen pad is always a pad, never a keyboard: the game starts in its console (joypad) mode even with no
+    // controller plugged in, and the overlay feeds this one through JNI (TouchControlsView).
+    PortVirtualPadAttach();
+#endif
     // the game reads keys, not text (osw.cpp has no WM_CHAR): no input method in between
     SDL_StopTextInput();
     if (getenv("GTASA_PORT_TRACE")) {
@@ -454,6 +533,9 @@ void PortWindowShutdown()
     if (testPad)
         SDL_JoystickClose(testPad);
     testPad = NULL;
+    if (touchPad)
+        SDL_JoystickClose(touchPad);
+    touchPad = NULL;
     if (testPadFile >= 0)
         close(testPadFile);
     testPadFile = -1;
@@ -959,6 +1041,30 @@ bool PortWindowPollEvent(PortEvent *event)
         case SDL_QUIT:
             event->type = PORT_EVENT_QUIT;
             return true;
+
+        // Android sends these when the app goes to background / foreground,
+        // for example when the recent apps screen is opened.
+        // SDL does not always send MINIMIZED on Android, so we must
+        // handle the app lifecycle events explicitly.
+        case SDL_APP_WILLENTERBACKGROUND:
+        case SDL_APP_DIDENTERBACKGROUND:
+            event->type = PORT_EVENT_MINIMISED;
+            event->down = true; // App is in background, pause rendering
+            return true;
+
+        case SDL_APP_WILLENTERFOREGROUND:
+        case SDL_APP_DIDENTERFOREGROUND:
+            event->type = PORT_EVENT_MINIMISED;
+            event->down = false; // App is back in foreground, resume rendering
+            // The EGL surface is recreated by the system, so re-attach
+            // the GL context to the new surface before drawing again.
+            if (window && context) {
+                SDL_GL_MakeCurrent(window, context);
+                SDL_ShowWindow(window);
+                SDL_RestoreWindow(window);
+            }
+            return true;
+
         case SDL_WINDOWEVENT:
             switch (sdl.window.event) {
             case SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -967,14 +1073,25 @@ bool PortWindowPollEvent(PortEvent *event)
                 event->down = sdl.window.event == SDL_WINDOWEVENT_FOCUS_GAINED;
                 return true;
             case SDL_WINDOWEVENT_MINIMIZED:
-            case SDL_WINDOWEVENT_RESTORED:
+            case SDL_WINDOWEVENT_HIDDEN:
                 event->type = PORT_EVENT_MINIMISED;
-                event->down = sdl.window.event == SDL_WINDOWEVENT_MINIMIZED;
+                event->down = true; // Window is hidden, pause rendering
+                return true;
+            case SDL_WINDOWEVENT_RESTORED:
+            case SDL_WINDOWEVENT_SHOWN:
+            case SDL_WINDOWEVENT_EXPOSED:
+                event->type = PORT_EVENT_MINIMISED;
+                event->down = false; // Window is visible again, resume rendering
                 return true;
             case SDL_WINDOWEVENT_SIZE_CHANGED:
-                // full screen, the window is the desktop's size and the camera keeps the mode's
-                if (windowFullScreen)
-                    break;
+                // On desktop fullscreen the window size never changes,
+                // but on Android the system resizes the window to 0x0
+                // when the recent apps screen is opened. Ignore only
+                // the invalid 0x0 size and forward the real size.
+                if (windowFullScreen) {
+                    if (sdl.window.data1 <= 0 || sdl.window.data2 <= 0)
+                        break;
+                }
                 event->type = PORT_EVENT_RESIZE;
                 event->x = sdl.window.data1;
                 event->y = sdl.window.data2;
@@ -990,7 +1107,8 @@ bool PortWindowPollEvent(PortEvent *event)
             event->key = TranslateKey(sdl.key.keysym);
             return true;
         case SDL_MOUSEMOTION: {
-            // WM_MOUSEMOVE's position is in the client area, which on PC is the mode's size
+            // Mouse position is in client coordinates, which on PC
+            // match the current video mode size. Convert it to game coordinates.
             event->type = PORT_EVENT_MOUSE_MOVE;
             event->x = sdl.motion.x;
             event->y = sdl.motion.y;
@@ -1002,11 +1120,12 @@ bool PortWindowPollEvent(PortEvent *event)
             return true;
         }
         case SDL_MOUSEWHEEL:
-            // DirectInput's lZ is in WHEEL_DELTA units (120 a notch)
+            // DirectInput reports wheel movement in WHEEL_DELTA units (120 per notch).
             wheelSinceRead += sdl.wheel.y * 120;
             break;
-        // hot-plug (#4641): a pad offered to the game was unplugged, or a game controller that isn't one yet was
-        // plugged in (SDL also sends these for the devices there at start, which are pads already)
+        // Hot-plug: a gamepad was connected or disconnected.
+        // SDL also sends these events for devices already present at startup,
+        // which are already registered as pads, so ignore those.
         case SDL_JOYDEVICEADDED:
             if (NotAGameController(sdl.jdevice.which) ||
                 IsPad(SDL_JoystickGetDeviceInstanceID(sdl.jdevice.which))) {
@@ -1031,6 +1150,16 @@ bool PortWindowPollEvent(PortEvent *event)
 
 void PortWindowWarpMouse(int x, int y)
 {
+#if defined(__ANDROID__)
+    // Android has no cursor to move, and SDL has no driver-side warp there: SDL_WarpMouseInWindow would come back as
+    // an absolute motion event. The game warps the mouse to the middle of the screen every frame (Main.cpp's Idle),
+    // so each warp would add the distance from there as a mouse delta, and the camera would get the look movement
+    // again negated on the next frame (the follow camera shaking instead of turning). The touch pad sends relative
+    // motion already, and the game only reads it through SDL_GetRelativeMouseState, so leave the position alone.
+    (void)x;
+    (void)y;
+    return;
+#else
     if (!window)
         return;
     int left, top, width, height;
@@ -1039,6 +1168,7 @@ void PortWindowWarpMouse(int x, int y)
         y = top + (int)((long long)y * height / gameHeight);
     }
     SDL_WarpMouseInWindow(window, x, y);
+#endif
 }
 
 void PortWindowShowCursor(bool show) { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); }
@@ -1071,7 +1201,18 @@ int PortPadEnumerate()
 {
     ClosePads();
     int total = SDL_NumJoysticks();
-    for (int i = 0; i < total; i++) {
+    // A virtual pad (the touch overlay's) comes first: the game reads pad 0, and it is the
+    // one whose face buttons have the normal PlayStation mapping (its vendor and product
+    // are 0, not a special controller's).
+    std::vector<int> order;
+    for (int i = 0; i < total; i++)
+        if (SDL_JoystickIsVirtual(i))
+            order.push_back(i);
+    for (int i = 0; i < total; i++)
+        if (!SDL_JoystickIsVirtual(i))
+            order.push_back(i);
+    for (size_t n = 0; n < order.size(); n++) {
+        int i = order[n];
         if (const char *why = NotAGameController(i)) {
             fprintf(stderr, "SDL2: skipped joystick %d, %s (%04x:%04x, type %s): %s\n", i, SDL_JoystickNameForIndex(i),
                     SDL_JoystickGetDeviceVendor(i), SDL_JoystickGetDeviceProduct(i),
@@ -1123,13 +1264,8 @@ bool PortPadGetInfo(int index, PortPadInfo *info)
     return true;
 }
 
-bool PortPadGetState(int index, PortPadState *state)
+static void ReadPadState(const Pad &pad, PortPadState *state)
 {
-    memset(state, 0, sizeof(*state));
-    state->pov = 0xffffffffu;
-    if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick))
-        return false;
-    const Pad &pad = pads[index];
     if (pad.controller) {
         SDL_GameController *c = pad.controller;
         state->axes[PORT_PAD_AXIS_X] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
@@ -1144,7 +1280,7 @@ bool PortPadGetState(int index, PortPadState *state)
             state->buttons[4] = 0x80;
         if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_PRESSED)
             state->buttons[5] = 0x80;
-        return true;
+        return;
     }
     SDL_Joystick *j = pad.joystick;
     int axes = SDL_JoystickNumAxes(j);
@@ -1162,6 +1298,38 @@ bool PortPadGetState(int index, PortPadState *state)
         };
         state->pov = hatAngles[SDL_JoystickGetHat(j, 0) & 15];
     }
+}
+
+bool PortPadGetState(int index, PortPadState *state)
+{
+    memset(state, 0, sizeof(*state));
+    state->pov = 0xffffffffu;
+    if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick))
+        return false;
+    ReadPadState(pads[index], state);
+#if defined(__ANDROID__)
+    // The touch overlay's virtual controller and a real controller are both the player's,
+    // and the game reads pad 0: merge every other pad's sticks and buttons into it, so a
+    // paired controller keeps working beside the on-screen pad.
+    if (touchPad && index == 0) {
+        for (size_t i = 1; i < pads.size(); i++) {
+            if (!SDL_JoystickGetAttached(pads[i].joystick))
+                continue;
+            PortPadState other;
+            memset(&other, 0, sizeof(other));
+            other.pov = 0xffffffffu;
+            ReadPadState(pads[i], &other);
+            for (int axis = 0; axis < PORT_PAD_AXES; axis++)
+                if (abs((int)other.axes[axis]) > abs((int)state->axes[axis]))
+                    state->axes[axis] = other.axes[axis];
+            for (int button = 0; button < PORT_PAD_BUTTONS; button++)
+                if (other.buttons[button])
+                    state->buttons[button] = 0x80;
+            if (state->pov == 0xffffffffu)
+                state->pov = other.pov;
+        }
+    }
+#endif
     return true;
 }
 

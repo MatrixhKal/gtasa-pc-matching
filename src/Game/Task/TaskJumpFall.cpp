@@ -2130,19 +2130,7 @@ bool CTaskSimpleClimb::ProcessPed(CPed *pPed)
         else if (fDiff < CLIMB_TARGET_NEAR_DIST_SQR)
         {
             pPed->SetIsStanding(false);
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Near the hold
-            // position PC moves the ped the whole gap in one frame, as a speed of the gap over the time step. Where
-            // the hold position lies in the ground (a grab at a wall about 2 m high), the ground stops him every frame
-            // and CPed::ProcessEntityCollision takes that speed for a landing: at 25 fps it is the gap over 2.0, too
-            // slow to hurt, but at 140 fps the same gap hurts 114 health a frame and from 300 fps it is a deadly
-            // landing, so CJ died at random climbing walls and fences. Here the speed is 25 fps's, the gap over
-            // CLIMB_HOLD_TIME_STEP, so a frame closes the time step's share of a 25 fps frame's move; at 25 fps and
-            // below nothing changes
-            pPed->m_vecMoveSpeed = vecDiff / CMaths::Max(CTimer::GetTimeStep(), CLIMB_HOLD_TIME_STEP);
-#else
             pPed->m_vecMoveSpeed = vecDiff / CTimer::GetTimeStep();
-#endif
             pPed->m_vecMoveSpeed += vecSpeedOfHandHold;
 
             if (!m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING) && m_nHeightForAnim == CLIMB_STANDUP)

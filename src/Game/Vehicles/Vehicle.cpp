@@ -123,16 +123,6 @@ static const float SEAPLANE_H_SPEED_LIMIT = -0.15f;
 static const float SEAPLANE_H_TURN_MULT = -0.00017f;
 static const float SEAPLANE_H_FWD_MULT = -0.5f;
 static const float SEAPLANE_ENDO_TIME = 300.0f;
-#if defined(GTA_FIXES)
-#define SEAPLANE_ENDO_TIME_STEP 2.0f  // PC's 25 fps frame in time steps (#4956)
-// the forward speed the nose-over keeps a time step: PC's 1 + SEAPLANE_H_FWD_MULT (0.5) a 25 fps frame, its root
-#define SEAPLANE_H_FWD_KEEP_PER_TIME_STEP 0.7071068f
-#endif
-#if defined(GTA_FIXES)
-// the time step FlyingControl's speed-dependent turn damping raises the turn resistance to inside its bracket (#4956):
-// PC's 25 fps frame in time steps
-#define FLYING_SPEED_RES_TIME_STEP 2.0f
-#endif
 static const float BOAT_COLLISION_TURFORCEMULT = 0.4f;
 static const float fSeaPlaneWaterResistance = 30.0f;
 static const float BOAT_SPLASH_FORCE_MULT = 0.075f;
@@ -1204,14 +1194,6 @@ float CVehicle::ProcessWheelRotation(tWheelState WheelState, const CVector &vecF
 // it has. Here the friction is per time step, PC's a frame at its 25 fps (a frame of 2.0 of time step) times
 // ROLLING_FRICTION_PER_TIME_STEP, then times the time step, so at 25 fps nothing changes
 #define ROLLING_FRICTION_PER_TIME_STEP 0.5f  // PC's rolling friction is a frame's at 25 fps: half of it a time step
-// A fix of PC's own frame-rate dependence (#4956). Under its grip, a tyre stops a share of its contact point's speed (1
-// over the wheels on the ground) each frame. With all four tyres gripping, the shares add up to the whole speed each
-// frame, which holds at any frame rate; but in a burnout (CAutomobile::nBrakesOn) the rear tyres have no grip, the
-// front ones alone hold the car against the burnout's turn (CAutomobile::ProcessCarWheelPair), and a share a frame
-// against a turn a time step lets the car spin slower the higher the frame rate: with the turn alone made per time
-// step, an Infernus turned 176 degrees in 4 s at 25 fps, 91 at 60 and 39 at 140. There the share is per time step, PC's
-// a 25 fps frame times BURNOUT_GRIP_SHARE_PER_TIME_STEP, then times the time step, so at 25 fps nothing changes
-#define BURNOUT_GRIP_SHARE_PER_TIME_STEP 0.5f
 #endif
 
 void CVehicle::ProcessWheel(CVector &vecForward, CVector &vecRight, CVector &vecSpeed, CVector &vecOffset,
@@ -1247,21 +1229,10 @@ void CVehicle::ProcessWheel(CVector &vecForward, CVector &vecRight, CVector &vec
 
     *pWheelState = WS_ROLLING;
 
-#if defined(GTA_FIXES)
-    // the share of the contact speed the tyre stops, a frame's, per time step in a burnout (above)
-    float fStopShareScale = 1.0f;
-    if (GetBaseVehicleType() == VEHICLE_TYPE_CAR && ((CAutomobile *)this)->nBrakesOn)
-        fStopShareScale = CTimer::GetTimeStep() * BURNOUT_GRIP_SHARE_PER_TIME_STEP;
-#endif
-
     float fSpeedAlongRight = DotProduct(vecSpeed, vecRight);
     if (fSpeedAlongRight != 0.0f)
     {
-#if defined(GTA_FIXES)
-        fStopSpeedAlongRight = -fSpeedAlongRight / nNoOfContactWheels * fStopShareScale;
-#else
         fStopSpeedAlongRight = -fSpeedAlongRight / nNoOfContactWheels;
-#endif
 
         if (nWheelDamage == 1)
             fStopSpeedAlongRight += MIN(fSpeedAlongForward, fBurstSpeedMax) *
@@ -1285,11 +1256,7 @@ void CVehicle::ProcessWheel(CVector &vecForward, CVector &vecRight, CVector &vec
     }
     else if (fSpeedAlongForward != 0.0f)
     {
-#if defined(GTA_FIXES)
-        fStopSpeedAlongForward = -fSpeedAlongForward / nNoOfContactWheels * fStopShareScale;
-#else
         fStopSpeedAlongForward = -fSpeedAlongForward / nNoOfContactWheels;
-#endif
 
         if (!bBraking && CMaths::Abs(GetGasPedal()) < 0.01f)
         {
@@ -1843,34 +1810,12 @@ void CVehicle::InflictDamage(CEntity *pInflictor, eWeaponType WeaponUsed, float 
     }
 }
 
-#if defined(GTA_FIXES)
-// DelayedExplosion's count at a time of the game clock, at PC's DELAYED_EXPLOSION_FRAME_COUNT a 40 ms frame (#4956):
-// worked out whole, so the difference between two frames' counts loses no fraction
-static UInt32 DelayedExplosionCountAt(UInt32 Milliseconds)
-{
-    return Milliseconds / DELAYED_EXPLOSION_FRAME_MS * DELAYED_EXPLOSION_FRAME_COUNT +
-           Milliseconds % DELAYED_EXPLOSION_FRAME_MS * DELAYED_EXPLOSION_FRAME_COUNT / DELAYED_EXPLOSION_FRAME_MS;
-}
-#endif
-
 void CVehicle::ProcessDelayedExplosion()
 {
     if (DelayedExplosion)
     {
         UInt32 OldDelayedExplosion = DelayedExplosion;
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC takes the time step's
-        // 1000/60 a frame, cut to a whole number, so the faster the frame rate, the more each frame loses: a timed car
-        // bomb's 7000 went off after 8.5 s at 25 fps, 11.7 s at 300 and 14 s at 500, and from about 830 fps a frame's
-        // count is 0: a car bomb never went off, and a car wrecked by a blast blew up only at its burn's 5 s, not 1-3 s
-        // after. Here the count goes with the game clock at PC's 33 a 40 ms frame, its 25 fps
-        UInt32 TimeExpired = 0;
-        if (CTimer::GetTimeInMilliseconds() > CTimer::GetPreviousTimeInMilliseconds())  // not a clock set back
-            TimeExpired = DelayedExplosionCountAt(CTimer::GetTimeInMilliseconds()) -
-                          DelayedExplosionCountAt(CTimer::GetPreviousTimeInMilliseconds());
-#else
         UInt32 TimeExpired = CTimer::GetTimeStep() * (1000.0f / 60.0f);
-#endif
 
         if (DelayedExplosion <= TimeExpired)
         {
@@ -3117,47 +3062,6 @@ void CVehicle::FlyingControl(eFlightModel nType, float fYawControl, float fPitch
     else if (nType == FLIGHTMODEL_HELI || nType == FLIGHTMODEL_AUTOGYRO)
         fSpeedDampingScale = m_vecMoveSpeed.Magnitude() + 1.0f;
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). With a speed resistance (every
-    // plane's and heli's handling has one), PC damps the turn speed by the bracket below raised to the time step, but
-    // the turn resistance inside it is vecResistance, already raised to the time step: the turn resistance is raised to
-    // the time step's square a frame, so the shorter the frame, the less it damps (a turn resistance of 0.998 is 0.992
-    // a 25 fps frame, 0.82 a second, and 0.965 a second at 140 fps). A Dodo flying level climbed with its nose 10.4
-    // degrees up 9 s later at 25 fps, 12.7 at 60, 14.0 at 140 and 14.7 at 300, and a Skimmer pulled out of a dive 6.6
-    // degrees nose up at 140 fps where it was still 2.3 down at 25. Here the resistance in the bracket is raised to 25
-    // fps's time step, PC's at 25 fps, so at 25 fps nothing changes
-    CVector vecSpeedResistance;
-    vecSpeedResistance.x = CMaths::Pow(pFlyingHandling->vecTurnRes.x, FLYING_SPEED_RES_TIME_STEP);
-    vecSpeedResistance.y = CMaths::Pow(pFlyingHandling->vecTurnRes.y, FLYING_SPEED_RES_TIME_STEP);
-    vecSpeedResistance.z = CMaths::Pow(pFlyingHandling->vecTurnRes.z, FLYING_SPEED_RES_TIME_STEP);
-    if (pFlyingHandling->vecSpeedRes.x > 0.0f)
-        vecSpeedDampForce.x =
-            m_vecTurnSpeedTemp.x *
-                CMaths::Pow(vecSpeedResistance.x /
-                                (1.0f + pFlyingHandling->vecSpeedRes.x * m_vecTurnSpeedTemp.x * m_vecTurnSpeedTemp.x),
-                            CTimer::GetTimeStep()) -
-            m_vecTurnSpeedTemp.x;
-    else
-        m_vecTurnSpeedTemp.x *= CMaths::Pow(vecResistance.x, fSpeedDampingScale);
-    if (pFlyingHandling->vecSpeedRes.y > 0.0f)
-        vecSpeedDampForce.y =
-            m_vecTurnSpeedTemp.y *
-                CMaths::Pow(vecSpeedResistance.y /
-                                (1.0f + pFlyingHandling->vecSpeedRes.y * m_vecTurnSpeedTemp.y * m_vecTurnSpeedTemp.y),
-                            CTimer::GetTimeStep()) -
-            m_vecTurnSpeedTemp.y;
-    else
-        m_vecTurnSpeedTemp.y *= CMaths::Pow(vecResistance.y, fSpeedDampingScale);
-    if (pFlyingHandling->vecSpeedRes.z > 0.0f)
-        vecSpeedDampForce.z =
-            m_vecTurnSpeedTemp.z *
-                CMaths::Pow(vecSpeedResistance.z /
-                                (1.0f + pFlyingHandling->vecSpeedRes.z * m_vecTurnSpeedTemp.z * m_vecTurnSpeedTemp.z),
-                            CTimer::GetTimeStep()) -
-            m_vecTurnSpeedTemp.z;
-    else
-        m_vecTurnSpeedTemp.z *= CMaths::Pow(vecResistance.z, fSpeedDampingScale);
-#else
     // The denominators are left-associated, res times the speed times the speed, as libGTASA's columns order them
     // (4135, 4143, 4151: the `+` at 45 ahead of the products, then res * x at 76 and the second * at 97), where
     // Android brackets the second product
@@ -3188,7 +3092,6 @@ void CVehicle::FlyingControl(eFlightModel nType, float fYawControl, float fPitch
             m_vecTurnSpeedTemp.z;
     else
         m_vecTurnSpeedTemp.z *= CMaths::Pow(vecResistance.z, fSpeedDampingScale);
-#endif
 
     m_vecTurnSpeed = Multiply3x3(GetMatrix(), m_vecTurnSpeedTemp);
     // One compound assignment, as libGTASA has it: its DWARF inlines CVector::operator*=(float) at line 4162, whose three
@@ -3608,7 +3511,6 @@ void CVehicle::SetTransmissionRotation(RwFrame *pFrame, float fHeightLeft, float
 
 #if defined(GTA_FIXES)
 #define AQUAPLANE_TIME_STEP 2.0f  // PC's 25 fps frame in time steps (#4956)
-#define WAVE_HIT_TIME_STEP 2.0f   // PC's 25 fps frame in time steps (#4956)
 #endif
 
 // PC differs from Android in: the cosine is of the negated angle; MIN(...) is an if; bDoRudderSteering starts false;
@@ -3691,35 +3593,16 @@ void CVehicle::ProcessBoatControl(tBoatHandlingData *pBoatHandling, float &fPrev
               BuoyancyForce.z > m_fMass * 0.01f * PHYSICAL_GRAVITY * CTimer::GetTimeStep() &&
               BuoyancyForce.z < m_fMass * SEAPLANE_H_BUOY_LIMIT * PHYSICAL_GRAVITY * CTimer::GetTimeStep())))
         {
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The Skimmer diving
-            // into the water noses over: a turn of the buoyancy's impulse, which is already so much a time step, times
-            // the time step again, and the forward speed halved every frame. So the faster the frame rate, the smaller
-            // the turn and the sooner the speed is gone: dived in at 50 degrees and 25 m/s, it goes over onto its nose
-            // (86 degrees) in 0.3 s at 25 fps, and from 60 fps it stops dead at 50 degrees. Here the turn takes 25 fps's
-            // time step (SEAPLANE_ENDO_TIME_STEP) and the speed keeps SEAPLANE_H_FWD_KEEP_PER_TIME_STEP a time step;
-            // at 25 fps nothing changes
-            ApplyTurnForce(GetMatrix().GetForward() * (GetMatrix().GetForward().z * SEAPLANE_H_TURN_MULT *
-                                                       BuoyancyForce.z * m_fTurnMass * SEAPLANE_ENDO_TIME_STEP),
-                           GetMatrix().GetUp());
-#else
             ApplyTurnForce(GetMatrix().GetForward() * (GetMatrix().GetForward().z * SEAPLANE_H_TURN_MULT *
                                                        BuoyancyForce.z * m_fTurnMass * CTimer::GetTimeStep()),
                            GetMatrix().GetUp());
-#endif
             bBoatInWater = false;
             // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #3487).
             // libGTASA's DWARF has DotProduct's v1 = m_vecMoveSpeed (this + 0x48, inlined at 4732)
             // and v2 the forward vector, as Android's text has it; that order puts the x term's loads the other way
             // round under cl (25 bytes at +43e)
             float fHitForwardSpeed = DotProduct(GetMatrix().GetForward(), m_vecMoveSpeed);
-#if defined(GTA_FIXES)
-            ApplyMoveForce(m_fMass *
-                           (fHitForwardSpeed * -(1.0f - CMaths::Pow(SEAPLANE_H_FWD_KEEP_PER_TIME_STEP, CTimer::GetTimeStep()))) *
-                           GetMatrix().GetForward());
-#else
             ApplyMoveForce(m_fMass * (fHitForwardSpeed * SEAPLANE_H_FWD_MULT) * GetMatrix().GetForward());
-#endif
 
             // the Skimmer keeps the time its nose-over ends in m_f2ndSteerAngle
             if (m_f2ndSteerAngle == 0.0f)
@@ -3963,18 +3846,7 @@ void CVehicle::ProcessBoatControl(tBoatHandlingData *pBoatHandling, float &fPrev
             ApplyTurnForce(TurnResistance, TurnOffset);
         }
 
-        // A wave hit (a slam) is the volume under water rising by over 0.02 since fPrevVolume
         int16 nWaveHit = (fVolumeUnderWater - fPrevVolume) * 10000.0f;
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC compares the volume
-        // with the last frame's, and each frame of a slam pushes the hull up and brakes it. Over a short frame the
-        // volume rises less, so the faster the frame rate, the fewer slams: a Speeder dropped 3 m onto calm water
-        // slams on 12 frames at 25 fps and on none uncapped, where it goes 0.36 m deeper and bounces back 0.19 m
-        // higher, and in waves it no longer slams at all. Here fPrevVolume follows the volume as 25 fps's frames
-        // would (below: WAVE_HIT_TIME_STEP's share of the way a time step), so the rise is about a 25 fps frame's at
-        // any rate, and the push and the braking are this time step's share of a frame's; at 25 fps nothing changes
-        float fWaveHitShare = CTimer::GetTimeStep() / WAVE_HIT_TIME_STEP;
-#endif
 
         if (!bBoatGrounded && bBoatInWater && GetMatrix().GetUp().z > 0.0f)
         {
@@ -3983,22 +3855,13 @@ void CVehicle::ProcessBoatControl(tBoatHandlingData *pBoatHandling, float &fPrev
 
             if (nWaveHit > 200)
             {
-#if defined(GTA_FIXES)
-                CVector vecTemp(0.0f, 0.0f, nWaveHit * 0.001f * m_vecMoveSpeed.MagnitudeSqr() * fWaveHitShare);
-#else
                 CVector vecTemp(0.0f, 0.0f, nWaveHit * 0.001f * m_vecMoveSpeed.MagnitudeSqr());
-#endif
                 if (m_vecMoveSpeed.z + vecTemp.z > pHandling->fBrakeDeceleration)
                     vecTemp.z = pHandling->fBrakeDeceleration - m_vecMoveSpeed.z;
                 if (vecTemp.z < 0.0f)
                     vecTemp.z = 0.0f;
-#if defined(GTA_FIXES)
-                vecTemp += nWaveHit * -0.01f * fWaveHitShare * pHandling->fBrakeBias * GetMatrix().GetForward() *
-                           DotProduct(m_vecMoveSpeed, GetMatrix().GetForward());
-#else
                 vecTemp += nWaveHit * -0.01f * pHandling->fBrakeBias * GetMatrix().GetForward() *
                            DotProduct(m_vecMoveSpeed, GetMatrix().GetForward());
-#endif
                 vecTemp *= m_fMass;
 
                 ApplyMoveForce(vecTemp);
@@ -4011,11 +3874,7 @@ void CVehicle::ProcessBoatControl(tBoatHandlingData *pBoatHandling, float &fPrev
         else if (GetBaseVehicleType() == VEHICLE_TYPE_CAR)
             ((CAutomobile *)this)->GunElevation = BuoyancyForce.Magnitude();  // the Vortex keeps it in GunElevation
 
-#if defined(GTA_FIXES)
-        fPrevVolume += (fVolumeUnderWater - fPrevVolume) * CMaths::Min(1.0f, fWaveHitShare);
-#else
         fPrevVolume = fVolumeUnderWater;
-#endif
     }
     else
     {
@@ -4063,30 +3922,17 @@ void CVehicle::ApplyBoatWaterResistance(tBoatHandlingData *pBoatHandling, float 
     }
 }
 
-#if defined(GTA_FIXES)
-// a boat's bow splashes, a 25 fps frame (#4956): PC's one pair a frame
-#define BOAT_SPLASHES_PER_FRAME 1
-#endif
-
 // PC differs from Android in: no CTimer::m_FrameCounter % 3 test; alpha is mult * 128.0f; velL and velR are assigned
 // after their declarations.
 void CVehicle::DoBoatSplashes(float fForceMag)
 {
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956): fForceMag is the buoyancy's push this frame (cBuoyancy's volume
-    // times the time step), so at high frame rates it stayed under the 0.15 below and a boat made no splashes (a
-    // Speeder at 32 m/s: 48 particles a second at 25 fps, 64 at 120, none from 300), and their size and life, which
-    // come from it, shrank. Here it's the push of a 25 fps frame, and the splashes below come at 25 fps's rate
-    if (CTimer::GetTimeStep() > 0.0f)
-        fForceMag *= FX_FRAME_TIME_STEP / CTimer::GetTimeStep();
-#endif
     float fMoveSpeed = m_vecMoveSpeed.MagnitudeSqr();
 
     // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #1691).
     // the cruise test compared `== true` weighs operator- and Magnitude for camToBoat at 92 against
     // inlT 74, so they're called out of line as in the original; Android's plain test weighs them at 66
     if (fMoveSpeed > 0.05f * 0.05f && GetMatrix().GetUp().z > 0.0f && !TheCamera.GetLookingForwardFirstPerson() &&
-        IsVisible() && (AutoPilot.Mission != CAutoPilot::MISSION_CRUISE || !(FX_FRAME_COUNTER & 2)) == true)
+        IsVisible() && (AutoPilot.Mission != CAutoPilot::MISSION_CRUISE || !(CTimer::m_FrameCounter & 2)) == true)
     {
         CVector camToBoat = GetPosition() - TheCamera.GetPosition();
         camToBoat.z = 0.0f;
@@ -4109,10 +3955,6 @@ void CVehicle::DoBoatSplashes(float fForceMag)
             }
 
             if (fForceMag > 0.15f)
-#if defined(GTA_FIXES)
-                // two particles a frame in PC, as many a second as there are frames
-                for (int32 splashes = FxParticlesThisFrame(BOAT_SPLASHES_PER_FRAME, this); splashes > 0; splashes--)
-#endif
             {
                 float mult = fForceMag * 0.75f;
 
@@ -4195,26 +4037,6 @@ void CVehicle::UpdateClumpAlpha()
     int32 alpha = CVisibilityPlugins::GetClumpAlpha((RpClump *)GetRwObject());
 
     // fades out by 8 a frame and in by 16, to fully opaque
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC steps the alpha of a
-    // vehicle fading out by 8 and in by 16 each frame, so the fades take 1.28 s and 0.64 s at 25 fps, 0.11 s and
-    // 0.05 s at 300 fps, and new cars pop in. Here the step is taken once for every 40 ms of the game clock the frame
-    // starts (PC's 25 fps frame), so at 25 fps, where every frame starts one, nothing changes
-    int32 FadeSteps = CTimer::GetTimeInMilliseconds() / CLUMP_FADE_FRAME_MS -
-                      CTimer::GetPreviousTimeInMilliseconds() / CLUMP_FADE_FRAME_MS;
-    if (m_nVehicleFlags.bFadeOut)
-    {
-        alpha -= 8 * FadeSteps;
-        if (alpha < 0)
-            alpha = 0;
-    }
-    else if (alpha < 255)
-    {
-        alpha += 16 * FadeSteps;
-        if (alpha > 255)
-            alpha = 255;
-    }
-#else
     if (m_nVehicleFlags.bFadeOut)
     {
         alpha -= 8;
@@ -4227,7 +4049,6 @@ void CVehicle::UpdateClumpAlpha()
         if (alpha > 255)
             alpha = 255;
     }
-#endif
 
     CVisibilityPlugins::SetClumpAlpha((RpClump *)GetRwObject(), alpha);
 }
@@ -4565,11 +4386,6 @@ void CVehicle::AddWaterSplashParticles()
         // Android tests j <= splashCount. libGTASA's row for this line has the conversion 30 characters in and the
         // multiply at 45, as `1 + int32(` puts them (clang folds the add into the loop test, so it has no column).
         int32 splashCount = 1 + int32(CWeather::Rain * 2.0f);
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956): the rain's splashes on a car, so many a triangle a frame in
-        // PC, so many a 25 fps frame here, shared out by the game clock (the rain's own drops: #4799)
-        splashCount = FxParticlesThisFrame(splashCount, this);
-#endif
         for (int32 j = 0; j < splashCount; j++)
         {
             float alpha = CGeneral::GetRandomNumberInRange(0.0f, 1.0f);
@@ -4581,12 +4397,6 @@ void CVehicle::AddWaterSplashParticles()
         }
     }
 }
-
-#if defined(GTA_FIXES)
-// the exhaust's puffs a 25 fps frame (#4956): PC tries one a frame (two particles a pipe by a chance that grows with
-// the throttle, two more below third gear)
-#define EXHAUST_PUFFS_PER_FRAME 1
-#endif
 
 void CVehicle::AddExhaustParticles()
 {
@@ -4602,7 +4412,7 @@ void CVehicle::AddExhaustParticles()
     float distSqr = vec.MagnitudeSqr();
     if (distSqr > 256.0f)
         return;
-    if (distSqr > 64.0f && !((FX_FRAME_COUNTER + GetModelIndex()) & 1))
+    if (distSqr > 64.0f && !((CTimer::m_FrameCounter + GetModelIndex()) & 1))
         return;
 
     CVehicleModelInfo *pModelInfo = (CVehicleModelInfo *)CModelInfo::GetModelInfo(GetModelIndex());
@@ -4681,12 +4491,6 @@ void CVehicle::AddExhaustParticles()
             }
         }
 
-#if defined(GTA_FIXES)
-        // A fix of PC's own frame-rate dependence (#4956): PC tries a puff once a frame, so an idling PCJ-600 gave 40
-        // particles a second at 25 fps, 165 at 120 and 480 at 300, and uncapped the 1,000 particles every effect shares
-        // were all exhaust. Here it tries as often as PC does at 25 fps, once every 40 ms of the game clock
-        for (int32 puffs = FxParticlesThisFrame(EXHAUST_PUFFS_PER_FRAME, this); puffs > 0; puffs--)
-#endif
         if ((GetGasPedal() + 1.1f) * CGeneral::GetRandomNumberInRange(1.0f, 3.0f) > fDoExhaustLimitCar)
         {
             float fSpeed = m_vecMoveSpeed.Magnitude();
@@ -4756,11 +4560,6 @@ void CVehicle::AddExhaustParticles()
     }
 }
 
-#if defined(GTA_FIXES)
-// a spinning wheel's smoke, a 25 fps frame (#4956): PC's one particle a frame
-#define TYRE_SMOKE_PUFFS_PER_FRAME 1
-#endif
-
 // Matched (ch15, 2026-11-13) from the 24-byte draft. Two things:
 // - The three colour stores of the WS_SPINNING case were each one place late (ch13's and tri's notes). The scheduler
 //   issues two nodes a cycle at most, and here `fstp vel.z` shared its cycle with the GetRandomNumberInRange call, so
@@ -4795,12 +4594,12 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
     bool8 doRubberParticles = true;
     if (distSqr > 400.0f)
     {
-        if ((FX_FRAME_COUNTER + GetModelIndex()) & 3)
+        if ((CTimer::m_FrameCounter + GetModelIndex()) & 3)
             doRubberParticles = false;
     }
     else if (distSqr > 64.0f || !pPlayerVehicle)
     {
-        if ((FX_FRAME_COUNTER + GetModelIndex()) & 1)
+        if ((CTimer::m_FrameCounter + GetModelIndex()) & 1)
             doRubberParticles = false;
     }
 
@@ -4847,11 +4646,6 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
     {
     case WS_SPINNING:
         if (AddWheelDirtAndWater(*pColPoint, bProduceWheelDrops, true, wheelInWater) && doRubberParticles)
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956): a spinning wheel's smoke, one particle a frame in PC
-            // (a burnout's Infernus gave 50 a second at 25 fps, 240 at 120), as many a second as at 25 fps here
-            for (int32 puffs = FxParticlesThisFrame(TYRE_SMOKE_PUFFS_PER_FRAME, this); puffs > 0; puffs--)
-#endif
         {
             FxPrtMult_c fxMults(0.9f, 0.9f, 1.0f, 0.5f, 1.0f, 1.0f, 0.5f);
             if (m_vecMoveSpeed.Magnitude() > 0.15f)
@@ -4918,15 +4712,8 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
                 particlesPerMeter = 3.0f;
             }
             CVector moveVec = m_vecMoveSpeed * CTimer::GetTimeStep();
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956): PC adds particlesPerMeter of this frame's travel, at
-            // least one a frame, so a skid below 12-25 m/s gave as many a second as there were frames. Here it's
-            // PC's count for a 25 fps frame's travel, shared out by the game clock (fx.cpp)
-            int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, m_vecMoveSpeed, this);
-#else
             float vehSpeed = moveVec.Magnitude();
             int32 numParticles = MAX(1, (int32)(particlesPerMeter * vehSpeed));
-#endif
             for (int32 i = 0; i < numParticles; i++)
             {
                 fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.5f, 1.0f);
@@ -4972,15 +4759,8 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
                 particlesPerMeter = 3.0f;
             }
             CVector moveVec = m_vecMoveSpeed * CTimer::GetTimeStep();
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956): PC adds particlesPerMeter of this frame's travel, at
-            // least one a frame, so a skid below 12-25 m/s gave as many a second as there were frames. Here it's
-            // PC's count for a 25 fps frame's travel, shared out by the game clock (fx.cpp)
-            int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, m_vecMoveSpeed, this);
-#else
             float vehSpeed = moveVec.Magnitude();
             int32 numParticles = MAX(1, (int32)(particlesPerMeter * vehSpeed));
-#endif
             for (int32 i = 0; i < numParticles; i++)
             {
                 fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.5f, 1.0f);
@@ -6606,29 +6386,11 @@ void CVehicle::DoPlaneGunFireFX(CWeapon *weapon, CVector &gunOffset, CVector &ws
                            0.0f, CPointLights::FOGEFF_OFF, false, NULL);
 }
 
-#if defined(GTA_FIXES)
-// the step an aircraft's guns' time between rounds is counted in (#4956): PC's 25 fps frame, 40 ms
-#define PLANE_GUNS_FRAME_MS 40
-#endif
-
 // The pad shakes below last 240 ms at a frequency per gun, and the guns' weapon gets 5000 rounds:
 // tuning, as Android writes it
 void CVehicle::FirePlaneGuns()
 {
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC fires a round on the first
-    // frame past the model's time between rounds (GetPlaneGunsRateOfFire: the Hydra's 17 ms, the Sea Sparrow's 40, the
-    // Hunter's 60, the Rustler's 80), at most one a frame, so the gap is rounded up to whole frames: at 25 fps the
-    // Hydra fires 25 rounds a second, the Sea Sparrow and the Hunter 12.5, the Rustler 8.4, and uncapped 56, 24.5, 16.5
-    // and 12.4. Here the gap is counted in 40 ms steps of the game clock (PC's frame at its 25 fps): a round once the
-    // steps started since the last one outnumber the whole steps in the time between rounds, as at 25 fps (signed, as
-    // the Hydra's flares and FireFixedMachineGuns' reload set TimeOfLastShotFired too)
-    if (GetPlaneNumGuns() != 0 && (Int32)(CTimer::GetTimeInMilliseconds() / PLANE_GUNS_FRAME_MS -
-                                          TimeOfLastShotFired / PLANE_GUNS_FRAME_MS) >
-                                      (Int32)(GetPlaneGunsRateOfFire() / PLANE_GUNS_FRAME_MS))
-#else
     if (GetPlaneNumGuns() != 0 && CTimer::GetTimeInMilliseconds() > TimeOfLastShotFired + GetPlaneGunsRateOfFire())
-#endif
     {
         eWeaponType iWeaponType;
         bool bDualCannons;

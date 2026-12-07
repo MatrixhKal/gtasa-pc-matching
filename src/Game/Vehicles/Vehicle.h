@@ -160,12 +160,6 @@ enum
 // unknown: Android has the literals
 #define CARBOMB_TIMED_FUSE 7000  // real name unknown
 #define CARBOMB_ONIGNITION_FUSE 1000  // real name unknown
-#if defined(GTA_FIXES)
-// what ProcessDelayedExplosion takes off DelayedExplosion a 40 ms frame (#4956): PC's (UInt32)(time step * 1000 / 60)
-// at its 25 fps (a time step of 2.0)
-#define DELAYED_EXPLOSION_FRAME_MS 40
-#define DELAYED_EXPLOSION_FRAME_COUNT 33
-#endif
 
 // DoVehicleLights' nLightFlags: both sides' lights (left as well as right), lights whatever their damage, and no front
 // or no rear lights. Real names unknown: Android has the literals
@@ -184,14 +178,6 @@ enum
 #define HORN_COUNT_INTERVAL_MS 40
 #endif
 #define CAR_ALARM_DURATION 15000  // real name unknown
-#if defined(GTA_FIXES)
-// a wheel off the ground or a propeller with the engine off, a time step (#4956): a wheel's spin up with the throttle
-// (0.1 a frame at PC's 25 fps, a frame being 2.0 of time step) and back (0.05 a frame); its slowing with none and a
-// boat propeller's (0.95 a frame, per time step its square root)
-#define WHEEL_AIR_SPIN_UP_PER_TIME_STEP 0.05f
-#define WHEEL_AIR_SPIN_BACK_PER_TIME_STEP 0.025f
-#define WHEEL_AIR_SPIN_SLOW_PER_TIME_STEP 0.9746794f
-#endif
 
 // FlyingControl's yaw, pitch, roll and throttle when the pad's are to be read instead. Real name unknown: Android has
 // the literal

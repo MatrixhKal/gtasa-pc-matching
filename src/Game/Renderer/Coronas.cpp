@@ -34,12 +34,6 @@
 #include "../skeleton/skeleton.h"
 #endif
 
-#if defined(GTA_FIXES)
-// what the lights' fast and slow blinks count in place of frames (#4956): 40 ms of the game clock, PC's frame at its
-// 25 fps
-#define CORONA_BLINK_FRAME_MS 40
-#endif
-
 // in the reverse of the original's .bss order (c3e000-c3e03b), as the precompiled header lays out the last defined
 // first; Android's text has them the other way round
 // the sprite names come first in the original's .data, before LightsMult (Android has them after the flare
@@ -1205,18 +1199,7 @@ void CEntity::ProcessLightsForEntity()
 
                 if (pEffect->attr.l.m_flags & LIGHT_FLAG_BLINK_FAST)
                 {
-#if defined(GTA_FIXES)
-                    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC's
-                    // blinking lights count frames: a fast one is lit 1 frame in 4 and a slow one 2 in 64, so they
-                    // blinked faster and shorter the higher the frame rate. The fast one (the Alhambra club's lights)
-                    // blinked 6.25 times a second at 25 fps, 75 at 300 fps (a steady dim glow); the slow one (the
-                    // aircraft's and boats' beacons) 0.4 at 25 fps, 4.7 at 300 and 45 uncapped, lit for a frame.
-                    // Here they count 40 ms steps of the game clock (PC's 25 fps frame), so every rate blinks as
-                    // 25 fps does
-                    if ((CTimer::GetTimeInMilliseconds() / CORONA_BLINK_FRAME_MS + LocalRandomSeed) & 3)
-#else
                     if ((CTimer::m_FrameCounter + LocalRandomSeed) & 3)
-#endif
                         ColourMult = 0.0f;
                 }
 
@@ -1224,12 +1207,7 @@ void CEntity::ProcessLightsForEntity()
                 {
                     // the DWARF's block-local F (Coronas.cpp:2678, no location). PC's switch on it: Android's
                     // `if (F) { if (F == 1) ... else ... }` is a byte longer here
-#if defined(GTA_FIXES)
-                    // the slow blink on 40 ms steps of the game clock, as the fast one above (#4956)
-                    Int32 F = (CTimer::GetTimeInMilliseconds() / CORONA_BLINK_FRAME_MS + LocalRandomSeed) & 63;
-#else
                     Int32 F = (CTimer::m_FrameCounter + LocalRandomSeed) & 63;
-#endif
                     switch (F)
                     {
                     case 0:

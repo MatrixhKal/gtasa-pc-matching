@@ -4,14 +4,6 @@
 // then to the Metal shading language with SPIRV-Cross, which Metal compiles at run time. Each source is compiled once:
 // shaders of the same flags share their functions and their pipelines.
 //
-// The first compile of a shader stalls the frame that meets it: 30-45 ms in Metal's compiler on the M4 Pro, 75 ms for a
-// shader's two stages, and the game meets new flag sets all through play (the lights' count, the pipelines, the fog),
-// which the user saw as the game lagging from time to time (#5171). Metal keeps what it has compiled in the app's
-// cache folder (com.apple.metal, by the source), so a source met before costs about 3 ms. So, as the renderer starts,
-// threads of the background compile every shader the renderer can ask for (tools/vkspirv.py's reachable(), the
-// Windows exe's Vulkan table's sets, #4728), the most common first, and the draws find them made; one they haven't
-// reached yet is compiled where it's met, as before. $GTASA_PORT_METAL_PRECOMPILE=0 turns it off.
-//
 // SPIRV-Cross's resources: the uniforms' block (set 0, binding 0) at buffer MTL_UNIFORM_BUFFER in both stages, the
 // samplers (bindings 1-3, the texture units) at texture and sampler 0-2, the attributes at their locations (the VAT_
 // indices, each its own vertex buffer of that index); each vertex's y flipped (RQMTL.h).
@@ -19,14 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <pthread.h>
-
-#include <algorithm>
-#include <atomic>
 #include <map>
-#include <mutex>
 #include <string>
-#include <thread>
 
 #include <shaderc/shaderc.h>
 #include <spirv_cross_c.h>
@@ -54,160 +40,20 @@ const char *const vectorNames[SCV_MAX] = {
     "AlphaTestRef"};
 const char *const matrixNames[SCM_MAX] = {"ProjMatrix", "ViewMatrix", "ObjMatrix", "NormalMatrix"};
 
-// the functions by their Vulkan GLSL, the render queue's thread's and the background compile's (functionsMutex). Never
-// destroyed: the background's threads may still be compiling when the game exits
-std::map<std::string, id<MTLFunction>> &functions = *new std::map<std::string, id<MTLFunction>>;
-std::mutex &functionsMutex = *new std::mutex;
+std::map<std::string, id<MTLFunction>> functions;
 std::map<std::pair<void *, void *>, unsigned> pairIds;
-// each thread's shaderc compiler (the render queue's, the background's)
-thread_local shaderc_compiler_t compiler;
-// the render queue's thread's compiles (the background's are counted apart)
-thread_local bool inBackground;
+shaderc_compiler_t compiler;
 unsigned compiles;
 unsigned long long compileNs;
 
 id<MTLFunction> Function(const std::string &source, bool vertex, unsigned flags)
 {
-    {
-        std::lock_guard<std::mutex> lock(functionsMutex);
-        auto found = functions.find(source);
-        if (found != functions.end())
-            return found->second;
-    }
+    auto found = functions.find(source);
+    if (found != functions.end())
+        return found->second;
     id<MTLFunction> function = mtl::CompileGLSL(source, vertex, vertex ? "rq.vert" : "rq.frag", flags);
-    std::lock_guard<std::mutex> lock(functionsMutex);
-    // the background may have made it meanwhile: either is the same function
-    __strong id<MTLFunction> &entry = functions[source];
-    if (!entry)
-        entry = function;
-    return entry;
-}
-
-// ---- the background compile ----
-
-// every shader flag set the renderer can ask for: tools/vkspirv.py's reachable() (#4728) written out again (the table
-// of the Windows exe's Vulkan SPIR-V is made of these): each pipeline's flags, with a texture or none, the alpha test or
-// none, fog or none; unlit with the vertex colour (and PC's material colour or not), or lit with the vertex colour, or
-// with it as the emissive or the ambient term, under 0 to 7 directional lights. Ordered the most common first: the
-// default pipelines (the world, the peds' skin) and the fewest lights
-std::vector<unsigned> ReachableFlags()
-{
-    static const unsigned pipelines[] = {
-        0, SHADERFLAG_SKIN3WEIGHTS, SHADERFLAG_SKIN4WEIGHTS, SHADERFLAG_PCENVMAP, SHADERFLAG_PCENVMAP2,
-        SHADERFLAG_TEXMATRIX, SHADERFLAG_TEXMATRIX | SHADERFLAG_PCENVMAP, SHADERFLAG_TEXMATRIX | SHADERFLAG_PCENVMAP2,
-        SHADERFLAG_PCSPECULAR, SHADERFLAG_PCSPECULAR | SHADERFLAG_PCENVMAP, SHADERFLAG_PCSPECULAR | SHADERFLAG_PCENVMAP2};
-    static const unsigned colours[] = {SHADERFLAG_VERTEXCOLOR, SHADERFLAG_COLORMATERIAL,
-                                       SHADERFLAG_COLORMATERIAL | SHADERFLAG_COLORMATERIALAMBIENT};
-    std::vector<unsigned> out;
-    for (unsigned lights = 0; lights <= SHADERFLAG_DIRLIGHTMAX; lights++)
-    {
-        for (unsigned p = 0; p < sizeof(pipelines) / sizeof(pipelines[0]); p++)
-        {
-            for (unsigned texture = 0; texture <= SHADERFLAG_TEXTURE; texture += SHADERFLAG_TEXTURE)
-            {
-                for (unsigned alpha = 0; alpha <= SHADERFLAG_ALPHATEST; alpha += SHADERFLAG_ALPHATEST)
-                {
-                    for (unsigned fog = 0; fog <= SHADERFLAG_FOG; fog += SHADERFLAG_FOG)
-                    {
-                        unsigned base = pipelines[p] | texture | alpha | fog;
-                        if (lights == 0)
-                        {
-                            out.push_back(base | SHADERFLAG_VERTEXCOLOR);
-                            out.push_back(base | SHADERFLAG_VERTEXCOLOR | SHADERFLAG_PCMATERIALCOLOR);
-                        }
-                        for (unsigned c = 0; c < sizeof(colours) / sizeof(colours[0]); c++)
-                            out.push_back(base | SHADERFLAG_LIGHTING | colours[c] |
-                                          (lights << SHADERFLAG_DIRLIGHTSHIFT));
-                    }
-                }
-            }
-        }
-    }
-    return out;
-}
-
-// the sets' ES2 sources (made on the main thread, whose builder they share), shared out to the threads by next
-struct PrecompileJob
-{
-    std::string pixel, vertex;
-};
-std::vector<PrecompileJob> &precompileJobs = *new std::vector<PrecompileJob>;
-std::atomic<unsigned> precompileNext, precompileDone, precompileMade, precompileThreads;
-unsigned long long precompileStart;
-
-void PrecompileThread()
-{
-    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
-    inBackground = true;
-    @autoreleasepool
-    {
-        for (unsigned i; (i = precompileNext++) < precompileJobs.size();)
-        {
-            @autoreleasepool
-            {
-                VKGLSL glsl;
-                vk::TranslateGLSL(precompileJobs[i].pixel.c_str(), precompileJobs[i].vertex.c_str(), glsl);
-                for (int stage = 0; stage < 2; stage++)
-                {
-                    const std::string &source = stage ? glsl.pixel : glsl.vertex;
-                    {
-                        std::lock_guard<std::mutex> lock(functionsMutex);
-                        if (functions.count(source))
-                            continue;
-                    }
-                    id<MTLFunction> function =
-                        mtl::CompileGLSL(source, stage == 0, stage ? "precompiled.frag" : "precompiled.vert", 0);
-                    std::lock_guard<std::mutex> lock(functionsMutex);
-                    __strong id<MTLFunction> &entry = functions[source];
-                    if (!entry)
-                    {
-                        entry = function;
-                        precompileMade++;
-                    }
-                }
-            }
-            precompileDone++;
-        }
-    }
-    if (compiler)
-        shaderc_compiler_release(compiler);
-    compiler = NULL;
-    if (--precompileThreads == 0 && mtl::trace)
-        fprintf(stderr, "renderer: Metal: background compile done, %u shaders of %u flag sets in %.1f s\n",
-                precompileMade.load(), (unsigned)precompileJobs.size(), (RQ_Nanoseconds() - precompileStart) / 1e9);
-}
-
-// on the main thread, at its first shader (the builder's capabilities set by rqInit)
-void StartPrecompile()
-{
-    static bool started;
-    if (started)
-        return;
-    started = true;
-    const char *setting = getenv("GTASA_PORT_METAL_PRECOMPILE");
-    if (setting && atoi(setting) == 0)
-        return;
-    precompileStart = RQ_Nanoseconds();
-    std::vector<unsigned> flags = ReachableFlags();
-    precompileJobs.reserve(flags.size());
-    for (size_t i = 0; i < flags.size(); i++)
-    {
-        const char *pixel, *vertex;
-        RQShader::BuildSource(flags[i], &pixel, &vertex);
-        PrecompileJob job;
-        job.pixel = pixel;
-        job.vertex = vertex;
-        precompileJobs.push_back(job);
-    }
-    // a few threads, each waiting on Metal's compiler service most of the time: the game's own threads keep the rest
-    unsigned cores = std::thread::hardware_concurrency();
-    unsigned threads = std::max(1u, std::min(4u, cores / 4));
-    precompileThreads = threads;
-    for (unsigned t = 0; t < threads; t++)
-        std::thread(PrecompileThread).detach();
-    if (mtl::trace)
-        fprintf(stderr, "renderer: Metal: background compile of %u flag sets on %u threads\n",
-                (unsigned)precompileJobs.size(), threads);
+    functions[source] = function;
+    return function;
 }
 
 void SpvcError(void *, const char *error) { fprintf(stderr, "renderer: Metal: SPIRV-Cross: %s\n", error); }
@@ -295,8 +141,6 @@ id<MTLFunction> CompileGLSL(const std::string &source, bool vertex, const char *
     if (!function)
         fprintf(stderr, "renderer: Metal: %s (flags 0x%08x) doesn't compile: %s\n%s\n", name, flags,
                 error ? error.localizedDescription.UTF8String : "no main0", msl.c_str());
-    if (inBackground)
-        return function;
     compiles++;
     compileNs += RQ_Nanoseconds() - start;
     if (trace && (compiles % 10) == 0)
@@ -482,7 +326,6 @@ void MTLRQShader::Select()
 
 RQShader *RQCreateShader(const char *pSource, const char *vSource, unsigned int flags)
 {
-    StartPrecompile();
     RQShader *ret = new MTLRQShader();
     renderQueue->QueueCommand(rqBuildShader);
     {

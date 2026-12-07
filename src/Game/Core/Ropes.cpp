@@ -735,22 +735,8 @@ void CRope::Update()
             }
             else
             {
-#if defined(GTA_FIXES)
-                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Once the magnet or
-                // a crane lets go (ReleasePickedUpObject), it picks nothing up for 60 frames, 2.4 s at PC's 25 fps; at
-                // 140 fps that's 0.43 s, and a car dropped from a Leviathan's magnet 25 m up had fallen under 2 m by
-                // then and was picked up again (at 300 fps and uncapped, before it had fallen 1 m). Here the 60 are
-                // counted in 40 ms of the game clock, PC's frame at its 25 fps
-                if (m_WinchDisabled)
-                {
-                    if (CTimer::GetTimeInMilliseconds() / ROPE_WINCH_DISABLED_FRAME_MS !=
-                        CTimer::GetPreviousTimeInMilliseconds() / ROPE_WINCH_DISABLED_FRAME_MS)
-                        m_WinchDisabled--;
-                }
-#else
                 if (m_WinchDisabled)
                     m_WinchDisabled--;
-#endif
                 else
                 {
                     bool bPickUpCars = false;

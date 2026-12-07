@@ -623,16 +623,6 @@ Int8 CRunningScript::ProcessCommands800To899(Int32 CurrCommand)
             XIncrement = *(float *)&ScriptParams[4];
             YIncrement = *(float *)&ScriptParams[5];
             ZIncrement = *(float *)&ScriptParams[6];
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC moves the object
-            // by the increments once a call, and all 75 calls in main.scm and script.img run once a frame from a WAIT 0
-            // loop, so doors, gates and lifts slid faster the higher the frame rate: Robbing Uncle Sam's warehouse door
-            // (0.1 m a frame) rose at 2.5 m/s at 25 fps, 14 at 140 and 30 at 300. The increments are now per time
-            // step, 25 fps's a frame, so they slide at 25 fps's speed at every rate; at 25 fps nothing changes
-            XIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
-            YIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
-            ZIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
-#endif
             if (XDiff >= 0.0f)
             {
                 if (XDiff > XIncrement)

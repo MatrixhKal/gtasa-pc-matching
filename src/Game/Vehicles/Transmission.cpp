@@ -107,8 +107,7 @@ void cTransmission::DisplayGearRatios()
 // TRANSMISSION_SMOOTHER_FRAC_PER_TIME_STEP (the square root of 0.85) a time step, so at 25 fps nothing changes. Bikes
 // pass no revs and are unchanged
 #define ENGINE_INERTIA_FRAME_TIME_STEP 2.0f  // PC's 25 fps frame in time steps
-// sqrt(0.85) to float's nearest, whose square is 0.85f exactly, so that at 25 fps the smoothing is PC's to the bit
-#define TRANSMISSION_SMOOTHER_FRAC_PER_TIME_STEP 0.92195445f  // sqrt(0.85): 0.85 a 25 fps frame
+#define TRANSMISSION_SMOOTHER_FRAC_PER_TIME_STEP 0.9219544f  // sqrt(0.85): 0.85 a 25 fps frame
 #endif
 
 float cTransmission::CalculateDriveAcceleration(const float &fThrottleSetting, uint8 &nCurrentGear,

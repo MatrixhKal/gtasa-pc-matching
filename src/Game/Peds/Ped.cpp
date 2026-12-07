@@ -1732,26 +1732,6 @@ void CPed::ProcessControl()
 
     int32 alpha = CVisibilityPlugins::GetClumpAlpha((RpClump *)GetRwObject());
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC steps the alpha of a
-    // ped fading out by 8 and in by 16 each frame, so the fades take 1.28 s and 0.64 s at 25 fps, 0.11 s and 0.05 s at
-    // 300 fps, and new peds pop in. Here the step is taken once for every 40 ms of the game clock the frame
-    // starts (PC's 25 fps frame), so at 25 fps, where every frame starts one, nothing changes
-    int32 FadeSteps = CTimer::GetTimeInMilliseconds() / CLUMP_FADE_FRAME_MS -
-                      CTimer::GetPreviousTimeInMilliseconds() / CLUMP_FADE_FRAME_MS;
-    if (m_nPedFlags.bFadeOut)
-    {
-        alpha -= 8 * FadeSteps;
-        if (alpha < 0)
-            alpha = 0;
-    }
-    else if (alpha < 255)
-    {
-        alpha += 16 * FadeSteps;
-        if (alpha > 255)
-            alpha = 255;
-    }
-#else
     if (m_nPedFlags.bFadeOut)
     {
         alpha -= 8;
@@ -1764,7 +1744,6 @@ void CPed::ProcessControl()
         if (alpha > 255)
             alpha = 255;
     }
-#endif
 
     CVisibilityPlugins::SetClumpAlpha((RpClump *)GetRwObject(), alpha);
 
@@ -1926,16 +1905,7 @@ void CPed::ProcessControl()
     else
         CPopulation::UpdatePedCount(this, 0);
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page): a drugged ped's chat comes
-    // once in 16384 40 ms steps of the game clock (PC's 25 fps frame), not 16384 frames: every 11 minutes at every
-    // frame rate, where PC's came every 55 s at 300 fps
-    if (CTimer::GetTimeInMilliseconds() / SPEECH_FRAME_MS !=
-            CTimer::GetPreviousTimeInMilliseconds() / SPEECH_FRAME_MS &&
-        ((CTimer::GetTimeInMilliseconds() / SPEECH_FRAME_MS + RandomSeed) % 16384) == 0)
-#else
     if (((CTimer::m_FrameCounter + RandomSeed) % 16384) == 0)
-#endif
     {
         if (m_nPedFlags.bDruggedUp)
             Say(CONTEXT_GLOBAL_DRUGGED_CHAT, 0, 1.0f, false, false, false);
@@ -2163,16 +2133,6 @@ int32 CPed::ProcessEntityCollision(CEntity *pEntity, CColPoint *aColPoints)
             }
 
             CAnimBlendAssociation *pAnim = RpAnimBlendClumpGetAssociation((RpClump *)m_pRwObject, ANIM_STD_FALL);
-#if defined(GTA_FIXES)
-            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Landing after a long
-            // fall, with the fall anim on, costs 15 below. CTaskSimpleInAir ends 0.3 m above the ground, and the
-            // landing's collapse anim blends the fall anim out at 100 a second, gone in half a time step: at 25 fps the
-            // ped touches down in that same frame with the fall anim still on, but at 300 fps he touches down four
-            // frames later and it's gone, so a 4 to 8.5 m drop cost CJ 5 health at 25 and 30 fps and nothing at 300.
-            // Here the collapse anim that replaces it counts too; at 25 fps nothing changes
-            if (pAnim == NULL)
-                pAnim = RpAnimBlendClumpGetAssociation((RpClump *)m_pRwObject, ANIM_STD_FALL_COLLAPSE);
-#endif
 
             CVector vecLandSpeed = m_vecMoveSpeed;
             if (pEntity->GetIsPhysical())
@@ -3542,11 +3502,6 @@ void CPed::PreRender()
         PreRenderAfterTest();
 }
 
-#if defined(GTA_FIXES)
-// a ped's splashes standing in water and a wet player's drips, a 25 fps frame (#4956): PC's once a frame
-#define PED_WATER_SPLASHES_PER_FRAME 1
-#endif
-
 // PC: the shadows go by the effects quality (no MobileSettings, area or vision test), the spin uses RADTODEG, the neck
 // bleeds four frames in eight, and the rain splashes have no sniper distance (Android's bVisibleForCamera and three
 // const locals stay, unread). The piece types are a switch (cmp 5/jb, cmp 6/jbe, cmp 9/jne) and the ducking test an
@@ -3936,11 +3891,6 @@ void CPed::PreRenderAfterTest()
                 CVector pos;
                 CVector vel;
 
-#if defined(GTA_FIXES)
-                // A fix of PC's own frame-rate dependence (#4956): a ped standing in water splashes at the head and
-                // upper arms once a frame in PC, as often as at 25 fps here
-                for (int32 splashes = FxParticlesThisFrame(PED_WATER_SPLASHES_PER_FRAME, this); splashes > 0; splashes--)
-#endif
                 for (int32 i = 0; i < numSpheres; i++)
                 {
                     CColSphere *sphere = &pColData->m_pSphereArray[i];
@@ -3972,13 +3922,7 @@ void CPed::PreRenderAfterTest()
         }
     }
 
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956): a wet player's drips, one a frame in PC, 25 a second here
-    if (GetPlayerData() && GetPlayerData()->m_wetness > 0 && GetPlayerData()->m_waterCoverPerc < 30 &&
-        FxParticlesThisFrame(PED_WATER_SPLASHES_PER_FRAME, this) > 0)
-#else
     if (GetPlayerData() && GetPlayerData()->m_wetness > 0 && GetPlayerData()->m_waterCoverPerc < 30)
-#endif
     {
         FxPrtMult_c fxMultsDrip(1.0f, 1.0f, 1.0f, 0.2f, 0.15f, 0.0f, 0.1f);
 

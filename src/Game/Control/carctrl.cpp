@@ -4749,11 +4749,6 @@ float CCarCtrl::FindGhostRoadHeight(CVehicle *pVehicle)
     return ReqHeight;
 }
 
-#if defined(GTA_FIXES)
-// DragCarToPoint's drawn steering (#4956): the heading's change over PC's 25 fps frame, 40 ms of the game clock
-#define RAILS_STEER_FRAME_MS 40.0f
-#endif
-
 // The product terms of RearPoint's x and y are in parentheses: without them the original's CColLine setup puts the
 // integer copies of FrontPoint and RearPoint in another order against the x87 loads (30 to 137 bytes). Unlike Android:
 // FrontPoint takes only pCoors' x and y, HighPoint is a copy of the point with its z replaced, the
@@ -4927,20 +4922,7 @@ void CCarCtrl::DragCarToPoint(CVehicle *pVehicle, CVector *pCoors)
     pVehicle->SetPosition(ResultCoors);
 
     CVector CrossP = CrossProduct(pVehicle->GetMatrix().GetForward(), OldForward);
-#if defined(GTA_FIXES)
-    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The drawn steering of a car
-    // on rails is its heading's change over the frame (times -10), so the shorter the frame the less its front wheels
-    // turn in a corner: at most 0.5 at PC's 25 fps, 0.05 at 300 fps. Here it's the heading's change over one of PC's
-    // 25 fps frames: the car moves along its curve by the game clock's whole milliseconds (UpdateCarOnRails' Interp),
-    // so the frame's change is scaled by RAILS_STEER_FRAME_MS / those milliseconds, and a frame in which the clock
-    // didn't move it keeps the last steering (25 fps unchanged)
-    UInt32 FrameMs = CTimer::GetTimeInMilliseconds() - CTimer::GetPreviousTimeInMilliseconds();
-    if (FrameMs == 0)
-        return;
-    float SteerAngle = CrossP.z * -10.0f * (RAILS_STEER_FRAME_MS / FrameMs);
-#else
     float SteerAngle = CrossP.z * -10.0f;
-#endif
     SteerAngle = MIN(SteerAngle, 0.5f);
     SteerAngle = MAX(SteerAngle, -0.5f);
     pVehicle->SetSteerAngle(SteerAngle);
