@@ -10,7 +10,6 @@ import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -45,7 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *    relative mouse motion, the input its third-person camera reads on foot and in a vehicle,
  *  - the buttons are the game's own functions on the virtual pad, with the Android HUD's
  *    texture names (see the table in the constructor and the names in loadTextures). On foot:
- *    fire (Circle), sprint (Cross, two quick taps jump), jump (Square), enter a vehicle
+ *    fire (Circle), sprint (Cross), jump (Square), enter a vehicle
  *    (Triangle), aim (R1, a toggle), previous and next weapon (L2 and R2), phone (L1), duck
  *    (L3), camera (Select), pause (Start) and look behind (R3). In a vehicle: accelerate
  *    (Cross), brake (Square), fire (Circle), get out (Triangle), handbrake (R1), horn (L3),
@@ -108,9 +107,47 @@ public class TouchControlsView extends View {
     // the three looks a button can have, as in the Android HUD
     private static final int STATE_FOOT = 0, STATE_VEHICLE = 1, STATE_MENU = 2;
 
-    // the Android sprint button: tap twice within this time to jump
-    private static final long DOUBLE_TAP_MS = 330;
-    private static final long JUMP_PULSE_MS = 120;
+    // The attack button's texture per weapon group, in the order platform/osw_linux.cpp's
+    // PadAttackIcon() numbers them (the mobile build's WidgetButtonAttack.cpp).
+    private static final String[] ATTACK_TEXTURES = {
+            "shoot",            // 0: firearms and anything not named below
+            "punch",            // 1: fists, parachute
+            "hud_throw",        // 2: grenade, molotov, satchel charge
+            "hud_chainsaw",     // 3
+            "hud_knife|knife",  // 4
+            "hud_bat",          // 5
+            "hud_detonator",    // 6
+            "hud_spraycan",     // 7
+            "hud_teargas",      // 8
+            "hud_extinguisher", // 9
+            "brassknuckle",     // 10
+            "flamethrower",     // 11
+            "shovel",           // 12
+            "goggles",          // 13: night vision, infrared
+            "hud_dildo1",       // 14
+            "hud_dildo2",       // 15
+            "hud_flowers",      // 16
+            "hud_cane",         // 17
+            "hud_poolcue",      // 18
+            "hud_golfclub",     // 19
+            "hud_katana",       // 20
+            "hud_nightstick",   // 21
+    };
+
+    // The enter/exit button's texture per vehicle, in the order platform/osw_linux.cpp's
+    // PadVehicleIcon() numbers them (the mobile build's WidgetButtonEnterCar.cpp).
+    private static final String[] VEHICLE_TEXTURES = {
+            "hud_car",          // 0: on foot, or a car
+            "hud_drop_jetpack", // 1: flying the jetpack
+            "hud_boat",         // 2: boats, and the Vortex hovercraft
+            "hud_monstertruck", // 3
+            "hud_bike",         // 4: bikes and quadbikes
+            "hud_chopper",      // 5: helicopters
+            "hud_plane",        // 6
+            "hud_train",        // 7
+            "hud_bicycle",      // 8: the BMX
+            "hud_trailer",      // 9
+    };
 
     // a held button is tinted pale green (CWidgetButton::Update: 153, 204, 153)
     private static final ColorFilter PRESSED_TINT = new LightingColorFilter(0xFF99CC99, 0);
@@ -141,10 +178,10 @@ public class TouchControlsView extends View {
         final String[] text = new String[3];
 
         boolean alwaysKey;          // a front-end key in play too (the pause button)
-        boolean jumpOnDoubleTap;    // the Android sprint button: two quick taps jump
+        boolean dynamicFoot;        // its foot texture follows the game: the weapon, the water...
+        boolean dynamicVehicle;     // its vehicle texture follows the vehicle (enter/exit)
         boolean toggle;             // a tap switches it on, the next tap off (lock-on)
         boolean latched;            // a toggle that is on
-        long lastReleaseMs = -1000;
 
         float x, y, r;
         int pointerId = -1;
@@ -188,6 +225,11 @@ public class TouchControlsView extends View {
     private final float lookSensitivity;
 
     private final List<Control> controls = new ArrayList<Control>();
+    private Control attackControl;
+    private Control sprintControl;
+    private Control enterControl;
+    private Control weaponPrevControl;
+    private Control weaponNextControl;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -198,18 +240,6 @@ public class TouchControlsView extends View {
     // the player's own images by lowercase texture name (and name_pressed), loaded in the
     // background; a name that is not here is drawn in the default look
     private final Map<String, Bitmap> images = new ConcurrentHashMap<String, Bitmap>();
-
-    // the jump the sprint button's second tap presses on the pad for a moment
-    private boolean jumpHeld;
-    private final Runnable jumpRelease = new Runnable() {
-        @Override
-        public void run() {
-            if (jumpHeld) {
-                jumpHeld = false;
-                nativePadButton(PAD_X, false);
-            }
-        }
-    };
 
     // the left stick: it appears where the thumb lands, inside the screen
     private float stickX, stickY, stickRadius, knobX, knobY;
@@ -231,7 +261,7 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.1";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.3";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -256,31 +286,36 @@ public class TouchControlsView extends View {
         // place are separate controls, one per state, so each is pressed through the pad button
         // its action is on: on foot the big button fires, in a vehicle it accelerates.
 
-        // lower right, the big button: fire on foot, accelerate in a vehicle, OK in a menu
-        add("attack", PAD_B, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
-                .foot("shoot", null, "FIRE")
+        // lower right, the big button: fire on foot (its icon follows the weapon: fists, a
+        // firearm, a melee weapon...), accelerate in a vehicle, OK in a menu
+        attackControl = add("attack", PAD_B, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
+                .foot("punch", null, "FIRE")
                 .menu("hud_check", null, "OK");
+        attackControl.dynamicFoot = true;
         add("accelerate", PAD_A, -1, 0, 0.885f, 0.735f, 0.088f, false)
                 .vehicle("accelerate", null, "GAS");
 
-        // inner right: run on foot (a ring; two quick taps jump, as on Android), fire the
-        // drive-by in a vehicle
-        Control sprint = add("sprint", PAD_A, -1, 0, 0.715f, 0.805f, 0.068f, false)
-                .foot("hud_circle", null, "RUN");
-        sprint.jumpOnDoubleTap = true;
+        // inner right: run on foot (the icon turns to hud_swim in the water), fire the drive-by
+        // in a vehicle
+        sprintControl = add("sprint", PAD_A, -1, 0, 0.715f, 0.805f, 0.068f, false)
+                .foot("sprint", null, "RUN");
+        sprintControl.dynamicFoot = true;
         add("carfire", PAD_B, -1, 0, 0.715f, 0.805f, 0.068f, false)
                 .vehicle("shoot", null, "FIRE");
 
         // jump on foot, brake in a vehicle
         add("jump", PAD_X, -1, 0, 0.735f, 0.600f, 0.058f, false)
-                .foot(null, null, "JUMP")
+                .foot("hud_crouch|crouch", null, "JUMP")
                 .vehicle("brake", null, "BRAKE");
 
-        // get into a vehicle or out of it; back in a menu
-        add("enter", PAD_Y, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
+        // get into a vehicle or out of it; back in a menu. The icon is the one the game
+        // reports: hud_car, hud_bike, hud_boat, hud_plane, hud_drop_jetpack...
+        enterControl = add("enter", PAD_Y, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
                 .foot("hud_car", null, "ENTER")
                 .vehicle("hud_car", null, "EXIT")
                 .menu("menu_back", null, "BACK");
+        enterControl.dynamicFoot = true;
+        enterControl.dynamicVehicle = true;
 
         // lock on (a toggle: one tap holds R1 down and the next lets go, as on Android) on
         // foot, the handbrake in a vehicle
@@ -290,13 +325,16 @@ public class TouchControlsView extends View {
         add("handbrake", PAD_RIGHT_SHOULDER, -1, 0, 0.600f, 0.640f, 0.055f, false)
                 .vehicle("handbrake", null, "E-BRAKE");
 
-        // the triggers: cycle weapons on foot, look left and right in a vehicle
-        add("weaponprev", -1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
+        // the triggers: cycle weapons on foot, look left and right in a vehicle (in the tank
+        // they are the turret's, with the hud_tank_left and hud_tank_right icons)
+        weaponPrevControl = add("weaponprev", -1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
                 .foot("hud_swapgun", null, "PREV")
                 .vehicle("leftshoot", null, "LOOK L");
-        add("weaponnext", -1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
+        weaponPrevControl.dynamicVehicle = true;
+        weaponNextControl = add("weaponnext", -1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
                 .foot("hud_swapgun", null, "NEXT")
                 .vehicle("shoot", null, "LOOK R");
+        weaponNextControl.dynamicVehicle = true;
 
         // the phone on foot
         add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.075f, 0.075f, 0.045f, false)
@@ -350,6 +388,12 @@ public class TouchControlsView extends View {
      *   attack.pos = 0.885 0.735 0.088   centre x, centre y and radius, as fractions of the
      *                                    screen's width, height and height
      *
+     * Without an attack.foot line the attack button follows the player's weapon (punch for
+     * fists, shoot for a firearm, and so on), the sprint button turns to hud_swim in the
+     * water, the enter/exit button follows the vehicle (hud_bike, hud_boat, hud_plane...),
+     * and the vehicle look buttons become hud_tank_left and hud_tank_right in the tank;
+     * a buttons.cfg line for one of them fixes that icon.
+     *
      * A texture name may list alternatives with "|" (the first that has a file is used).
      * The buttons are attack, accelerate, sprint, carfire, jump, enter, aim, handbrake,
      * weaponprev, weaponnext, phone, duck, camera, start and lookback.
@@ -385,11 +429,19 @@ public class TouchControlsView extends View {
                 if (state != -1) {
                     if (value.equalsIgnoreCase("none")) {
                         c.shown[state] = false;
+                        if (state == STATE_FOOT)
+                            c.dynamicFoot = false;
+                        else if (state == STATE_VEHICLE)
+                            c.dynamicVehicle = false;
                     } else {
                         String[] names = value.split("\\+");
                         c.shown[state] = true;
                         c.base[state] = names[0].trim();
                         c.icon[state] = names.length > 1 ? names[1].trim() : null;
+                        if (state == STATE_FOOT)
+                            c.dynamicFoot = false;   // a fixed icon: the game no longer changes it
+                        else if (state == STATE_VEHICLE)
+                            c.dynamicVehicle = false;
                         if (c.text[state] == null)
                             c.text[state] = c.id.toUpperCase(Locale.ROOT);
                     }
@@ -467,11 +519,21 @@ public class TouchControlsView extends View {
      * is its entry in the constructor, or in buttons.cfg if the player changed it; the names
      * are the Android HUD's:
      *
-     *   shoot accelerate brake handbrake horn leftshoot
-     *       fire and the vehicle controls
+     *   shoot leftshoot accelerate brake handbrake horn
+     *       fire and the vehicle controls, and the tank's hud_tank_left hud_tank_right
+     *   punch hud_throw hud_chainsaw hud_knife hud_bat hud_detonator hud_spraycan
+     *   hud_teargas hud_extinguisher brassknuckle flamethrower shovel goggles
+     *   hud_dildo1 hud_dildo2 hud_flowers hud_cane hud_poolcue hud_golfclub
+     *   hud_katana hud_nightstick
+     *       the attack button, chosen by the player's weapon (punch for fists, shoot for a
+     *       firearm); a file named "knife" also works for the knife
+     *   sprint hud_swim   the run button, and its look in the water
+     *   hud_car hud_bike hud_bicycle hud_boat hud_chopper hud_plane hud_train
+     *   hud_monstertruck hud_trailer hud_drop_jetpack
+     *       the enter/exit button, chosen by the player's vehicle
      *   hud_circle hud_analognub   the movement stick's ring and knob
      *   hud_lockon hud_swapgun hud_Cellphone hud_crouch cam-toggle
-     *   hud_car hud_check menu_back
+     *   hud_check menu_back
      *
      * and for any of the buttons, name_pressed.png while it is held (without it the image is
      * tinted pale green, as on Android). A name with no file is drawn in the default look.
@@ -489,6 +551,15 @@ public class TouchControlsView extends View {
         }
         wanted.add("hud_circle");
         wanted.add("hud_analognub");
+        // the icons that follow the game are loaded up front: every weapon group, every
+        // vehicle, and the swim one the sprint button turns into
+        for (String name : ATTACK_TEXTURES)
+            addNames(wanted, name);
+        for (String name : VEHICLE_TEXTURES)
+            addNames(wanted, name);
+        wanted.add("hud_swim");
+        wanted.add("hud_tank_left");
+        wanted.add("hud_tank_right");
 
         Thread loader = new Thread(new Runnable() {
             @Override
@@ -599,12 +670,47 @@ public class TouchControlsView extends View {
         return c.shown[stateIndex()];
     }
 
+    // the game's state word (platform/osw_linux.cpp): bit 0 in a vehicle, bit 1 in a menu,
+    // bits 2-6 the attack icon, bits 7-10 the enter/exit icon, bit 11 in the water, bit 12
+    // in the tank
+    private static final int STATE_BIT_VEHICLE = 1;
+    private static final int STATE_BIT_MENU = 2;
+    private static final int STATE_SHIFT_ATTACK = 2;
+    private static final int STATE_MASK_ATTACK = 0x1F;
+    private static final int STATE_SHIFT_ENTER = 7;
+    private static final int STATE_MASK_ENTER = 0xF;
+    private static final int STATE_BIT_SWIMMING = 1 << 11;
+    private static final int STATE_BIT_TANK = 1 << 12;
+
     /**
-     * Called when the game reports where the player is (platform/osw_linux.cpp's message,
-     * read by GameActivity). A state that hides a held button releases it so it cannot act
-     * behind the new one.
+     * Called when the game reports where the player is, which weapon he holds and what he is
+     * in (platform/osw_linux.cpp's message, read by GameActivity). A state that hides a held
+     * button releases it so it cannot act behind the new one.
      */
-    public void setGameState(boolean vehicle, boolean menu) {
+    public void setGameState(int state) {
+        boolean vehicle = (state & STATE_BIT_VEHICLE) != 0;
+        boolean menu = (state & STATE_BIT_MENU) != 0;
+
+        if (attackControl != null && attackControl.dynamicFoot)
+            setStateTexture(attackControl, STATE_FOOT, textureAt(ATTACK_TEXTURES,
+                    (state >> STATE_SHIFT_ATTACK) & STATE_MASK_ATTACK));
+        if (sprintControl != null && sprintControl.dynamicFoot)
+            setStateTexture(sprintControl, STATE_FOOT,
+                    (state & STATE_BIT_SWIMMING) != 0 ? "hud_swim" : "sprint");
+        if (enterControl != null) {
+            String texture = textureAt(VEHICLE_TEXTURES, (state >> STATE_SHIFT_ENTER) & STATE_MASK_ENTER);
+            if (enterControl.dynamicFoot)
+                setStateTexture(enterControl, STATE_FOOT, texture);
+            if (enterControl.dynamicVehicle)
+                setStateTexture(enterControl, STATE_VEHICLE, texture);
+        }
+        if (weaponPrevControl != null && weaponPrevControl.dynamicVehicle)
+            setStateTexture(weaponPrevControl, STATE_VEHICLE,
+                    (state & STATE_BIT_TANK) != 0 ? "hud_tank_left" : "leftshoot");
+        if (weaponNextControl != null && weaponNextControl.dynamicVehicle)
+            setStateTexture(weaponNextControl, STATE_VEHICLE,
+                    (state & STATE_BIT_TANK) != 0 ? "hud_tank_right" : "shoot");
+
         if (vehicle != inVehicle) {
             for (Control c : controls) {
                 if ((c.pressed || c.latched) && !c.shown[menu ? STATE_MENU : (vehicle ? STATE_VEHICLE : STATE_FOOT)]) {
@@ -618,6 +724,19 @@ public class TouchControlsView extends View {
         if (menu != frontend) {
             releaseAll();
             frontend = menu;
+            postInvalidate();
+        }
+    }
+
+    /** The name at an index of a texture table, or null when the game sent none. */
+    private static String textureAt(String[] textures, int index) {
+        return index >= 0 && index < textures.length ? textures[index] : null;
+    }
+
+    /** Puts a texture on a button's state, if it is not already there. */
+    private void setStateTexture(Control c, int state, String texture) {
+        if (texture != null && !texture.equals(c.base[state])) {
+            c.base[state] = texture;
             postInvalidate();
         }
     }
@@ -911,14 +1030,6 @@ public class TouchControlsView extends View {
             releaseHard(c);
             return true;
         }
-        // the Android sprint button: a second tap soon after the first is a jump, on foot only
-        if (c.jumpOnDoubleTap && !inVehicle && !frontend
-                && SystemClock.uptimeMillis() - c.lastReleaseMs <= DOUBLE_TAP_MS) {
-            removeCallbacks(jumpRelease);
-            jumpHeld = true;
-            nativePadButton(PAD_X, true);
-            postDelayed(jumpRelease, JUMP_PULSE_MS);
-        }
         c.pressed = true;
         c.latched = c.toggle;
         if (c.alwaysKey) {
@@ -957,7 +1068,6 @@ public class TouchControlsView extends View {
             nativePadButton(c.padButton, false);
         }
         c.pressed = false;
-        c.lastReleaseMs = SystemClock.uptimeMillis();
     }
 
     private void updateStick(float x, float y) {
@@ -1070,10 +1180,6 @@ public class TouchControlsView extends View {
                 c.pointerId = -1;
             }
         }
-        for (Control c : controls)
-            c.lastReleaseMs = -1000;   // a release the game forced is not the first tap of a jump
-        removeCallbacks(jumpRelease);
-        jumpRelease.run();
         releaseStick();
         releaseLook();
         for (int d = 0; d < 4; d++)
