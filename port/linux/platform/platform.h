@@ -164,6 +164,8 @@ bool PortPadGetInfo(int pad, PortPadInfo *info);
 bool PortPadGetState(int pad, PortPadState *state);
 // what the camera's raster shows when the frame ends (RwCameraShowRaster): the GL context's swap
 void PortWindowSwap(bool vsync);
+// frames the swap has presented per second, for the launcher's on-screen FPS counter
+unsigned PortWindowGetFps();
 // The renderer's GL ES 2.0 context on the window (24-bit depth, 8-bit stencil): false for the headless layer
 bool PortWindowCreateGLContext();
 // makes it current on the calling thread (RWMBR's render queue draws on its own), or no context there

@@ -7,6 +7,7 @@ final class LauncherSettings {
     static final String KEY_DIR = "game_dir";
     static final String KEY_RESOLUTION = "resolution";
     static final String KEY_FULLSCREEN = "fullscreen";
+    static final String KEY_FPS = "show_fps";
     static final String KEY_RENDERER = "renderer";
     static final String KEY_CONTROLS = "show_controls";
     static final String KEY_AUDIO = "audio";

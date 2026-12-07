@@ -15,6 +15,7 @@
 #include "platform.h"
 
 #include <SDL.h>
+#include <SDL_atomic.h>
 #if defined(GTASA_PORT_VULKAN)
 #include <SDL_vulkan.h>
 #endif
@@ -36,6 +37,11 @@
 namespace {
 
 SDL_Window *window;
+// the frames the swap has presented, for the launcher's on-screen FPS counter
+SDL_atomic_t fpsValue;
+unsigned fpsFrames;
+Uint32 fpsWindowStart;
+bool fpsStarted;
 // the selection window's display (#4686), and whether the renderer draws with Vulkan (a window made for it)
 int chosenDisplay;
 bool vulkanWindow;
@@ -1342,8 +1348,28 @@ bool PortWindowIsShiftDown(bool right)
     return keys[right ? SDL_SCANCODE_RSHIFT : SDL_SCANCODE_LSHIFT] != 0;
 }
 
+unsigned PortWindowGetFps()
+{
+    return (unsigned)SDL_AtomicGet(&fpsValue);
+}
+
 void PortWindowSwap(bool vsync)
 {
+    // the rate the swap presents at, for the launcher's overlay: the last half second, so a menu that draws
+    // while the game is paused still reads as the swap's rate (as the rate trace's fps does)
+    Uint32 now = SDL_GetTicks();
+    if (!fpsStarted) {
+        fpsStarted = true;
+        fpsWindowStart = now;
+    }
+    fpsFrames++;
+    Uint32 elapsed = now - fpsWindowStart;
+    if (elapsed >= 500) {
+        SDL_AtomicSet(&fpsValue, (int)((fpsFrames * 1000ull) / elapsed));
+        fpsFrames = 0;
+        fpsWindowStart = now;
+    }
+
     if (!context)
         return;
     // on the thread whose context is current (the render queue's): the flip's rwRASTERFLIPWAITVSYNC, which PC's

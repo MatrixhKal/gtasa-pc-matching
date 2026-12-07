@@ -79,6 +79,8 @@ void PortWindowSwap(bool)
     }
 }
 
+unsigned PortWindowGetFps() { return 0; }
+
 void PortWindowMessageBox(bool error, const char *title, const char *text)
 {
     fprintf(stderr, "%s: %s: %s\n", error ? "error" : "warning", title ? title : "", text ? text : "");

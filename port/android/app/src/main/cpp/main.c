@@ -49,6 +49,16 @@ extern void PortMissionRetry(void);
 extern void PortMissionSkip(void);
 extern void PortMissionDismissPrompt(void);
 
+/* The swap's frame counter (platform/window_sdl2.cpp), for the launcher's on-screen FPS overlay. */
+extern unsigned PortWindowGetFps(void);
+
+JNIEXPORT jint JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeFps(JNIEnv *env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    return (jint)PortWindowGetFps();
+}
+
 JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeMissionRetry(JNIEnv *env, jclass clazz)
 {
     (void)env;
