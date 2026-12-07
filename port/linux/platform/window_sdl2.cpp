@@ -13,6 +13,9 @@
 // platform/dinput_port.cpp gives them to osw.cpp's pad code (docs/linux-port.md#input). SDL's hot-plug events become
 // PORT_EVENT_PADS_CHANGED.
 #include "platform.h"
+#if defined(GTASA_IMGUI)
+#include "imgui_overlay.h"
+#endif
 
 #include <SDL.h>
 #include <SDL_atomic.h>
@@ -1011,6 +1014,11 @@ void PortWindowShow()
 
 void PortWindowDestroy()
 {
+#if defined(GTASA_IMGUI)
+    // before the context goes: the overlay's GL objects die with it, and nothing may draw
+    // through it after this
+    PortImGuiDetach();
+#endif
     if (context)
         SDL_GL_DeleteContext(context);
     context = NULL;
@@ -1045,6 +1053,13 @@ bool PortWindowPollEvent(PortEvent *event)
     ReadTestPad();
     SDL_Event sdl;
     while (SDL_PollEvent(&sdl)) {
+#if defined(GTASA_IMGUI)
+        // the debug overlay sees every event first; while it is open its mouse and keyboard
+        // events stop here, so the game does not also act on them (F1 and, open, Escape,
+        // toggle it, from here as the one place the main thread's events pass)
+        if (PortImGuiProcessEvent(&sdl))
+            continue;
+#endif
         memset(event, 0, sizeof(*event));
         switch (sdl.type) {
         case SDL_QUIT:
@@ -1204,6 +1219,16 @@ void PortWindowGetMouseState(PortMouseState *state)
     state->buttons[2] = (buttons & SDL_BUTTON_MMASK) ? 0x80 : 0;
     state->buttons[3] = (buttons & SDL_BUTTON_X1MASK) ? 0x80 : 0;
     state->buttons[4] = (buttons & SDL_BUTTON_X2MASK) ? 0x80 : 0;
+#if defined(GTASA_IMGUI)
+    // the overlay's mouse: no motion or button of it is the game's, though the relative state
+    // above is still read, so the camera does not get the motion made on the overlay when it
+    // closes (the keyboard is held in PortWindowPollEvent, where the events are)
+    if (PortImGuiWantsInput()) {
+        state->dx = state->dy = 0;
+        state->wheel = 0;
+        memset(state->buttons, 0, sizeof(state->buttons));
+    }
+#endif
 }
 
 int PortPadEnumerate()
@@ -1421,6 +1446,10 @@ bool PortWindowCreateGLContext()
             return false;
         }
     }
+#if defined(GTASA_IMGUI)
+    // the debug overlay draws on this window and context, from the render queue's thread
+    PortImGuiAttach(window, context);
+#endif
     return true;
 }
 

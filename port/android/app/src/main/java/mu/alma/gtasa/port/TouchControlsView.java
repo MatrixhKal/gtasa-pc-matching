@@ -280,6 +280,25 @@ public class TouchControlsView extends View {
     private boolean inVehicle;
     private boolean frontend;
 
+    // Dear ImGui's debug overlay (native, platform/imgui_overlay.cpp): the build tag opens
+    // it. While it is open the touches are its absolute mouse and the pad is not drawn; the
+    // poll follows it when its own X or Close button ends it.
+    private boolean imguiOpen;
+    private int imguiPointer = -1;
+    private final Runnable imguiPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!imguiOpen)
+                return;
+            imguiOpen = nativeImGuiActive();
+            if (!imguiOpen)
+                releaseAll();
+            invalidate();
+            if (imguiOpen)
+                postDelayed(this, 250);
+        }
+    };
+
     // ---- the layout editor -----------------------------------------------
     // The folder buttons.cfg lives in (null when the game has no controls folder), the
     // built-in positions for RESET, and the finger that is moving or sizing a button.
@@ -560,6 +579,12 @@ public class TouchControlsView extends View {
 
     private static native void nativePadButton(int button, boolean down);
 
+    // Dear ImGui's overlay (main.c's JNI exports on platform/imgui_overlay.cpp): whether it
+    // is open, and the toggle, which returns the new state
+    private static native boolean nativeImGuiActive();
+
+    private static native boolean nativeImGuiToggle();
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -610,6 +635,7 @@ public class TouchControlsView extends View {
     // or button from moving CJ while nobody is touching.
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(imguiPoll);
         releaseAll();
         super.onDetachedFromWindow();
     }
@@ -857,6 +883,13 @@ public class TouchControlsView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+
+        // Dear ImGui's windows are drawn by the renderer (imgui_overlay.cpp): the pad stays
+        // out of them, and follows the overlay when it closes itself
+        imguiOpen = nativeImGuiActive();
+        if (imguiOpen)
+            return;
+
         int a = (int) (opacity * 255f);
 
         // the editor replaces the game's controls: no stick, no tag, one state at a time
@@ -996,6 +1029,13 @@ public class TouchControlsView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        // Dear ImGui's overlay: while it is open every touch is its mouse (one pointer), and
+        // none of the pad's buttons or sticks see it
+        imguiOpen = nativeImGuiActive();
+        if (imguiOpen) {
+            forwardToImGui(event);
+            return true;
+        }
         if (editing) {
             editTouch(event);
             invalidate();
@@ -1032,10 +1072,86 @@ public class TouchControlsView extends View {
         return true;
     }
 
+    /** Opens or closes Dear ImGui's overlay: the pad lets go of the game and steps out of its way. */
+    private void setImGuiOpen(boolean open) {
+        imguiOpen = open;
+        if (open) {
+            releaseAll();
+            imguiPointer = -1;
+            postDelayed(imguiPoll, 250);
+        } else {
+            removeCallbacks(imguiPoll);
+        }
+        invalidate();
+    }
+
+    /** The build tag's line at the bottom left, where a tap is not a stick or a button. */
+    private boolean buildTagHit(float x, float y) {
+        float size = Math.max(16f, getWidth() * 0.020f);
+        float left = getWidth() * 0.022f;
+        float bottom = getHeight() * 0.985f;
+        labelPaint.setTextSize(size);
+        float width = labelPaint.measureText(BUILD_TAG);
+        return x >= left - size * 0.35f && x <= left + width + size * 0.35f
+                && y >= bottom - size * 1.05f && y <= bottom + size * 0.25f;
+    }
+
+    /**
+     * A touch as Dear ImGui's mouse: the first pointer down moves and clicks, the others are
+     * ignored. The view's coordinates are the SDL window's (the surface is the whole screen).
+     */
+    private void forwardToImGui(MotionEvent event) {
+        int action = event.getActionMasked();
+        int index = event.getActionIndex();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                imguiPointer = event.getPointerId(0);
+                SDLActivity.onNativeMouse(1, MotionEvent.ACTION_DOWN, event.getX(0), event.getY(0), false);
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                int at = imguiPointer >= 0 ? event.findPointerIndex(imguiPointer) : -1;
+                if (at >= 0)
+                    SDLActivity.onNativeMouse(1, MotionEvent.ACTION_MOVE, event.getX(at), event.getY(at), false);
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // one pointer drives the overlay's mouse
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (event.getPointerId(index) == imguiPointer) {
+                    SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP, event.getX(index), event.getY(index), false);
+                    imguiPointer = -1;
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                if (imguiPointer >= 0) {
+                    SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP, event.getX(index), event.getY(index), false);
+                    imguiPointer = -1;
+                }
+                break;
+            default:
+                break;
+        }
+        // its own X or Close button may have ended it with this tap (the frame comes after
+        // the touch): put the pad back then, else wait for the next poll
+        if (!nativeImGuiActive())
+            setImGuiOpen(false);
+        else
+            invalidate();
+    }
+
     private void pointerDown(MotionEvent event, int index) {
         int id = event.getPointerId(index);
         float x = event.getX(index);
         float y = event.getY(index);
+
+        // the build tag at the bottom: a tap opens Dear ImGui's overlay, which takes the
+        // touches as its mouse until it closes
+        if (buildTagHit(x, y)) {
+            setImGuiOpen(nativeImGuiToggle());
+            return;
+        }
 
         // the editor chip, below the buttons and above the tag: a tap opens the layout editor
         if (chipRect.contains(x, y)) {

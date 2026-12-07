@@ -49,6 +49,15 @@ jobs:
       - name: Fetch SDL2
         run: sh port/android/tools/fetch-sdl2.sh
 
+      - name: Cache Dear ImGui
+        uses: actions/cache@v4
+        with:
+          path: port/android/third_party/imgui
+          key: imgui-1.90.9
+
+      - name: Fetch Dear ImGui
+        run: sh port/android/tools/fetch-imgui.sh
+
       - name: Cache RenderWare headers
         uses: actions/cache@v4
         with:

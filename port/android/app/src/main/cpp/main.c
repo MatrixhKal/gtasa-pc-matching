@@ -96,6 +96,25 @@ JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_TouchControlsView_nativePadButton
     PortVirtualPadButton((int)button, down ? 1 : 0);
 }
 
+/* Dear ImGui's debug overlay (platform/imgui_overlay.cpp): the touch overlay's build tag
+ * toggles it, and while it is open TouchControlsView sends the touches as its mouse. */
+extern int PortImGuiIsOpen(void);
+extern int PortImGuiToggle(void);
+
+JNIEXPORT jboolean JNICALL Java_mu_alma_gtasa_port_TouchControlsView_nativeImGuiActive(JNIEnv *env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    return PortImGuiIsOpen() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_mu_alma_gtasa_port_TouchControlsView_nativeImGuiToggle(JNIEnv *env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    return PortImGuiToggle() ? JNI_TRUE : JNI_FALSE;
+}
+
 /* ---- the game's stdout/stderr into logcat and a file --------------------- */
 
 /* The same output, in the player's game folder: the launcher's Copy log action

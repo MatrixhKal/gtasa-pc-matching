@@ -57,12 +57,41 @@ set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${SDL2_DIR}" "${CMAKE_BINARY_DIR}/SDL2" EXCLUDE_FROM_ALL)
 
+# Dear ImGui: the debug overlay's library, its SDL2 event and GL ES 2 renderer backends, and
+# the overlay itself (port/linux/platform/imgui_overlay.cpp). The sources are fetched by
+# tools/fetch-imgui.sh; the game's window layer and renderer call the overlay under
+# GTASA_IMGUI (port/android/game/CMakeLists.txt defines it for them).
+set(IMGUI_DIR "${REPO_ROOT}/port/android/third_party/imgui")
+if(NOT EXISTS "${IMGUI_DIR}/imgui.cpp")
+    message(FATAL_ERROR
+        "Dear ImGui not found at ${IMGUI_DIR}. Run port/android/tools/fetch-imgui.sh first.")
+endif()
+
+add_library(gtasa_imgui OBJECT
+    "${IMGUI_DIR}/imgui.cpp"
+    "${IMGUI_DIR}/imgui_draw.cpp"
+    "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/imgui_widgets.cpp"
+    "${IMGUI_DIR}/imgui_demo.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
+    "${REPO_ROOT}/port/linux/platform/imgui_overlay.cpp")
+target_include_directories(gtasa_imgui PRIVATE
+    "${IMGUI_DIR}"
+    "${IMGUI_DIR}/backends"
+    "${REPO_ROOT}/port/linux/platform")
+target_link_libraries(gtasa_imgui PRIVATE SDL2::SDL2)
+target_compile_definitions(gtasa_imgui PRIVATE
+    IMGUI_IMPL_OPENGL_ES2  # imgui_impl_opengl3.cpp draws through GL ES 2, as the renderer does
+    GTASA_IMGUI)
+target_compile_options(gtasa_imgui PRIVATE -w)
+
 # The game: src/, the Linux port's platform layer, RWMBR's GL ES 2 renderer.
 # It defines GTASA_CORE_OBJECTS (object libraries) in this scope.
 add_subdirectory("${REPO_ROOT}/port/android/game" "${CMAKE_BINARY_DIR}/game")
 
 # libmain.so: SDL_main + every game object. android.app.lib_name is "main".
-add_library(main SHARED main.c ${GTASA_CORE_OBJECTS})
+add_library(main SHARED main.c ${GTASA_CORE_OBJECTS} $<TARGET_OBJECTS:gtasa_imgui>)
 set_target_properties(main PROPERTIES LINKER_LANGUAGE CXX)
 
 target_compile_options(main PRIVATE -Wall -Wextra -O2)
