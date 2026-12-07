@@ -45,10 +45,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *    relative mouse motion, the input its third-person camera reads on foot and in a vehicle,
  *  - the buttons are the game's own functions on the virtual pad, with the Android HUD's
  *    texture names (see the table in the constructor and the names in loadTextures). On foot:
- *    fire (Cross), sprint (Square, two quick taps jump), jump (Triangle), enter a vehicle
- *    (Circle), aim (R1, a toggle), previous and next weapon (L2 and R2), phone (L1), duck
+ *    fire (Circle), sprint (Cross, two quick taps jump), jump (Square), enter a vehicle
+ *    (Triangle), aim (R1, a toggle), previous and next weapon (L2 and R2), phone (L1), duck
  *    (L3), camera (Select), pause (Start) and look behind (R3). In a vehicle: accelerate
- *    (Square), brake (Triangle), fire (Cross), get out (Circle), handbrake (R1), horn (L3),
+ *    (Cross), brake (Square), fire (Circle), get out (Triangle), handbrake (R1), horn (L3),
  *    look left and right (L2 and R2), camera, pause and look behind,
  *  - in the front-end the stick walks the menus with the d-pad, fire is OK (Enter) and
  *    get-out is Back (Escape). Start pauses and R3 looks behind; the Android HUD has no
@@ -86,11 +86,13 @@ public class TouchControlsView extends View {
     // the game's default joypad configuration (ControllerConfig.cpp's
     // InitDefaultControlConfigJoyPad) is written for: A is Cross, B is Circle, X is Square,
     // Y is Triangle, LB is L1, RB is R1, BACK is Select, L3 and R3 are the stick clicks,
-    // START is Start. So on foot Cross fires, Square sprints, Triangle jumps, Circle enters
-    // and exits a vehicle, R1 aims, L1 answers the phone, L2 and R2 cycle weapons, Select
-    // changes the camera, L3 ducks and R3 looks behind; in a vehicle Cross fires, Square
-    // accelerates, Triangle brakes, Circle gets out, R1 is the handbrake, L3 the horn, L2 and
-    // R2 look left and right. Start has no joypad binding: it is sent as the keyboard's pause.
+    // START is Start. The virtual pad has no special vendor/product, so the game takes the
+    // generic branch of that configuration: Circle fires, Cross sprints and accelerates,
+    // Square jumps and brakes, Triangle enters and exits. So on foot B fires, A sprints, X
+    // jumps, Y enters and exits a vehicle, R1 aims, L1 answers the phone, L2 and R2 cycle
+    // weapons, Select changes the camera, L3 ducks and R3 looks behind; in a vehicle B fires,
+    // A accelerates, X brakes, Y gets out, R1 is the handbrake, L3 the horn, L2 and R2 look
+    // left and right. Start has no joypad binding: it is sent as the keyboard's pause.
     private static final float STICK_DEAD = 0.30f;   // the game's own pad dead zone
     private static final float MENU_ON = 0.34f;
     private static final float MENU_OFF = 0.22f;
@@ -204,7 +206,7 @@ public class TouchControlsView extends View {
         public void run() {
             if (jumpHeld) {
                 jumpHeld = false;
-                nativePadButton(PAD_Y, false);
+                nativePadButton(PAD_X, false);
             }
         }
     };
@@ -229,7 +231,7 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.0";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.1";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -255,27 +257,27 @@ public class TouchControlsView extends View {
         // its action is on: on foot the big button fires, in a vehicle it accelerates.
 
         // lower right, the big button: fire on foot, accelerate in a vehicle, OK in a menu
-        add("attack", PAD_A, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
+        add("attack", PAD_B, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
                 .foot("shoot", null, "FIRE")
                 .menu("hud_check", null, "OK");
-        add("accelerate", PAD_X, -1, 0, 0.885f, 0.735f, 0.088f, false)
+        add("accelerate", PAD_A, -1, 0, 0.885f, 0.735f, 0.088f, false)
                 .vehicle("accelerate", null, "GAS");
 
         // inner right: run on foot (a ring; two quick taps jump, as on Android), fire the
         // drive-by in a vehicle
-        Control sprint = add("sprint", PAD_X, -1, 0, 0.715f, 0.805f, 0.068f, false)
+        Control sprint = add("sprint", PAD_A, -1, 0, 0.715f, 0.805f, 0.068f, false)
                 .foot("hud_circle", null, "RUN");
         sprint.jumpOnDoubleTap = true;
-        add("carfire", PAD_A, -1, 0, 0.715f, 0.805f, 0.068f, false)
+        add("carfire", PAD_B, -1, 0, 0.715f, 0.805f, 0.068f, false)
                 .vehicle("shoot", null, "FIRE");
 
         // jump on foot, brake in a vehicle
-        add("jump", PAD_Y, -1, 0, 0.735f, 0.600f, 0.058f, false)
+        add("jump", PAD_X, -1, 0, 0.735f, 0.600f, 0.058f, false)
                 .foot(null, null, "JUMP")
                 .vehicle("brake", null, "BRAKE");
 
         // get into a vehicle or out of it; back in a menu
-        add("enter", PAD_B, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
+        add("enter", PAD_Y, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
                 .foot("hud_car", null, "ENTER")
                 .vehicle("hud_car", null, "EXIT")
                 .menu("menu_back", null, "BACK");
@@ -914,7 +916,7 @@ public class TouchControlsView extends View {
                 && SystemClock.uptimeMillis() - c.lastReleaseMs <= DOUBLE_TAP_MS) {
             removeCallbacks(jumpRelease);
             jumpHeld = true;
-            nativePadButton(PAD_Y, true);
+            nativePadButton(PAD_X, true);
             postDelayed(jumpRelease, JUMP_PULSE_MS);
         }
         c.pressed = true;
