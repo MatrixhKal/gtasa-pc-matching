@@ -51,16 +51,17 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
-     * The game reports where the player is (on foot, driving, in a menu) through
-     * SDL_AndroidSendMessage from the port's frame loop, so the on-screen pad can
-     * change with it. The constant is SDLActivity's COMMAND_USER + 1.
+     * The game reports where the player is (on foot, driving, in a menu), which weapon he
+     * holds and what vehicle he is in through SDL_AndroidSendMessage from the port's frame
+     * loop, so the on-screen pad can change with it. The constant is SDLActivity's
+     * COMMAND_USER + 1.
      */
     @Override
     protected boolean onUnhandledMessage(int command, Object param) {
         if (command == COMMAND_USER + 1 && param instanceof Integer) {
             int state = (Integer) param;
             if (controls != null)
-                controls.setGameState((state & 1) != 0, (state & 2) != 0);
+                controls.setGameState(state);
             return true;
         }
         // The game reports a failed mission: (failures << 1) | skipAvailable, or
