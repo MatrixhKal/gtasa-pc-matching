@@ -121,6 +121,9 @@ bool Initialise(int height)
     io.IniFilename = NULL;  // no imgui.ini beside the game's data: the windows start where they are put
     io.LogFilename = NULL;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    // the overlay is drawn on the render thread, and SDL's Android cursor calls reach the
+    // Java view from there: on a touch screen nobody sees a cursor, so it is left alone
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 
     ImGui::StyleColorsDark();
     ImGui::GetStyle().ScaleAllSizes(UiScale(height));
