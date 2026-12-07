@@ -18,7 +18,9 @@ import android.view.View;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -43,13 +45,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *    screen turns the camera, like a regular Android game. The drag is sent to the game as
  *    relative mouse motion, the input its third-person camera reads on foot and in a vehicle,
  *  - the buttons are the Android HUD's, and like there each one changes with the game's
- *    state. On foot: "punch" (Cross), the sprint button (Square: hold to sprint, tap twice to
- *    jump, as on Android), "hud_car" (Circle), "hud_lockon" (R1, aim), "hud_swapgun" (R2),
- *    "hud_crouch" (L3), "hud_Cellphone" (L1). In a vehicle: "accelerate" (Cross), "brake"
- *    (Square), "handbrake" (Triangle), "hud_car" to get out (Circle), "horn" (L3),
- *    "leftshoot"/"shoot" (L2/R2, look left and right). "cam-toggle" (Select) is in both. In a
- *    menu only "hud_check" (Cross, OK), "menu_back" (Circle) and Start are left, and they send
- *    the keys the PC front-end already understands,
+ *    state: on foot, in a vehicle, in a menu. Which texture each one uses by default is the
+ *    table in the constructor; the player can change any of them (and move them) in
+ *    controls/buttons.cfg without touching the code. Aim (R1) is a toggle, as on Android:
+ *    one tap locks on, the next lets go,
  *  - Start pauses and R3 looks behind; the Android HUD has neither, so they are named "start"
  *    and "r3".
  *
@@ -93,6 +92,7 @@ public class TouchControlsView extends View {
     private static final float LOOK_GAIN_Y = 1.0f;
 
     private static final String TAG = "TouchControls";
+    private static final String LAYOUT_FILE = "buttons.cfg";
 
     // the three looks a button can have, as in the Android HUD
     private static final int STATE_FOOT = 0, STATE_VEHICLE = 1, STATE_MENU = 2;
@@ -121,10 +121,11 @@ public class TouchControlsView extends View {
     }
 
     private static final class Control {
+        final String id;           // its name in buttons.cfg
         final int padButton;       // -1 for a trigger axis
         final int triggerAxis;     // -1 for a button
         final int menuKey;         // 0: not used in the front-end
-        final float nx, ny, nr;    // position and radius, as fractions of the screen
+        float nx, ny, nr;          // position and radius, as fractions of the screen
         final boolean pill;        // Start is a rounded bar
 
         // what it is in each state: the Android texture it is made of, a second texture laid
@@ -136,13 +137,17 @@ public class TouchControlsView extends View {
 
         boolean alwaysKey;          // a front-end key in play too (the pause button)
         boolean jumpOnDoubleTap;    // the Android sprint button: two quick taps jump
+        boolean toggle;             // a tap switches it on, the next tap off (lock-on)
+        boolean latched;            // a toggle that is on
         long lastReleaseMs = -1000;
 
         float x, y, r;
         int pointerId = -1;
         boolean pressed;
 
-        Control(int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr, boolean pill) {
+        Control(String id, int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr,
+                boolean pill) {
+            this.id = id;
             this.padButton = padButton;
             this.triggerAxis = triggerAxis;
             this.menuKey = menuKey;
@@ -225,7 +230,7 @@ public class TouchControlsView extends View {
     private boolean frontend;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.0.7";
+    private static final String BUILD_TAG = "ANDROID HUD 1.0.8";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -244,65 +249,71 @@ public class TouchControlsView extends View {
         setClickable(true);
         setFocusable(false);
 
-        // The buttons of the Android HUD, on the virtual controller's buttons. The texture
-        // names are the Android version's (its Default texture database); a button that has no
-        // name in a state is not shown there.
+        // The buttons of the Android HUD, on the virtual controller's buttons, with the texture
+        // each one has in the version of the game the port is used with (see buttons.cfg to
+        // change any of them). A button that has no name in a state is not shown there.
 
-        // lower right: the big button is "punch" on foot and "accelerate" in a vehicle
-        add(PAD_A, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
-                .foot("punch", null, "PUNCH")
+        // lower right: the big button attacks and shoots on foot and accelerates in a vehicle
+        add("attack", PAD_A, -1, KeyEvent.KEYCODE_ENTER, 0.885f, 0.735f, 0.088f, false)
+                .foot("hud_car", null, "FIRE")
                 .vehicle("accelerate", null, "GAS")
                 .menu("hud_check", null, "OK");
 
-        // the sprint button is a "hud_circle" ring with the "sprint" runner; in a vehicle it
-        // becomes the brake. Two quick taps on foot are a jump, as on Android
-        Control sprint = add(PAD_X, -1, 0, 0.715f, 0.800f, 0.068f, false)
-                .foot("hud_circle", "sprint", "RUN")
+        // run on foot, brake in a vehicle. Two quick taps on foot are a jump, as on Android
+        Control sprint = add("sprint", PAD_X, -1, 0, 0.715f, 0.805f, 0.068f, false)
+                .foot("punch", null, "RUN")
                 .vehicle("brake", null, "BRAKE");
         sprint.jumpOnDoubleTap = true;
 
-        // enter a vehicle, or get out of it; the Android HUD changes the picture with the
-        // kind of vehicle, here it is always the car
-        add(PAD_B, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
-                .foot("hud_car", null, "CAR")
-                .vehicle("hud_car", null, "EXIT")
+        // jump on foot, the handbrake in a vehicle
+        add("jump", PAD_Y, -1, 0, 0.735f, 0.600f, 0.058f, false)
+                .foot("sprint", null, "JUMP")
+                .vehicle("handbrake", null, "E-BRAKE");
+
+        // get into a vehicle, or out of it
+        add("enter", PAD_B, -1, KeyEvent.KEYCODE_ESCAPE, 0.885f, 0.470f, 0.062f, false)
+                .foot("enterandexit", null, "ENTER")
+                .vehicle("enterandexit", null, "EXIT")
                 .menu("menu_back", null, "BACK");
 
-        // above Square: aiming on foot, the handbrake in a vehicle
-        add(PAD_RIGHT_SHOULDER, -1, 0, 0.730f, 0.585f, 0.058f, false)
+        // lock on: a toggle, one tap holds R1 down and the next lets go, as on Android
+        Control aim = add("aim", PAD_RIGHT_SHOULDER, -1, 0, 0.600f, 0.640f, 0.055f, false)
                 .foot("hud_lockon", null, "AIM");
-        add(PAD_Y, -1, 0, 0.730f, 0.585f, 0.058f, false)
-                .vehicle("handbrake", null, "E-BRAKE");
+        aim.toggle = true;
 
         // top right: swap weapons on foot; "shoot" looks right in a vehicle. Top left: the
         // phone on foot, "leftshoot" looks left in a vehicle
-        add(-1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
+        add("weapon", -1, AXIS_TRIGGER_RIGHT, 0, 0.925f, 0.205f, 0.050f, false)
                 .foot("hud_swapgun", null, "WEAPON")
                 .vehicle("shoot", null, "LOOK R");
-        add(-1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
+        add("lookleft", -1, AXIS_TRIGGER_LEFT, 0, 0.075f, 0.205f, 0.050f, false)
                 .vehicle("leftshoot", null, "LOOK L");
-        add(PAD_LEFT_SHOULDER, -1, 0, 0.075f, 0.120f, 0.045f, false)
+        add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.075f, 0.120f, 0.045f, false)
                 .foot("hud_Cellphone", null, "PHONE");
 
         // pressing the left stick: duck on foot, the horn in a vehicle
-        add(PAD_LEFT_STICK, -1, 0, 0.600f, 0.885f, 0.050f, false)
-                .foot("hud_crouch", null, "DUCK")
+        add("duck", PAD_LEFT_STICK, -1, 0, 0.600f, 0.885f, 0.050f, false)
+                .foot("crouch|hud_crouch", null, "DUCK")
                 .vehicle("horn", null, "HORN");
 
         // the middle: change the camera, and pause (Start is "PAUSE" and a front-end key in a menu)
-        add(PAD_BACK, -1, 0, 0.440f, 0.085f, 0.040f, false)
+        add("camera", PAD_BACK, -1, 0, 0.440f, 0.085f, 0.040f, false)
                 .foot("cam-toggle", null, "CAM")
                 .vehicle("cam-toggle", null, "CAM");
-        Control start = add(PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.560f, 0.085f, 0.034f, true)
+        Control start = add("start", PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.560f, 0.085f, 0.034f, true)
                 .foot("start", null, "START")
                 .vehicle("start", null, "START")
                 .menu("start", null, "PAUSE");
         start.alwaysKey = true;
 
         // pressing the right stick looks behind
-        add(PAD_RIGHT_STICK, -1, 0, 0.700f, 0.940f, 0.036f, false)
+        add("lookback", PAD_RIGHT_STICK, -1, 0, 0.700f, 0.940f, 0.036f, false)
                 .foot("r3", null, "LOOK")
                 .vehicle("r3", null, "LOOK");
+
+        // the player's changes to the above, before the images are looked for
+        if (textureDir != null)
+            applyLayoutFile(new File(textureDir, LAYOUT_FILE));
 
         labelPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -310,11 +321,87 @@ public class TouchControlsView extends View {
         loadTextures(textureDir);
     }
 
-    private Control add(int padButton, int triggerAxis, int menuKey, float nx, float ny, float nr,
-                        boolean pill) {
-        Control control = new Control(padButton, triggerAxis, menuKey, nx, ny, nr, pill);
+    private Control add(String id, int padButton, int triggerAxis, int menuKey, float nx, float ny,
+                        float nr, boolean pill) {
+        Control control = new Control(id, padButton, triggerAxis, menuKey, nx, ny, nr, pill);
         controls.add(control);
         return control;
+    }
+
+    /**
+     * Reads the player's controls/buttons.cfg, if there is one. One setting per line, "#"
+     * starts a comment:
+     *
+     *   attack.foot = hud_car              the texture of a button in a state (foot, vehicle, menu)
+     *   sprint.foot = hud_circle + sprint  a texture with a second one laid over it
+     *   phone.foot = none                  not shown in that state
+     *   attack.pos = 0.885 0.735 0.088     centre x, centre y and radius, as fractions of the
+     *                                      screen's width, height and height
+     *
+     * A texture name may list alternatives with "|" (the first that has a file is used).
+     * The buttons are attack, sprint, jump, enter, aim, weapon, phone, lookleft, duck,
+     * camera, start and lookback.
+     */
+    private void applyLayoutFile(File file) {
+        if (!file.isFile())
+            return;
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader(file));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int hash = line.indexOf('#');
+                if (hash != -1)
+                    line = line.substring(0, hash);
+                int equals = line.indexOf('=');
+                if (equals == -1)
+                    continue;
+                String key = line.substring(0, equals).trim().toLowerCase(Locale.ROOT);
+                String value = line.substring(equals + 1).trim();
+                String[] parts = key.split("\\.");
+                Control c = null;
+                for (Control candidate : controls) {
+                    if (parts.length == 2 && candidate.id.equals(parts[0]))
+                        c = candidate;
+                }
+                if (c == null) {
+                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                    continue;
+                }
+                int state = parts[1].equals("foot") ? STATE_FOOT : parts[1].equals("vehicle")
+                        ? STATE_VEHICLE : parts[1].equals("menu") ? STATE_MENU : -1;
+                if (state != -1) {
+                    if (value.equalsIgnoreCase("none")) {
+                        c.shown[state] = false;
+                    } else {
+                        String[] names = value.split("\\+");
+                        c.shown[state] = true;
+                        c.base[state] = names[0].trim();
+                        c.icon[state] = names.length > 1 ? names[1].trim() : null;
+                        if (c.text[state] == null)
+                            c.text[state] = c.id.toUpperCase(Locale.ROOT);
+                    }
+                } else if (parts[1].equals("pos")) {
+                    String[] numbers = value.split("\\s+");
+                    c.nx = Float.parseFloat(numbers[0]);
+                    c.ny = Float.parseFloat(numbers[1]);
+                    c.nr = Float.parseFloat(numbers[2]);
+                } else {
+                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                }
+            }
+        } catch (Exception e) {
+            // a typo in the file must never stop the game: what was read before it stays
+            Log.w(TAG, "could not read " + file.getName() + ": " + e);
+        } finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                } catch (Exception ignored) {
+                    // nothing to do
+                }
+            }
+        }
     }
 
     private static native void nativePadAxis(int axis, int value);
@@ -364,13 +451,15 @@ public class TouchControlsView extends View {
     /**
      * Looks in dir for the player's own images, on a background thread so a slow card can't
      * stall the game's start. Every file is a PNG named after a texture of the Android
-     * version's HUD (any letter case), and every file is optional:
+     * version's HUD (any letter case), and every file is optional. Which texture a button uses
+     * is its entry in the constructor, or in buttons.cfg if the player changed it; by default:
      *
-     *   punch accelerate brake handbrake hud_car hud_lockon hud_swapgun hud_crouch horn
-     *   hud_Cellphone leftshoot shoot cam-toggle hud_check menu_back   the buttons
-     *   hud_circle   the ring of the movement stick and of the sprint button
+     *   hud_car (attack) punch (run) sprint (jump) enterandexit hud_lockon hud_swapgun
+     *   crouch horn hud_Cellphone cam-toggle   on foot
+     *   accelerate brake handbrake enterandexit horn leftshoot shoot cam-toggle   in a vehicle
+     *   hud_check menu_back   in a menu
+     *   hud_circle   the ring of the movement stick
      *   hud_analognub   the knob of the movement stick
-     *   sprint   the runner laid over the sprint button's ring
      *   start r3   the two controls the Android HUD does not have
      *
      * and for any of the buttons, name_pressed.png while it is held (without it the image is
@@ -383,10 +472,8 @@ public class TouchControlsView extends View {
         final Set<String> wanted = new LinkedHashSet<String>();
         for (Control c : controls) {
             for (int state = 0; state < 3; state++) {
-                if (c.base[state] != null)
-                    wanted.add(c.base[state].toLowerCase(Locale.ROOT));
-                if (c.icon[state] != null)
-                    wanted.add(c.icon[state].toLowerCase(Locale.ROOT));
+                addNames(wanted, c.base[state]);
+                addNames(wanted, c.icon[state]);
             }
         }
         wanted.add("hud_circle");
@@ -432,6 +519,14 @@ public class TouchControlsView extends View {
         loader.start();
     }
 
+    /** Adds each of the alternatives in "a|b" to the set, in lowercase. */
+    private static void addNames(Set<String> names, String alternatives) {
+        if (alternatives == null)
+            return;
+        for (String name : alternatives.split("\\|"))
+            names.add(name.trim().toLowerCase(Locale.ROOT));
+    }
+
     private static Bitmap loadBitmap(File file) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -456,8 +551,20 @@ public class TouchControlsView extends View {
     }
 
     /** The player's image for a texture name, or null for the default look. */
-    private Bitmap image(String name) {
-        return name == null ? null : images.get(name.toLowerCase(Locale.ROOT));
+    private Bitmap image(String names) {
+        return image(names, "");
+    }
+
+    /** The first of the alternatives in "a|b" that has an image (name + suffix), or null. */
+    private Bitmap image(String names, String suffix) {
+        if (names == null)
+            return null;
+        for (String name : names.split("\\|")) {
+            Bitmap bitmap = images.get(name.trim().toLowerCase(Locale.ROOT) + suffix);
+            if (bitmap != null)
+                return bitmap;
+        }
+        return null;
     }
 
     /** Draws a bitmap as large as fits in the box around (cx, cy), keeping its proportions. */
@@ -544,7 +651,7 @@ public class TouchControlsView extends View {
         String iconName = c.icon[state];
         Bitmap baseImage = image(baseName);
         Bitmap iconImage = image(iconName);
-        Bitmap pressedImage = (c.pressed && baseName != null) ? image(baseName + "_pressed") : null;
+        Bitmap pressedImage = c.pressed ? image(baseName, "_pressed") : null;
 
         texturePaint.setColorFilter(c.pressed && pressedImage == null ? PRESSED_TINT : null);
         float halfW = c.pill ? c.r * 1.45f : c.r;
@@ -597,8 +704,8 @@ public class TouchControlsView extends View {
     public void setGameState(boolean vehicle, boolean menu) {
         if (vehicle != inVehicle) {
             for (Control c : controls) {
-                if (c.pressed && !c.visible(vehicle, frontend)) {
-                    release(c);
+                if ((c.pressed || c.latched) && !c.visible(vehicle, frontend)) {
+                    releaseHard(c);
                     c.pointerId = -1;
                 }
             }
@@ -779,6 +886,11 @@ public class TouchControlsView extends View {
     }
 
     private boolean press(Control c) {
+        // a toggle's second tap lets go of what the first one pressed
+        if (c.toggle && c.latched) {
+            releaseHard(c);
+            return true;
+        }
         // the Android sprint button: a second tap soon after the first is a jump, on foot only
         if (c.jumpOnDoubleTap && !inVehicle && !frontend
                 && SystemClock.uptimeMillis() - c.lastReleaseMs <= DOUBLE_TAP_MS) {
@@ -788,6 +900,7 @@ public class TouchControlsView extends View {
             postDelayed(jumpRelease, JUMP_PULSE_MS);
         }
         c.pressed = true;
+        c.latched = c.toggle;
         if (c.alwaysKey) {
             SDLActivity.onNativeKeyDown(c.menuKey);
         } else if (frontend) {
@@ -801,7 +914,16 @@ public class TouchControlsView extends View {
         return true;
     }
 
+    /** A finger lifted: a toggle that is on stays on until the next tap. */
     private void release(Control c) {
+        if (c.toggle && c.latched)
+            return;
+        releaseHard(c);
+    }
+
+    /** Lets go of a button whatever the finger is doing: the game's state changed or paused. */
+    private void releaseHard(Control c) {
+        c.latched = false;
         if (!c.pressed)
             return;
         if (c.alwaysKey) {
@@ -923,8 +1045,8 @@ public class TouchControlsView extends View {
     /** Releases everything: called when the game pauses, loses focus, or opens a menu. */
     public void releaseAll() {
         for (Control c : controls) {
-            if (c.pointerId != -1 || c.pressed) {
-                release(c);
+            if (c.pointerId != -1 || c.pressed || c.latched) {
+                releaseHard(c);
                 c.pointerId = -1;
             }
         }
