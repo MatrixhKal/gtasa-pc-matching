@@ -26,6 +26,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -64,12 +65,13 @@ public class GateActivity extends Activity {
     private EditText dirField;
     private Spinner resolutionSpinner;
     private Spinner rendererSpinner;
-    private Spinner hapticSpinner;
     private Switch fullscreenSwitch;
     private Switch fpsSwitch;
     private Switch controlsSwitch;
     private Switch soundSwitch;
+    private Switch hapticSystemSwitch;
     private SliderRow scaleRow, opacityRow, lookRow;
+    private SliderRow hapticStrengthRow, hapticLengthRow;
 
     private final List<int[]> resolutions = new ArrayList<int[]>();
     private final List<String> resolutionLabels = new ArrayList<String>();
@@ -82,6 +84,7 @@ public class GateActivity extends Activity {
         SeekBar bar;
         TextView value;
         int min, max;
+        String suffix = "%";
 
         int get() {
             return min + bar.getProgress();
@@ -97,6 +100,7 @@ public class GateActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences(LauncherSettings.PREFS, MODE_PRIVATE);
+        migrateHapticSettings();
         setContentView(buildUi());
         autoDetectGameFolder();
         updateStatus();
@@ -295,21 +299,29 @@ public class GateActivity extends Activity {
         lookRow = addSlider(root, "Look sensitivity", 30, 250,
                 prefs.getInt(LauncherSettings.KEY_LOOK_SENSITIVITY, 100));
 
-        // System keeps the phone's own touch feedback; the levels replace it with a short
-        // vibration the HUD times itself, so the tick lands with the press
-        hapticSpinner = new Spinner(this);
-        ArrayAdapter<String> hapticAdapter = new ArrayAdapter<String>(this,
-                android.R.layout.simple_spinner_item,
-                new String[]{"System", "Off", "Light", "Medium", "Strong"});
-        hapticAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        hapticSpinner.setAdapter(hapticAdapter);
-        hapticSpinner.setSelection(Math.max(0, Math.min(4,
-                prefs.getInt(LauncherSettings.KEY_HAPTIC, LauncherSettings.DEFAULT_HAPTIC))));
-        addRow(root, "Haptic feedback", hapticSpinner, true);
+        // System keeps the phone's own touch feedback; with it off the sliders drive the
+        // vibrator directly, so a tick that felt too weak or too short is tuned here
+        hapticSystemSwitch = new Switch(this);
+        hapticSystemSwitch.setChecked(prefs.getBoolean(LauncherSettings.KEY_HAPTIC_SYSTEM, true));
+        addRow(root, "System touch feedback", hapticSystemSwitch, false);
+        hapticStrengthRow = addSlider(root, "Vibration strength", 0, 255,
+                prefs.getInt(LauncherSettings.KEY_HAPTIC_STRENGTH,
+                        LauncherSettings.DEFAULT_HAPTIC_STRENGTH), "");
+        hapticLengthRow = addSlider(root, "Vibration length", 5, 60,
+                prefs.getInt(LauncherSettings.KEY_HAPTIC_LENGTH,
+                        LauncherSettings.DEFAULT_HAPTIC_LENGTH), " ms");
+        hapticSystemSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                setHapticRowsEnabled(!isChecked);
+            }
+        });
+        setHapticRowsEnabled(!hapticSystemSwitch.isChecked());
         TextView hapticNote = text(
-                "System keeps the phone's own touch-feedback setting. Light, Medium and Strong "
-                        + "replace it with a short vibration the HUD times itself, so the tick "
-                        + "lands with the press.",
+                "System keeps the phone's own touch feedback, which the system setting gates. "
+                        + "With it off the sliders drive the vibrator: strength is the motor's "
+                        + "amplitude (0 is off, 255 its full power) and length is how long each "
+                        + "tick lasts.",
                 12, 0xFF7D878D, false);
         hapticNote.setPadding(0, dp(2), 0, dp(4));
         root.addView(hapticNote);
@@ -447,9 +459,16 @@ public class GateActivity extends Activity {
     }
 
     private SliderRow addSlider(LinearLayout root, String label, final int min, final int max, int initial) {
+        return addSlider(root, label, min, max, initial, "%");
+    }
+
+    /** A label, the value it holds and the bar; the value is shown raw with its own unit. */
+    private SliderRow addSlider(LinearLayout root, String label, final int min, final int max,
+                                int initial, String suffix) {
         final SliderRow row = new SliderRow();
         row.min = min;
         row.max = max;
+        row.suffix = suffix;
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -468,7 +487,7 @@ public class GateActivity extends Activity {
         row.bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                row.value.setText(row.get() + "%");
+                row.value.setText(row.get() + row.suffix);
             }
 
             @Override
@@ -479,7 +498,7 @@ public class GateActivity extends Activity {
             public void onStopTrackingTouch(SeekBar seekBar) {
             }
         });
-        row.value.setText(row.get() + "%");
+        row.value.setText(row.get() + row.suffix);
         root.addView(row.bar, matchWrap());
         return row;
     }
@@ -593,8 +612,34 @@ public class GateActivity extends Activity {
                 .putInt(LauncherSettings.KEY_CONTROL_SCALE, scaleRow.get())
                 .putInt(LauncherSettings.KEY_CONTROL_OPACITY, opacityRow.get())
                 .putInt(LauncherSettings.KEY_LOOK_SENSITIVITY, lookRow.get())
-                .putInt(LauncherSettings.KEY_HAPTIC, hapticSpinner.getSelectedItemPosition())
+                .putBoolean(LauncherSettings.KEY_HAPTIC_SYSTEM, hapticSystemSwitch.isChecked())
+                .putInt(LauncherSettings.KEY_HAPTIC_STRENGTH, hapticStrengthRow.get())
+                .putInt(LauncherSettings.KEY_HAPTIC_LENGTH, hapticLengthRow.get())
+                .remove(LauncherSettings.KEY_HAPTIC)
                 .apply();
+    }
+
+    /** The old spinner (0 System, 1 Off, 2–4 fixed levels) moves to the switch and sliders. */
+    private void migrateHapticSettings() {
+        if (!prefs.contains(LauncherSettings.KEY_HAPTIC)
+                || prefs.contains(LauncherSettings.KEY_HAPTIC_SYSTEM))
+            return;
+        int level = prefs.getInt(LauncherSettings.KEY_HAPTIC, 0);
+        int strength = level == 1 ? 0 : level == 2 ? 70 : level == 3 ? 130 : level == 4 ? 210
+                : LauncherSettings.DEFAULT_HAPTIC_STRENGTH;
+        prefs.edit()
+                .putBoolean(LauncherSettings.KEY_HAPTIC_SYSTEM, level == 0)
+                .putInt(LauncherSettings.KEY_HAPTIC_STRENGTH, strength)
+                .remove(LauncherSettings.KEY_HAPTIC)
+                .apply();
+    }
+
+    /** The vibrator's two values only mean something once System touch feedback is off. */
+    private void setHapticRowsEnabled(boolean enabled) {
+        hapticStrengthRow.bar.setEnabled(enabled);
+        hapticLengthRow.bar.setEnabled(enabled);
+        hapticStrengthRow.value.setAlpha(enabled ? 1f : 0.45f);
+        hapticLengthRow.value.setAlpha(enabled ? 1f : 0.45f);
     }
 
     private int[] selectedResolution() {

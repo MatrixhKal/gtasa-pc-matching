@@ -132,11 +132,11 @@ right to hold L2 or R2, and cross the middle to change sides without lifting. Th
 held side turns green.
 
 The touch layout can be resized and faded in the launcher, and the launcher also
-picks the haptic feedback: System keeps the phone's own touch setting, while
-Light, Medium and Strong replace it with a short vibration timed by the HUD. The
-EDIT chip at the bottom left moves and sizes individual buttons, and SAVE writes
-them to controls/buttons.cfg. A real controller still works alongside the touch
-pad.
+picks the haptic feedback: System keeps the phone's own touch feedback, and with
+it off two sliders drive the vibrator — strength (the motor's amplitude, 0 to
+255, where 0 is off) and length in milliseconds. The EDIT chip at the bottom
+left moves and sizes individual buttons, and SAVE writes them to
+controls/buttons.cfg. A real controller still works alongside the touch pad.
 
 ---
 
