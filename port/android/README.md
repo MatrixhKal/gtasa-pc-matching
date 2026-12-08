@@ -116,8 +116,7 @@ PlayStation symbols; the game's own Controller Setup menu can rebind them.
 | Triangle | Enter / exit a vehicle | Exit the vehicle |
 | L1 | Answer phone | — |
 | R1 | Aim / lock target | Handbrake |
-| L2 | Cycle weapon left | Look left |
-| R2 | Cycle weapon right | Look right |
+| Weapon rocker (drag left / right) | Cycle weapon left / right | Look left / right (turret in the tank) |
 | L3 | Duck | Horn |
 | R3 | Look behind | Look behind |
 | Select | Change camera | Change camera |
@@ -128,9 +127,16 @@ menus already understand. The look area is off there because the front-end does
 not use it. A cutscene, and the logo and intro movies, replaces the pad with a
 single SKIP button (Cross); the loading screens have no pad.
 
-The touch layout can be resized and faded in the launcher. The EDIT chip at the
-bottom left moves and sizes individual buttons, and SAVE writes them to
-controls/buttons.cfg. A real controller still works alongside the touch pad.
+The weapon rocker is one button where the pad had two: touch it and drag left or
+right to hold L2 or R2, and cross the middle to change sides without lifting. The
+held side turns green.
+
+The touch layout can be resized and faded in the launcher, and the launcher also
+picks the haptic feedback: System keeps the phone's own touch setting, while
+Light, Medium and Strong replace it with a short vibration timed by the HUD. The
+EDIT chip at the bottom left moves and sizes individual buttons, and SAVE writes
+them to controls/buttons.cfg. A real controller still works alongside the touch
+pad.
 
 ---
 

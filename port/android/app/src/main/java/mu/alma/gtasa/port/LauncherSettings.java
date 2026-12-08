@@ -14,6 +14,11 @@ final class LauncherSettings {
     static final String KEY_CONTROL_SCALE = "control_scale";
     static final String KEY_CONTROL_OPACITY = "control_opacity";
     static final String KEY_LOOK_SENSITIVITY = "look_sensitivity";
+    static final String KEY_HAPTIC = "haptic";
+
+    // KEY_HAPTIC: 0 the phone's own touch feedback (the system setting gates it), 1 off,
+    // 2 light, 3 medium, 4 strong — TouchControlsView's HAPTIC_* values
+    static final int DEFAULT_HAPTIC = 0;
 
     static final String DEFAULT_DIR = "/storage/emulated/0/GTA-SA";
     static final String RENDERER = "gles2";
