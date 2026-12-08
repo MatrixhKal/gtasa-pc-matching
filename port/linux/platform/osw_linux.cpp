@@ -282,6 +282,7 @@ static void WaitForFrameLimit()
 // settings.ini's AllowTearing (osw.cpp's, on the Windows builds' registry; #5486): 1 lets the flip in play tear
 // (PlayFlipFlags), anything else or none doesn't. Read once: settings.ini is read at start. A user folder without it
 // gets AllowTearing=0 written, so the choice is there to find
+#if !defined(__ANDROID__)
 static bool AllowTearingSetting()
 {
     char value[16];
@@ -293,6 +294,7 @@ static bool AllowTearingSetting()
     }
     return atoi(value) == 1;
 }
+#endif
 
 // osw.cpp's PlayFlipFlags: the flip outside the loading screens, which never tears. PC's frame limiter had its vsync
 // from the flip (rwRASTERFLIPWAITVSYNC); #4932's limit is WaitForFrameLimit's and left the flip without it, which
@@ -306,6 +308,15 @@ static bool AllowTearingSetting()
 // IMMEDIATE (else MAILBOX, FIFO_RELAXED, FIFO), GL's swap interval 0. $GTASA_PORT_VSYNC, when set, goes first
 static RwUInt32 PlayFlipFlags()
 {
+#if defined(__ANDROID__)
+    // A phone's surface presents through the compositor's buffer queue, and EGL has no adaptive swap: interval 1 asks
+    // for the panel's refresh, so a frame that misses 16.7 ms by a hair waits for the next refresh and lands at 30 fps
+    // where the branch showed 58-60 (the sa_modern merge put the flip in play under vsync for the first time: 60 to
+    // 33-39 on the port's phone, where the frame crossed the deadline). The branch always presented play without
+    // vsync, the limit kept by WaitForFrameLimit, and it stays that way; the loading screens' flip above still waits
+    // for the refresh.
+    return 0;
+#else
     static int chosen = -1;  // 0, 1, 2 (auto), 3 (AllowTearing)
     static RwUInt32 traced = 0xffffffff;
     if (chosen < 0) {
@@ -333,6 +344,7 @@ static RwUInt32 PlayFlipFlags()
     }
     traced = flags;
     return flags;
+#endif
 }
 
 void psCameraShowRaster(RwCamera *camera)
