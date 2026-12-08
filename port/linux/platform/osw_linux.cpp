@@ -369,10 +369,10 @@ static RwUInt32 PlayFlipFlags()
 #endif
 }
 
-// A frame's present, timed into a file: with a "frametrace" file in the user folder, each present appends "<ms since
-// the last present> <ms inside the present>" to "frame.log" beside it, flushed every sixty frames. A phone's launcher
-// shows no log and its logcat is the app's own; the user folder is readable (Termux reads /sdcard/GTA-SA). Inert, from
-// one access() at the first present, without the marker
+// A frame's present, timed into a file: with a "frametrace" file in the game's folder, each present appends
+// "<ms since the last present> <ms inside the present>" to "frame.log" beside it, flushed every sixty frames. A phone's
+// launcher shows no log and its logcat is the app's own; the game's folder is readable (Termux reads /sdcard/GTA-SA),
+// which the app's own user folder is not. Inert, from one access() at the first present, without the marker
 static FILE *frameTraceLog;
 static unsigned long long lastPresentNs;
 static unsigned frameTraceSamples;
@@ -384,10 +384,10 @@ static void FrameTraceOpen()
         return;
     checked = 1;
     char path[4096];
-    snprintf(path, sizeof(path), "%s/frametrace", PortUserDirectory());
+    snprintf(path, sizeof(path), "%s/frametrace", PortStartDirectory());
     if (access(path, F_OK) != 0)
         return;
-    snprintf(path, sizeof(path), "%s/frame.log", PortUserDirectory());
+    snprintf(path, sizeof(path), "%s/frame.log", PortStartDirectory());
     frameTraceLog = fopen(path, "a");
     if (frameTraceLog) {
         fprintf(frameTraceLog, "# present interval, present length (ms)\n");
