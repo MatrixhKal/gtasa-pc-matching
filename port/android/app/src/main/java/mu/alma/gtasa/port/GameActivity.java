@@ -109,9 +109,9 @@ public class GameActivity extends SDLActivity {
 
     /**
      * The game reports where the player is (on foot, driving, in a menu), which weapon he
-     * holds and what vehicle he is in through SDL_AndroidSendMessage from the port's frame
-     * loop, so the on-screen pad can change with it. The constant is SDLActivity's
-     * COMMAND_USER + 1.
+     * holds, what vehicle he is in and whether the game is on screen or a cutscene is
+     * playing through SDL_AndroidSendMessage from the port's frame loop, so the on-screen
+     * pad can change with it. The constant is SDLActivity's COMMAND_USER + 1.
      */
     @Override
     protected boolean onUnhandledMessage(int command, Object param) {

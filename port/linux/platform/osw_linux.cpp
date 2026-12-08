@@ -33,6 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "Animation/CutsceneMgr.h"
 #include "Core/Camera.h"
 #include "win/GameState.h"
 #include "win/osw.h"
@@ -78,6 +79,7 @@ IUnknown *graphBuilder;
 bool8 bGammaSaved;
 int32 PC_Scratch[4096];
 uint32 gGameState;
+static int gVirtualPadState = -1;  // the last on-screen pad state sent to Java (0x8001)
 psGlobalType PsGlobal;
 RwUInt32 dwTotalVideoMemory = 256u << 20;  // what GetVideoModeStringArray_ weighs a mode against
 RwBool bWindowActive;
@@ -94,6 +96,14 @@ float padY1;
 float padX1;
 float padY2;
 float padX2;
+
+// The on-screen pad's last state (the 0x8001 message's bits), for a view that has just
+// attached: the game only sends changes, so a recreated activity would otherwise wait for
+// the next one. -1 until the game's first frame.
+extern "C" int PortVirtualPadState(void)
+{
+    return gVirtualPadState;
+}
 
 #define PSDINPUT ((LPDIRECTINPUT8A)PSGLOBAL(m_field18))
 #define PSMOUSE ((LPDIRECTINPUTDEVICE8A)PSGLOBAL(m_field1c))
@@ -2025,10 +2035,15 @@ int main(int argc, char **argv)
             // attack button's icon and the enter/exit one changing with the weapon and the
             // vehicle. Only changes cross into Java; SDL_AndroidSendMessage posts them to
             // GameActivity.onUnhandledMessage (bit 0 vehicle, 1 menu, 2-6 attack icon,
-            // 7-10 enter/exit icon, 11 in the water, 12 in the tank).
+            // 7-10 enter/exit icon, 11 in the water, 12 in the tank, 13 the game or a movie
+            // is on screen, 14 only a skip is useful: a movie or a cutscene).
             {
-                static int padState = -1;
                 int now = 0;
+                bool movie = gGameState == GS_LOGO_MPEG || gGameState == GS_INTRO_MPEG;
+                if (movie || gGameState == GS_PLAYING_GAME || gGameState == GS_FRONTEND)
+                    now |= 1 << 13;
+                if (movie || (gGameState == GS_PLAYING_GAME && CCutsceneMgr::IsCutsceneProcessing()))
+                    now |= 1 << 14;
                 if (gGameState == GS_PLAYING_GAME && FindPlayerVehicle(0))
                     now |= 1;
                 if (gGameState == GS_FRONTEND || FrontEndMenuManager.m_field5c)
@@ -2039,8 +2054,8 @@ int main(int argc, char **argv)
                     now |= PadSwimming() << 11;
                     now |= PadTank() << 12;
                 }
-                if (now != padState) {
-                    padState = now;
+                if (now != gVirtualPadState) {
+                    gVirtualPadState = now;
                     SDL_AndroidSendMessage(0x8001, now);
                 }
             }

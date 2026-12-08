@@ -12,6 +12,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -53,14 +54,18 @@ import java.util.concurrent.ConcurrentHashMap;
  *    (Cross), brake (Square), fire (Circle), get out (Triangle), handbrake (R1), horn (L3),
  *    look left and right (L2 and R2), camera, pause and look behind,
  *  - in the front-end the stick walks the menus with the d-pad, fire is OK (Enter) and
- *    get-out is Back (Escape). Start pauses and R3 looks behind; the Android HUD has no
- *    widget for either, so they are plain buttons,
+ *    get-out is Back (Escape). In play, Start pauses and R3 looks behind; the Android HUD
+ *    has no widget for either, so they are plain buttons,
  *  - the player can change any texture (and move any button) in controls/buttons.cfg without
  *    touching the code.
  *
  * Because it is the same virtual controller, the game's own Controller Setup menu still
  * works. A new touch, a lost pointer, the activity pausing, losing focus or being hidden all
  * release every button and centre every stick, so a missed ACTION_UP can't leave CJ walking.
+ *
+ * The pad is only on screen while the game or its front-end is: the loading screens have no
+ * buttons, and the logo and intro movies or a cutscene show a single SKIP button (the
+ * virtual pad's Cross) so the scene is not covered.
  *
  * Custom looks: PNG files in a folder the player chooses (the game folder's "controls"),
  * named after the Android version's textures, replace the drawn buttons. Anything without a
@@ -261,7 +266,9 @@ public class TouchControlsView extends View {
     // background; a name that is not here is drawn in the default look
     private final Map<String, Bitmap> images = new ConcurrentHashMap<String, Bitmap>();
 
-    // the left stick: it appears where the thumb lands, inside the screen
+    // the left stick: it appears where the thumb lands (the ring can be clipped at the
+    // screen's edge, but its centre stays under the thumb, so a touch at the edge is not
+    // already a push)
     private float stickX, stickY, stickRadius, knobX, knobY;
     private float stickHomeX, stickHomeY;
     private float stickOriginX, stickOriginY;
@@ -279,6 +286,14 @@ public class TouchControlsView extends View {
 
     private boolean inVehicle;
     private boolean frontend;
+
+    // The game (or one of its movies) is on screen, and only a skip is useful because a
+    // movie or a cutscene is playing. The first hides the pad; the second leaves only the
+    // skip button. Both start false: the view asks for the game's last state when it
+    // attaches, and before the game's first frame there is nothing to show, so the pad never
+    // flashes over the splash.
+    private boolean active;
+    private boolean skipOnly;
 
     // Dear ImGui's debug overlay (native, platform/imgui_overlay.cpp): the build tag opens
     // it. While it is open the touches are its absolute mouse and the pad is not drawn; the
@@ -317,7 +332,7 @@ public class TouchControlsView extends View {
     private long editNoteUntil;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.6";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.7";
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
         this(context, scale, opacity, lookSensitivity, null);
@@ -414,16 +429,15 @@ public class TouchControlsView extends View {
                 .vehicle("horn", null, "HORN")
                 .pos(STATE_VEHICLE, 0.9594f, 0.4263f, 0.0323f);
 
-        // the middle: change the camera, and pause (Start is "PAUSE" and a front-end key in a
-        // menu; the Android HUD has no widget for either, so both are plain buttons)
+        // the middle: change the camera, and pause (the Android HUD has no widget for
+        // either, so both are plain buttons; the front-end's Back is the enter button)
         add("camera", PAD_BACK, -1, 0, 0.4400f, 0.0850f, 0.0400f, false)
                 .foot("cam-toggle", null, "CAM")
                 .vehicle("cam-toggle", null, "CAM")
                 .pos(STATE_VEHICLE, 0.9578f, 0.3192f, 0.0323f);
         Control start = add("start", PAD_START, -1, KeyEvent.KEYCODE_ESCAPE, 0.5600f, 0.0850f, 0.0340f, true)
                 .foot(null, null, "START")
-                .vehicle(null, null, "START")
-                .menu(null, null, "PAUSE");
+                .vehicle(null, null, "START");
         start.alwaysKey = true;
 
         // pressing the right stick looks behind (there is no widget texture for it)
@@ -486,7 +500,7 @@ public class TouchControlsView extends View {
      * The EDIT chip at the bottom left opens a layout editor: drag a button to move it, drag
      * the square at its top right to size it, SAVE writes the pos lines here. The state
      * button switches between on foot, vehicle and menu, and RESET puts back the built-in
-     * positions.
+     * positions. A malformed line is logged and skipped; the rest of the file still applies.
      */
     private void applyLayoutFile(File file) {
         if (!file.isFile())
@@ -496,73 +510,14 @@ public class TouchControlsView extends View {
             reader = new BufferedReader(new FileReader(file));
             String line;
             while ((line = reader.readLine()) != null) {
-                int hash = line.indexOf('#');
-                if (hash != -1)
-                    line = line.substring(0, hash);
-                int equals = line.indexOf('=');
-                if (equals == -1)
-                    continue;
-                String key = line.substring(0, equals).trim().toLowerCase(Locale.ROOT);
-                String value = line.substring(equals + 1).trim();
-                String[] parts = key.split("\\.");
-                Control c = null;
-                for (Control candidate : controls) {
-                    if (candidate.id.equals(parts[0]))
-                        c = candidate;
-                }
-                if (c == null) {
-                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
-                    continue;
-                }
-                // "attack.foot", "attack.vehicle", "attack.menu": a texture, or "none";
-                // "attack.pos": a place in every state; "attack.menu.pos": a place in one
-                if (parts[parts.length - 1].equals("pos")) {
-                    int state = parts.length == 2 ? -2 : parts.length == 3 ? stateOf(parts[1]) : -1;
-                    if (state == -1) {
-                        Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
-                        continue;
-                    }
-                    String[] numbers = value.split("\\s+");
-                    float nx = Float.parseFloat(numbers[0]);
-                    float ny = Float.parseFloat(numbers[1]);
-                    float nr = Float.parseFloat(numbers[2]);
-                    for (int s = 0; s < 3; s++) {
-                        if (state == -2 || state == s) {
-                            c.nx[s] = nx;
-                            c.ny[s] = ny;
-                            c.nr[s] = nr;
-                        }
-                    }
-                } else if (parts.length == 2) {
-                    int state = stateOf(parts[1]);
-                    if (state == -1) {
-                        Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
-                        continue;
-                    }
-                    if (value.equalsIgnoreCase("none")) {
-                        c.shown[state] = false;
-                        if (state == STATE_FOOT)
-                            c.dynamicFoot = false;
-                        else if (state == STATE_VEHICLE)
-                            c.dynamicVehicle = false;
-                    } else {
-                        String[] names = value.split("\\+");
-                        c.shown[state] = true;
-                        c.base[state] = names[0].trim();
-                        c.icon[state] = names.length > 1 ? names[1].trim() : null;
-                        if (state == STATE_FOOT)
-                            c.dynamicFoot = false;   // a fixed icon: the game no longer changes it
-                        else if (state == STATE_VEHICLE)
-                            c.dynamicVehicle = false;
-                        if (c.text[state] == null)
-                            c.text[state] = c.id.toUpperCase(Locale.ROOT);
-                    }
-                } else {
-                    Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                try {
+                    applyLayoutLine(line);
+                } catch (Exception e) {
+                    // a typo costs only its line: the rest of the file still applies
+                    Log.w(TAG, LAYOUT_FILE + ": bad line \"" + line + "\": " + e);
                 }
             }
         } catch (Exception e) {
-            // a typo in the file must never stop the game: what was read before it stays
             Log.w(TAG, "could not read " + file.getName() + ": " + e);
         } finally {
             if (reader != null) {
@@ -575,15 +530,103 @@ public class TouchControlsView extends View {
         }
     }
 
+    /** One setting of buttons.cfg; a malformed line throws and is skipped by the caller. */
+    private void applyLayoutLine(String line) {
+        int hash = line.indexOf('#');
+        if (hash != -1)
+            line = line.substring(0, hash);
+        int equals = line.indexOf('=');
+        if (equals == -1)
+            return;
+        String key = line.substring(0, equals).trim().toLowerCase(Locale.ROOT);
+        String value = line.substring(equals + 1).trim();
+        String[] parts = key.split("\\.");
+        Control c = null;
+        for (Control candidate : controls) {
+            if (candidate.id.equals(parts[0]))
+                c = candidate;
+        }
+        if (c == null) {
+            Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+            return;
+        }
+        // "attack.foot", "attack.vehicle", "attack.menu": a texture, or "none";
+        // "attack.pos": a place in every state; "attack.menu.pos": a place in one
+        if (parts[parts.length - 1].equals("pos")) {
+            int state = parts.length == 2 ? -2 : parts.length == 3 ? stateOf(parts[1]) : -1;
+            if (state == -1) {
+                Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                return;
+            }
+            String[] numbers = value.split("\\s+");
+            float nx = Float.parseFloat(numbers[0]);
+            float ny = Float.parseFloat(numbers[1]);
+            float nr = Float.parseFloat(numbers[2]);
+            for (int s = 0; s < 3; s++) {
+                if (state == -2 || state == s) {
+                    c.nx[s] = nx;
+                    c.ny[s] = ny;
+                    c.nr[s] = nr;
+                }
+            }
+        } else if (parts.length == 2) {
+            int state = stateOf(parts[1]);
+            if (state == -1) {
+                Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+                return;
+            }
+            if (value.equalsIgnoreCase("none")) {
+                c.shown[state] = false;
+                if (state == STATE_FOOT)
+                    c.dynamicFoot = false;
+                else if (state == STATE_VEHICLE)
+                    c.dynamicVehicle = false;
+            } else {
+                String[] names = value.split("\\+");
+                c.shown[state] = true;
+                c.base[state] = names[0].trim();
+                c.icon[state] = names.length > 1 ? names[1].trim() : null;
+                if (state == STATE_FOOT)
+                    c.dynamicFoot = false;   // a fixed icon: the game no longer changes it
+                else if (state == STATE_VEHICLE)
+                    c.dynamicVehicle = false;
+                if (c.text[state] == null)
+                    c.text[state] = c.id.toUpperCase(Locale.ROOT);
+            }
+        } else {
+            Log.w(TAG, LAYOUT_FILE + ": unknown setting " + key);
+        }
+    }
+
     private static native void nativePadAxis(int axis, int value);
 
     private static native void nativePadButton(int button, boolean down);
+
+    // The pad state the game last reported (main.c's export on osw_linux.cpp's gVirtualPadState),
+    // for a view that has just attached: the game only sends changes, so a recreated activity
+    // would otherwise wait for the next one. -1 before the game's first frame.
+    private static native int nativePadState();
 
     // Dear ImGui's overlay (main.c's JNI exports on platform/imgui_overlay.cpp): whether it
     // is open, and the toggle, which returns the new state
     private static native boolean nativeImGuiActive();
 
     private static native boolean nativeImGuiToggle();
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // The game sends a state only when it changes. A view that attaches after the last
+        // change (the activity recreated, the game already running) asks for it instead of
+        // drawing the wrong pad until the player moves.
+        try {
+            int state = nativePadState();
+            if (state >= 0)
+                setGameState(state);
+        } catch (UnsatisfiedLinkError e) {
+            Log.w(TAG, "no pad state yet: " + e);
+        }
+    }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -809,7 +852,8 @@ public class TouchControlsView extends View {
 
     // the game's state word (platform/osw_linux.cpp): bit 0 in a vehicle, bit 1 in a menu,
     // bits 2-6 the attack icon, bits 7-10 the enter/exit icon, bit 11 in the water, bit 12
-    // in the tank
+    // in the tank, bit 13 the game or a movie is on screen, bit 14 only a skip is useful
+    // (a movie or a cutscene)
     private static final int STATE_BIT_VEHICLE = 1;
     private static final int STATE_BIT_MENU = 2;
     private static final int STATE_SHIFT_ATTACK = 2;
@@ -818,15 +862,20 @@ public class TouchControlsView extends View {
     private static final int STATE_MASK_ENTER = 0xF;
     private static final int STATE_BIT_SWIMMING = 1 << 11;
     private static final int STATE_BIT_TANK = 1 << 12;
+    private static final int STATE_BIT_ACTIVE = 1 << 13;
+    private static final int STATE_BIT_SKIP_ONLY = 1 << 14;
 
     /**
      * Called when the game reports where the player is, which weapon he holds and what he is
      * in (platform/osw_linux.cpp's message, read by GameActivity). A state that hides a held
-     * button releases it so it cannot act behind the new one.
+     * button releases it so it cannot act behind the new one, and the pad follows the screen:
+     * hidden while the game is loading, one SKIP button during a movie or a cutscene.
      */
     public void setGameState(int state) {
         boolean vehicle = (state & STATE_BIT_VEHICLE) != 0;
         boolean menu = (state & STATE_BIT_MENU) != 0;
+        boolean nowActive = (state & STATE_BIT_ACTIVE) != 0;
+        boolean nowSkipOnly = (state & STATE_BIT_SKIP_ONLY) != 0;
 
         if (attackControl != null && attackControl.dynamicFoot)
             setStateTexture(attackControl, STATE_FOOT, textureAt(ATTACK_TEXTURES,
@@ -863,6 +912,19 @@ public class TouchControlsView extends View {
             frontend = menu;
             postInvalidate();
         }
+
+        // the loading screens have no pad; a movie or a cutscene leaves only the skip button,
+        // so the scene is not covered by controls that cannot be used
+        if (nowActive != active) {
+            active = nowActive;
+            releaseAll();
+            postInvalidate();
+        }
+        if (nowSkipOnly != skipOnly) {
+            skipOnly = nowSkipOnly;
+            releaseAll();
+            postInvalidate();
+        }
     }
 
     /** The name at an index of a texture table, or null when the game sent none. */
@@ -890,7 +952,17 @@ public class TouchControlsView extends View {
         if (imguiOpen)
             return;
 
+        // no pad over a loading screen
+        if (!active)
+            return;
+
         int a = (int) (opacity * 255f);
+
+        // a movie or a cutscene: one SKIP button (the virtual pad's Cross), nothing else
+        if (skipOnly) {
+            drawSkipButton(canvas, a);
+            return;
+        }
 
         // the editor replaces the game's controls: no stick, no tag, one state at a time
         if (editing) {
@@ -930,6 +1002,39 @@ public class TouchControlsView extends View {
                 chipRect.centerY() - (chipFont.ascent + chipFont.descent) * 0.5f, labelPaint);
 
         labelPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    /** The only control a movie or a cutscene shows: the skip button, on the virtual pad's Cross. */
+    private void drawSkipButton(Canvas canvas, int a) {
+        float cx = sprintControl.x[STATE_FOOT];
+        float cy = sprintControl.y[STATE_FOOT];
+        float r = skipButtonRadius();
+        float halfW = r * 1.45f;
+        pillRect.set(cx - halfW, cy - r, cx + halfW, cy + r);
+
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(Color.argb((int) (a * (sprintControl.pressed ? 0.62f : 0.36f)),
+                16, 18, 22));
+        canvas.drawRoundRect(pillRect, r, r, fill);
+
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(Math.max(2f, r * 0.07f));
+        if (sprintControl.pressed)
+            border.setColor(Color.argb(a, 153, 204, 153));
+        else
+            border.setColor(Color.argb((int) (a * 0.88f), 235, 238, 240));
+        canvas.drawRoundRect(pillRect, r, r, border);
+
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTextSize(r * 0.90f);
+        labelPaint.setColor(Color.argb(a, 245, 247, 248));
+        Paint.FontMetrics f = labelPaint.getFontMetrics();
+        canvas.drawText("SKIP", cx, cy - (f.ascent + f.descent) * 0.5f, labelPaint);
+    }
+
+    /** The skip button's radius: the sprint button's, but never too small to hit. */
+    private float skipButtonRadius() {
+        return Math.max(sprintControl.r[STATE_FOOT], Math.min(getWidth(), getHeight()) * 0.065f);
     }
 
     private void drawStick(Canvas canvas, float cx, float cy, float radius, float kx, float ky,
@@ -976,6 +1081,14 @@ public class TouchControlsView extends View {
      * the same image tinted pale green as on Android.
      */
     private void drawButton(Canvas canvas, Control c, int state, int a) {
+        // a finger on the button shrinks it a little: the tint alone is easy to miss under
+        // the thumb. A latched toggle (the aim lock) is not a finger and keeps its size.
+        boolean held = c.pressed && c.pointerId != -1;
+        if (held) {
+            canvas.save();
+            canvas.scale(0.94f, 0.94f, c.x[state], c.y[state]);
+        }
+
         String textureName = c.base[state];
         String iconName = c.icon[state];
         Bitmap baseImage = image(textureName);
@@ -997,6 +1110,8 @@ public class TouchControlsView extends View {
             drawLabel(canvas, c, state, c.text[state], a);   // an image that is the whole button has no text
 
         texturePaint.setColorFilter(null);
+        if (held)
+            canvas.restore();
     }
 
     private void drawDefaultLook(Canvas canvas, Control c, int state, int a) {
@@ -1034,6 +1149,13 @@ public class TouchControlsView extends View {
         imguiOpen = nativeImGuiActive();
         if (imguiOpen) {
             forwardToImGui(event);
+            return true;
+        }
+        if (!active)
+            return true;
+        if (skipOnly) {
+            skipTouch(event);
+            invalidate();
             return true;
         }
         if (editing) {
@@ -1141,6 +1263,41 @@ public class TouchControlsView extends View {
             invalidate();
     }
 
+    /** A movie's or a cutscene's only touch: the skip button. Everything else is ignored. */
+    private void skipTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                releaseHeld();
+                int index = event.getActionIndex();
+                if (skipButtonHit(event.getX(index), event.getY(index))
+                        && sprintControl.pointerId == -1 && press(sprintControl))
+                    sprintControl.pointerId = event.getPointerId(index);
+                break;
+            }
+            case MotionEvent.ACTION_MOVE:
+                releaseLostPointers(event);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                pointerUp(event, event.getActionIndex());
+                break;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_OUTSIDE:
+                releaseAll();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private boolean skipButtonHit(float x, float y) {
+        float cx = sprintControl.x[STATE_FOOT];
+        float cy = sprintControl.y[STATE_FOOT];
+        float r = skipButtonRadius();
+        float halfW = r * 1.45f;
+        return x >= cx - halfW && x <= cx + halfW && y >= cy - r && y <= cy + r;
+    }
+
     private void pointerDown(MotionEvent event, int index) {
         int id = event.getPointerId(index);
         float x = event.getX(index);
@@ -1149,12 +1306,14 @@ public class TouchControlsView extends View {
         // the build tag at the bottom: a tap opens Dear ImGui's overlay, which takes the
         // touches as its mouse until it closes
         if (buildTagHit(x, y)) {
+            tapFeedback();
             setImGuiOpen(nativeImGuiToggle());
             return;
         }
 
         // the editor chip, below the buttons and above the tag: a tap opens the layout editor
         if (chipRect.contains(x, y)) {
+            tapFeedback();
             enterEditor();
             return;
         }
@@ -1183,15 +1342,15 @@ public class TouchControlsView extends View {
         if (x < getWidth() * 0.45f) {
             if (stickPointer == -1) {
                 stickPointer = id;
-                stickX = Math.max(stickRadius * 0.7f,
-                        Math.min(x, getWidth() * 0.45f - stickRadius * 0.3f));
-                stickY = Math.max(stickRadius * 0.7f,
-                        Math.min(y, getHeight() - stickRadius * 0.7f));
-                // directions count from the ring the thumb can see, not from a clamped point
-                stickOriginX = stickX;
-                stickOriginY = stickY;
-                knobX = stickX;
-                knobY = stickY;
+                // The ring is centred on the thumb even at the screen's edge. Clamping it
+                // inward would leave the thumb off-centre, and a touch at the edge would
+                // already be a push; the ring can be clipped instead.
+                stickX = x;
+                stickY = y;
+                stickOriginX = x;
+                stickOriginY = y;
+                knobX = x;
+                knobY = y;
                 // a direction a lost touch left held goes with the new one
                 for (int d = 0; d < 4; d++)
                     setMenuDirection(d, false);
@@ -1287,7 +1446,13 @@ public class TouchControlsView extends View {
         setAxis(AXIS_RIGHT_Y, 0);
     }
 
+    /** A short system tap on a control, respecting the phone's touch-feedback setting. */
+    private void tapFeedback() {
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
     private boolean press(Control c) {
+        tapFeedback();
         // a toggle's second tap lets go of what the first one pressed
         if (c.toggle && c.latched) {
             releaseHard(c);
@@ -1552,10 +1717,10 @@ public class TouchControlsView extends View {
                     // nr is before the launcher's size scale, so the on-screen radius the
                     // finger asks for is divided by it too
                     float r = (float) Math.hypot(x - c.x[editState], y - c.y[editState]);
-                    c.nr[editState] = clamp(r / (unit * scale), 0.020f, 0.300f);
+                    c.nr[editState] = clamp(snap(r / (unit * scale)), 0.020f, 0.300f);
                 } else {
-                    c.nx[editState] = clamp((x - editGrabX) / w, 0.015f, 0.985f);
-                    c.ny[editState] = clamp((y - editGrabY) / h, 0.015f, 0.985f);
+                    c.nx[editState] = clamp(snap((x - editGrabX) / w), 0.015f, 0.985f);
+                    c.ny[editState] = clamp(snap((y - editGrabY) / h), 0.015f, 0.985f);
                 }
                 c.x[editState] = w * c.nx[editState];
                 c.y[editState] = h * c.ny[editState];
@@ -1579,6 +1744,11 @@ public class TouchControlsView extends View {
         return value < min ? min : (value > max ? max : value);
     }
 
+    /** The editor's positions snap to half a percent of the screen, for clean layouts. */
+    private static float snap(float value) {
+        return Math.round(value / 0.005f) * 0.005f;
+    }
+
     /** The little square at the top right of a button, which sizes it. */
     private static float editHandleHalf(Control c, int state) {
         return Math.max(10f, c.r[state] * 0.30f);
@@ -1593,6 +1763,7 @@ public class TouchControlsView extends View {
     }
 
     private void editBarAction(int index) {
+        tapFeedback();
         switch (index) {
             case 0:
                 saveLayout();
