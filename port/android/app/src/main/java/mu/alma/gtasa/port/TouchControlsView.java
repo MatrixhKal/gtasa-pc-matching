@@ -366,7 +366,7 @@ public class TouchControlsView extends View {
     private long editNoteUntil;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.4.6";
+    private static final String BUILD_TAG = "ANDROID HUD 1.4.7";
 
     // The launcher's haptic setting: the phone's own touch feedback, which the system
     // setting gates, or the vibrator driven with the sliders' strength and length. The

@@ -38,6 +38,9 @@ unsigned long long rqRateSwap;
 // PC: platform/platform.h's, for the rate trace's long frames: totals the main thread waited
 extern unsigned long long portRateQueueWait;
 extern unsigned portRateQueueFlushes, portRateQueueFinishes;
+// PC: platform.h's; on Android the launcher can't set the process's environment and the game's rate.txt sets it
+// (osw_linux.cpp), so the queue reads the port's flag too, not just the environment's
+extern bool portRateTrace;
 
 #if defined(_WIN32)
 extern "C" __declspec(dllimport) int __stdcall QueryPerformanceCounter(long long *count);
@@ -255,7 +258,7 @@ unsigned int GraphicsThread(void *data)
 void RenderQueue::Initialize()
 {
     renderQueue = new RenderQueue();
-    rateTrace = getenv("GTASA_PORT_RATE") != NULL;
+    rateTrace = portRateTrace || getenv("GTASA_PORT_RATE") != NULL;
     if (renderQueue->multiThread)
     {
         OS_ThreadUnmakeCurrent();

@@ -292,6 +292,11 @@ namespace {
 
 GLuint rampProgram, rampBuffer, rampTable, rampScene, rampFramebuffer;
 GLuint fxaaProgram;  // the ramp's with the port's FXAA first (fxaa_glsl.h), made when FXAA is first on
+// the frame composed at the back buffer's size, blitted to the window's rectangle after: the pass's taps and lookups
+// are per scene pixel (1080x486), not per panel pixel (2400x1080)
+GLuint rampPresent, rampPresentFramebuffer;
+int rampPresentWidth, rampPresentHeight;
+bool rampPresentFailed;
 GLint fxaaTexel;     // its uniform: a texel's size in the scene's coordinates
 int rampSceneWidth, rampSceneHeight;
 unsigned rampTableVersion = ~0u;  // the ramp's version (PortRendererGetGammaRamp's) in the table
@@ -406,6 +411,41 @@ bool MakeRampResources()
     return true;
 }
 
+// on the GL thread: the composed frame's texture at the back buffer's size, its framebuffer complete; false (and
+// never asked again) where the driver can't give one, the pass then drawing into the window's rectangle
+bool MakePresentFramebuffer()
+{
+    if (rampPresentFailed)
+        return false;
+    if (rampPresentFramebuffer && rampPresentWidth == backWidth && rampPresentHeight == backHeight)
+        return true;
+    if (!rampPresentFramebuffer) {
+        glGenFramebuffers(1, &rampPresentFramebuffer);
+        glGenTextures(1, &rampPresent);
+    }
+    rampPresentWidth = backWidth;
+    rampPresentHeight = backHeight;
+    glBindTexture(GL_TEXTURE_2D, rampPresent);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, backWidth, backHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, rampPresentFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rampPresent, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "renderer: the composed frame %dx%d is incomplete: the pass draws into the window\n", backWidth,
+                backHeight);
+        glDeleteFramebuffers(1, &rampPresentFramebuffer);
+        glDeleteTextures(1, &rampPresent);
+        rampPresentFramebuffer = rampPresent = 0;
+        rampPresentWidth = rampPresentHeight = 0;
+        rampPresentFailed = true;
+        return false;
+    }
+    return true;
+}
+
 // the ramp's table into its texture when it has changed, if the ramp isn't the identity or FXAA's pass runs (the
 // identity's table then)
 void UpdateRampTable()
@@ -507,8 +547,13 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
     glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &buffer0);
     glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &pointer0);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(x, y, width, height);
+    // composed at the back buffer's size, then blitted into the window's rectangle: FXAA's taps and the ramp's
+    // dependent lookups are per scene pixel, and the window is often several times its size (a 1080x486 mode filling
+    // a 2400x1080 panel is 5x the pixels). Only where the window's rectangle is the back buffer's own is the pass
+    // drawn into it directly, as it always was
+    bool composed = (width != backWidth || height != backHeight) && MakePresentFramebuffer();
+    glBindFramebuffer(GL_FRAMEBUFFER, composed ? rampPresentFramebuffer : 0);
+    glViewport(composed ? 0 : x, composed ? 0 : y, composed ? backWidth : width, composed ? backHeight : height);
     glUseProgram(fxaaOn ? fxaaProgram : rampProgram);
     if (fxaaOn)
         glUniform2f(fxaaTexel, 1.0f / backWidth, 1.0f / backHeight);
@@ -520,6 +565,12 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
     glEnableVertexAttribArray(0);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (composed) {
+        // the window's rectangle: the composed frame scaled there by the blit's path, not by the shader
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, rampPresentFramebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        blitFramebuffer(0, 0, backWidth, backHeight, x, y, x + width, y + height, GL_COLOR_BUFFER_BIT, filter);
+    }
 
     // the render queue's state as it was
     glBindBuffer(GL_ARRAY_BUFFER, buffer0);
