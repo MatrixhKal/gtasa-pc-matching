@@ -547,8 +547,36 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
 }
 
 }  // namespace
+
+#if defined(__ANDROID__)
+// The window's surface flag (platform/window_sdl2.cpp): set by GameActivity's surface when the
+// system has made a new EGL surface, after the app returns from the background. Declared at
+// namespace scope: a linkage specification is not allowed inside a function.
+extern "C" bool PortWindowSurfaceDirty();
+extern "C" void PortWindowSurfaceClean();
+#endif
+
 void OS_ScreenSwapBuffers()
 {
+#if defined(__ANDROID__)
+    // The SurfaceView's EGL surface is new after the app returns from the background: the
+    // context lives on this thread, so it must be made current against the new surface here,
+    // before the frame is blitted into the window. GameActivity's surface sets the flag; it is
+    // cleared only once the context is bound, so a failed attempt is retried on the next frame.
+    if (PortWindowSurfaceDirty()) {
+        // SDL records the current window and context per thread and returns early when they
+        // match, which they do here: releasing the context first is what makes eglMakeCurrent
+        // run against the surface SDL has just made. glGetString is the check that a context is
+        // really current, since with no EGL surface SDL unbinds and still reports success.
+        PortWindowGLMakeCurrent(false);
+        if (PortWindowGLMakeCurrent(true) && glGetString(GL_VERSION) != NULL) {
+            // the context's state comes back with it; the back buffer is bound again as the
+            // renderer expects it before the frame is blitted into the window
+            PortRendererBindBackBuffer();
+            PortWindowSurfaceClean();
+        }
+    }
+#endif
     static int frame;
     static const bool windowShots = getenv("GTASA_PORT_SCREENSHOT_WINDOW") != NULL;
     // what the swap reads: the back buffer, resolved first if it's multisampled

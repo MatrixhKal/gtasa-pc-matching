@@ -54,11 +54,23 @@ extern void PortMissionDismissPrompt(void);
 /* The swap's frame counter (platform/window_sdl2.cpp), for the launcher's on-screen FPS overlay. */
 extern unsigned PortWindowGetFps(void);
 
+/* A new EGL surface for the window (platform/window_sdl2.cpp): GameActivity's surface says when
+ * the system has made one after the app returns from the background, so the render thread can
+ * bind the GL context to it. Without that the first frame back is black. */
+extern void PortWindowSurfaceReady(void);
+
 JNIEXPORT jint JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeFps(JNIEnv *env, jclass clazz)
 {
     (void)env;
     (void)clazz;
     return (jint)PortWindowGetFps();
+}
+
+JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeSurfaceReady(JNIEnv *env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    PortWindowSurfaceReady();
 }
 
 JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeMissionRetry(JNIEnv *env, jclass clazz)

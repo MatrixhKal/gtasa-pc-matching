@@ -510,10 +510,11 @@ bool PortWindowCreateGLContext()
     return true;
 }
 
-void PortWindowGLMakeCurrent(bool current)
+bool PortWindowGLMakeCurrent(bool current)
 {
-    if (context)
-        makeCurrent(current ? deviceContext : NULL, current ? context : NULL);
+    if (!context)
+        return false;
+    return makeCurrent(current ? deviceContext : NULL, current ? context : NULL) != FALSE;
 }
 
 void *PortWindowGLGetProcAddress(const char *name)

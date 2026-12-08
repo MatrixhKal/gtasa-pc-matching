@@ -1,5 +1,6 @@
 package mu.alma.gtasa.port;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -7,12 +8,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.app.AlertDialog;
 import android.view.KeyEvent;
+import android.view.SurfaceHolder;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.File;
 
@@ -62,6 +65,30 @@ public class GameActivity extends SDLActivity {
 
         if (mLayout instanceof RelativeLayout && prefs.getBoolean(LauncherSettings.KEY_FPS, true))
             addFpsView((RelativeLayout) mLayout);
+    }
+
+    /**
+     * SDL's surface, with a word to the port when it has an EGL surface again: the system
+     * destroys it when the app goes to the background, and the render thread has to bind the
+     * GL context to the new one or the first frame back is black.
+     */
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new PortSurface(context);
+    }
+
+    private static final class PortSurface extends SDLSurface {
+        PortSurface(Context context) {
+            super(context);
+        }
+
+        @Override
+        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            super.surfaceChanged(holder, format, width, height);
+            // the skip case (a surface of the wrong orientation) is not ready: the next change tells
+            if (mIsSurfaceReady)
+                nativeSurfaceReady();
+        }
     }
 
     /**
@@ -187,6 +214,9 @@ public class GameActivity extends SDLActivity {
     private static native void nativeMissionDismiss();
 
     private static native int nativeFps();
+
+    /** The SurfaceView has an EGL surface again: the render thread re-binds the context to it. */
+    private static native void nativeSurfaceReady();
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {

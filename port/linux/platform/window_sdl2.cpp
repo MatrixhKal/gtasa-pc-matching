@@ -1012,6 +1012,27 @@ void PortWindowShow()
         SDL_ShowWindow(window);
 }
 
+// A new EGL surface (the app's return from the background): GameActivity's surface sets this
+// after SDL has made one, and the render queue's thread re-binds the GL context to it on the
+// next frame, where the context lives. The flag is cleared only once that binding succeeds, so
+// a failed attempt is retried on the next frame instead of leaving the game on a dead surface.
+static volatile int windowSurfaceDirty;
+
+extern "C" void PortWindowSurfaceReady()
+{
+    __atomic_store_n(&windowSurfaceDirty, 1, __ATOMIC_SEQ_CST);
+}
+
+extern "C" bool PortWindowSurfaceDirty()
+{
+    return __atomic_load_n(&windowSurfaceDirty, __ATOMIC_SEQ_CST) != 0;
+}
+
+extern "C" void PortWindowSurfaceClean()
+{
+    __atomic_store_n(&windowSurfaceDirty, 0, __ATOMIC_SEQ_CST);
+}
+
 void PortWindowDestroy()
 {
 #if defined(GTASA_IMGUI)
@@ -1080,10 +1101,11 @@ bool PortWindowPollEvent(PortEvent *event)
         case SDL_APP_DIDENTERFOREGROUND:
             event->type = PORT_EVENT_MINIMISED;
             event->down = false; // App is back in foreground, resume rendering
-            // The EGL surface is recreated by the system, so re-attach
-            // the GL context to the new surface before drawing again.
-            if (window && context) {
-                SDL_GL_MakeCurrent(window, context);
+            // The EGL surface is recreated by the system when the app comes back: GameActivity's
+            // surface tells PortWindowSurfaceReady, and the render queue's thread re-binds the
+            // context to it on the next frame. Making it current here would fail: the context is
+            // current on that thread, not this one.
+            if (window) {
                 SDL_ShowWindow(window);
                 SDL_RestoreWindow(window);
             }
@@ -1453,10 +1475,15 @@ bool PortWindowCreateGLContext()
     return true;
 }
 
-void PortWindowGLMakeCurrent(bool current)
+bool PortWindowGLMakeCurrent(bool current)
 {
-    if (SDL_GL_MakeCurrent(window, current ? context : NULL) != 0)
+    if (!window)
+        return false;
+    if (SDL_GL_MakeCurrent(window, current ? context : NULL) != 0) {
         fprintf(stderr, "SDL_GL_MakeCurrent: %s\n", SDL_GetError());
+        return false;
+    }
+    return true;
 }
 
 void PortWindowGetDrawableSize(int *width, int *height)
