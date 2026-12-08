@@ -99,7 +99,7 @@ bool PortWindowSelectionDialog(PortSelectionDialog *) { return true; }
 
 // no display, so no GL context: the headless build keeps the null device (stubs/render_null.cpp)
 bool PortWindowCreateGLContext() { return false; }
-void PortWindowGLMakeCurrent(bool) {}
+bool PortWindowGLMakeCurrent(bool) { return false; }
 void PortWindowGetDrawableSize(int *width, int *height) { *width = *height = 0; }
 void *PortWindowGLGetProcAddress(const char *) { return 0; }
 int PortWindowRenderCheck()
