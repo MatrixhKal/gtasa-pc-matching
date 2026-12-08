@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.app.AlertDialog;
 import android.view.KeyEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -135,7 +136,7 @@ public class GameActivity extends SDLActivity {
         params.preferredRefreshRate = hz;
         getWindow().setAttributes(params);
         if (Build.VERSION.SDK_INT >= 30)
-            getWindow().setFrameRate(hz, WindowManager.LayoutParams.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+            getWindow().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
     }
 
     @Override
