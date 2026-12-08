@@ -13,8 +13,10 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.SystemClock;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -28,6 +30,7 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -264,8 +267,12 @@ public class TouchControlsView extends View {
     private final float scale;
     private final float opacity;
     private final float lookSensitivity;
-    private final int hapticMode;
+    private final boolean systemHaptic;
+    private final int hapticStrength;
+    private final int hapticLengthMs;
     private final Vibrator vibrator;
+    private final File hapticLog;
+    private boolean hapticLogged;
 
     private final List<Control> controls = new ArrayList<Control>();
     private Control attackControl;
@@ -359,16 +366,14 @@ public class TouchControlsView extends View {
     private long editNoteUntil;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.2.1";
+    private static final String BUILD_TAG = "ANDROID HUD 1.3.0";
 
-    // The launcher's haptic setting (LauncherSettings.KEY_HAPTIC): the phone's own touch
-    // feedback, which the system setting gates; off; or a short vibration of a fixed
-    // strength. The fixed levels use the vibrator directly, so the tick is immediate.
-    static final int HAPTIC_SYSTEM = 0, HAPTIC_OFF = 1, HAPTIC_LIGHT = 2, HAPTIC_MEDIUM = 3,
-            HAPTIC_STRONG = 4;
-
+    // The launcher's haptic setting: the phone's own touch feedback, which the system
+    // setting gates, or the vibrator driven with the sliders' strength and length. The
+    // direct path is what a phone whose own tick is too soft is tuned with.
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
-        this(context, scale, opacity, lookSensitivity, null, HAPTIC_SYSTEM);
+        this(context, scale, opacity, lookSensitivity, null, true,
+                LauncherSettings.DEFAULT_HAPTIC_STRENGTH, LauncherSettings.DEFAULT_HAPTIC_LENGTH);
     }
 
     /**
@@ -376,24 +381,30 @@ public class TouchControlsView extends View {
      */
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
                              File textureDir) {
-        this(context, scale, opacity, lookSensitivity, textureDir, HAPTIC_SYSTEM);
+        this(context, scale, opacity, lookSensitivity, textureDir, true,
+                LauncherSettings.DEFAULT_HAPTIC_STRENGTH, LauncherSettings.DEFAULT_HAPTIC_LENGTH);
     }
 
     /**
-     * @param textureDir the folder with the player's own button images (PNG), or null for none
-     * @param haptic     one of the HAPTIC_* values: the phone's own touch feedback, off, or a
-     *                   short vibration of a chosen strength
+     * @param textureDir     the folder with the player's own button images (PNG), or null
+     * @param systemHaptic   the phone's own touch feedback instead of the vibrator
+     * @param hapticStrength the vibrator's amplitude, 0–255, where 0 is off
+     * @param hapticLengthMs how long each tick lasts
      */
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
-                             File textureDir, int haptic) {
+                             File textureDir, boolean systemHaptic, int hapticStrength,
+                             int hapticLengthMs) {
         super(context);
         this.scale = scale;
         this.opacity = opacity;
         this.lookSensitivity = lookSensitivity;
         this.layoutDir = textureDir;
-        this.hapticMode = haptic;
-        this.vibrator = haptic >= HAPTIC_LIGHT
-                ? (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE) : null;
+        this.systemHaptic = systemHaptic;
+        this.hapticStrength = Math.max(0, Math.min(255, hapticStrength));
+        this.hapticLengthMs = Math.max(1, Math.min(500, hapticLengthMs));
+        this.vibrator = systemHaptic || this.hapticStrength == 0 ? null : defaultVibrator(context);
+        File gameDir = textureDir != null ? textureDir.getParentFile() : null;
+        this.hapticLog = gameDir != null ? new File(gameDir, "haptic.log") : null;
 
         setClickable(true);
         setFocusable(false);
@@ -1652,25 +1663,77 @@ public class TouchControlsView extends View {
         setRockerSide(0);
     }
 
-    /** A short tap on a control, in the launcher's chosen strength. */
+    /** A short tap on a control: the phone's own tick, or the sliders' vibration. */
     private void tapFeedback() {
-        switch (hapticMode) {
-            case HAPTIC_OFF:
-                return;
-            case HAPTIC_SYSTEM:
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                return;
-            default:
-                break;
-        }
-        if (vibrator == null || !vibrator.hasVibrator())
+        if (systemHaptic) {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             return;
-        int ms = hapticMode == HAPTIC_LIGHT ? 8 : hapticMode == HAPTIC_MEDIUM ? 12 : 18;
-        int amplitude = hapticMode == HAPTIC_LIGHT ? 70 : hapticMode == HAPTIC_MEDIUM ? 130 : 210;
-        if (Build.VERSION.SDK_INT >= 26)
-            vibrator.vibrate(VibrationEffect.createOneShot(ms, amplitude));
-        else
-            vibrator.vibrate(ms);
+        }
+        vibrateTap();
+    }
+
+    /** The launcher's strength and length, through the vibrator the phone reports. */
+    private void vibrateTap() {
+        if (vibrator == null || hapticStrength < 1 || !vibrator.hasVibrator())
+            return;
+        try {
+            if (Build.VERSION.SDK_INT < 26 || !hasAmplitudeControl()) {
+                // no amplitude control: the strength has nowhere to go, and a plain timed
+                // buzz is what the motor can be trusted with
+                vibrator.vibrate(hapticLengthMs);
+            } else {
+                VibrationEffect effect = VibrationEffect.createOneShot(hapticLengthMs,
+                        hapticStrength);
+                if (Build.VERSION.SDK_INT >= 33)
+                    vibrator.vibrate(effect, VibrationAttributes.createForUsage(
+                            VibrationAttributes.USAGE_TOUCH));
+                else
+                    vibrator.vibrate(effect);
+            }
+            logHaptic(null);
+        } catch (Throwable error) {
+            logHaptic(error);
+        }
+    }
+
+    /** The vibrator the phone reports; VibratorManager is the API 31+ way to ask. */
+    private static Vibrator defaultVibrator(Context context) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            Object manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            if (manager instanceof VibratorManager)
+                return ((VibratorManager) manager).getDefaultVibrator();
+        }
+        return (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    private boolean hasAmplitudeControl() {
+        return vibrator != null && Build.VERSION.SDK_INT >= 26 && vibrator.hasAmplitudeControl();
+    }
+
+    /**
+     * Writes the first custom tap, and any failure, to "haptic.log" in the game folder: what
+     * the phone reports is the only way to tell a motor that stays quiet from a setting that
+     * never reached the game.
+     */
+    private void logHaptic(Throwable error) {
+        if (hapticLog == null || (hapticLogged && error == null))
+            return;
+        hapticLogged = true;
+        String line = System.currentTimeMillis()
+                + " strength=" + hapticStrength
+                + " length=" + hapticLengthMs
+                + " hasVibrator=" + (vibrator != null && vibrator.hasVibrator())
+                + " amplitudeControl=" + hasAmplitudeControl()
+                + " sdk=" + Build.VERSION.SDK_INT
+                + (error == null ? " ok" : " error=" + error);
+        try {
+            if (hapticLog.length() > 8192)
+                new FileWriter(hapticLog, false).close();
+            FileWriter writer = new FileWriter(hapticLog, true);
+            writer.write(line + "\n");
+            writer.close();
+        } catch (IOException ignored) {
+        }
     }
 
     private boolean press(Control c) {
