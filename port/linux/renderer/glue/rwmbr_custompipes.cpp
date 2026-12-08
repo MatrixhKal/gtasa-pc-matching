@@ -95,7 +95,12 @@ RwBool Instance(void *object, RxOpenGLMeshInstanceData *instanceData, const RwBo
     if (texCoords1 && numTexCoords > 1 && RwHackNoCompressedTexCoords)
         emu_ArraysVertexAttrib(VAT_TexCoord1, 2, GL_FLOAT, GL_FALSE, curOffset + sizeof(RwTexCoords));
 
-    instanceData->emuArrayRef = emu_ArraysStore(reinstance ? GL_TRUE : GL_FALSE, GL_TRUE);
+    // The vertices never change once stored: a reinstance deletes this array and stores a new one (line 45 above),
+    // and emu_ArraysLock is the skin path's. Kept on the CPU, every draw copied them into the queue and the driver
+    // gathered them again per draw; on a GPU buffer, as world sectors' arrays are, the queue only carries the draw.
+    // These are PC's custom pipelines: the day/night buildings and the cars with env maps, most of a city frame's
+    // memory draws (1.4.5's rate trace)
+    instanceData->emuArrayRef = emu_ArraysStore(GL_FALSE, GL_TRUE);
 
     return TRUE;
 }

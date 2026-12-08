@@ -698,8 +698,7 @@ static RwBool openglDefaultAtomicInstanceCB(void *object, RxOpenGLMeshInstanceDa
             // The vertices never change once stored: a later reinstance deletes this array and stores a new one, and
             // emu_ArraysLock is the skin path's (its own store, below). Kept on the CPU, every draw copied them into
             // the queue and the driver copied them again per draw; on a GPU buffer, as world sectors' arrays are,
-            // the queue only carries the draw. In the city these are the vehicles and props, half of the frame's
-            // draws and most of the bytes queued (1.4.5's rate trace)
+            // the queue only carries the draw
             instanceData->emuArrayRef = emu_ArraysStore(GL_FALSE, GL_TRUE);
         }
         else
