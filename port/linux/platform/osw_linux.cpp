@@ -1872,8 +1872,8 @@ static int PadSwimming()
     return player && player->GetPedIntelligence() && player->GetPedIntelligence()->GetTaskSwim() ? 1 : 0;
 }
 
-// In the tank the look buttons are the turret's, drawn with hud_tank_left and hud_tank_right
-// (the mobile build's WIDGET_VEHICLE_TURRET_LEFT and _RIGHT).
+// In the tank L2 and R2 turn the turret instead of looking around (the mobile build's
+// WIDGET_VEHICLE_TURRET_LEFT and _RIGHT); the HUD names the rocker TURRET there.
 static int PadTank()
 {
     CVehicle *vehicle = FindPlayerVehicle(-1, false);

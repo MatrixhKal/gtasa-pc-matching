@@ -64,6 +64,7 @@ public class GateActivity extends Activity {
     private EditText dirField;
     private Spinner resolutionSpinner;
     private Spinner rendererSpinner;
+    private Spinner hapticSpinner;
     private Switch fullscreenSwitch;
     private Switch fpsSwitch;
     private Switch controlsSwitch;
@@ -294,6 +295,25 @@ public class GateActivity extends Activity {
         lookRow = addSlider(root, "Look sensitivity", 30, 250,
                 prefs.getInt(LauncherSettings.KEY_LOOK_SENSITIVITY, 100));
 
+        // System keeps the phone's own touch feedback; the levels replace it with a short
+        // vibration the HUD times itself, so the tick lands with the press
+        hapticSpinner = new Spinner(this);
+        ArrayAdapter<String> hapticAdapter = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"System", "Off", "Light", "Medium", "Strong"});
+        hapticAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        hapticSpinner.setAdapter(hapticAdapter);
+        hapticSpinner.setSelection(Math.max(0, Math.min(4,
+                prefs.getInt(LauncherSettings.KEY_HAPTIC, LauncherSettings.DEFAULT_HAPTIC))));
+        addRow(root, "Haptic feedback", hapticSpinner, true);
+        TextView hapticNote = text(
+                "System keeps the phone's own touch-feedback setting. Light, Medium and Strong "
+                        + "replace it with a short vibration the HUD times itself, so the tick "
+                        + "lands with the press.",
+                12, 0xFF7D878D, false);
+        hapticNote.setPadding(0, dp(2), 0, dp(4));
+        root.addView(hapticNote);
+
         // play
         Button play = new Button(this);
         play.setText("PLAY");
@@ -318,12 +338,12 @@ public class GateActivity extends Activity {
                 "Controls: the left thumb is the movement stick; drag on the right to turn the "
                         + "camera. Circle fires (the drive-by in a vehicle), Cross sprints or "
                         + "accelerates, Square jumps or brakes, Triangle enters or exits a "
-                        + "vehicle. R1 aims or is the handbrake, L1 answers the phone, L2/R2 "
-                        + "cycle weapons or look left and right, L3 crouches or sounds the horn, "
-                        + "R3 looks behind, Select changes the camera and Start pauses. "
-                        + "Cutscenes and the movies show a single SKIP button; the EDIT chip at "
-                        + "the bottom left moves and sizes the controls. A paired controller "
-                        + "works too.",
+                        + "vehicle. R1 aims or is the handbrake, L1 answers the phone, the "
+                        + "weapon rocker (drag left or right) cycles weapons or looks left and "
+                        + "right, L3 crouches or sounds the horn, R3 looks behind, Select "
+                        + "changes the camera and Start pauses. Cutscenes and the movies show a "
+                        + "single SKIP button; the EDIT chip at the bottom left moves and sizes "
+                        + "the controls. A paired controller works too.",
                 12, 0xFF737D83, false);
         footer.setPadding(0, dp(14), 0, 0);
         root.addView(footer);
@@ -573,6 +593,7 @@ public class GateActivity extends Activity {
                 .putInt(LauncherSettings.KEY_CONTROL_SCALE, scaleRow.get())
                 .putInt(LauncherSettings.KEY_CONTROL_OPACITY, opacityRow.get())
                 .putInt(LauncherSettings.KEY_LOOK_SENSITIVITY, lookRow.get())
+                .putInt(LauncherSettings.KEY_HAPTIC, hapticSpinner.getSelectedItemPosition())
                 .apply();
     }
 

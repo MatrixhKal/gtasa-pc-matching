@@ -53,7 +53,8 @@ public class GameActivity extends SDLActivity {
                     prefs.getInt(LauncherSettings.KEY_CONTROL_SCALE, 100) / 100f,
                     prefs.getInt(LauncherSettings.KEY_CONTROL_OPACITY, 55) / 100f,
                     prefs.getInt(LauncherSettings.KEY_LOOK_SENSITIVITY, 100) / 100f,
-                    textureDir);
+                    textureDir,
+                    prefs.getInt(LauncherSettings.KEY_HAPTIC, LauncherSettings.DEFAULT_HAPTIC));
             mLayout.addView(controls,
                     new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));

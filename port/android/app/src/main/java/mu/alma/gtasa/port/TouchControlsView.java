@@ -8,9 +8,13 @@ import android.graphics.ColorFilter;
 import android.graphics.Color;
 import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -49,10 +53,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *  - the buttons are the game's own functions on the virtual pad, with the Android HUD's
  *    texture names (see the table in the constructor and the names in loadTextures). On foot:
  *    fire (Circle), sprint (Cross), jump (Square), enter a vehicle
- *    (Triangle), aim (R1, a toggle), previous and next weapon (L2 and R2), phone (L1), duck
- *    (L3), camera (Select), pause (Start) and look behind (R3). In a vehicle: accelerate
- *    (Cross), brake (Square), fire (Circle), get out (Triangle), handbrake (R1), horn (L3),
- *    look left and right (L2 and R2), camera, pause and look behind,
+ *    (Triangle), aim (R1, a toggle), the weapon rocker (L2 and R2 on one button: drag left or
+ *    right), phone (L1), duck (L3), camera (Select), pause (Start) and look behind (R3). In a
+ *    vehicle: accelerate (Cross), brake (Square), fire (Circle), get out (Triangle), handbrake
+ *    (R1), horn (L3), the same rocker to look left and right (the turret in the tank), camera,
+ *    pause and look behind,
  *  - in the front-end the stick walks the menus with the d-pad, fire is OK (Enter) and
  *    get-out is Back (Escape). In play, Start pauses and R3 looks behind; the Android HUD
  *    has no widget for either, so they are plain buttons,
@@ -87,6 +92,10 @@ public class TouchControlsView extends View {
     // held at once mean "look behind" in a vehicle, so a release must go all the way down.
     private static final int TRIGGER_RELEASED = -32768;
     private static final int TRIGGER_PRESSED = 32767;
+
+    // the shortest a rocker side stays held: a press that lifts inside one game frame would
+    // otherwise never be read (50 ms is more than a frame at 30 and 60 fps)
+    private static final long ROCKER_MIN_HOLD_MS = 50;
 
     // The port's window code (window_sdl2.cpp, controllerButtons) numbers the virtual pad's
     // buttons the way a PlayStation 2 pad on a USB adapter numbers DirectInput's, which is what
@@ -198,6 +207,7 @@ public class TouchControlsView extends View {
         boolean dynamicVehicle;     // its vehicle texture follows the vehicle (enter/exit)
         boolean toggle;             // a tap switches it on, the next tap off (lock-on)
         boolean latched;            // a toggle that is on
+        boolean rocker;             // a drag holds L2 or R2: the weapon rocker
 
         int pointerId = -1;
         boolean pressed;
@@ -243,24 +253,32 @@ public class TouchControlsView extends View {
             this.nr[state] = nr;
             return this;
         }
+
+        /** The weapon rocker: a horizontal drag holds L2 or R2, with no button of its own. */
+        Control rocker() {
+            this.rocker = true;
+            return this;
+        }
     }
 
     private final float scale;
     private final float opacity;
     private final float lookSensitivity;
+    private final int hapticMode;
+    private final Vibrator vibrator;
 
     private final List<Control> controls = new ArrayList<Control>();
     private Control attackControl;
     private Control sprintControl;
     private Control enterControl;
-    private Control weaponPrevControl;
-    private Control weaponNextControl;
+    private Control weaponControl;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF pillRect = new RectF();
     private final Paint texturePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF textureRect = new RectF();
+    private final Path arrowPath = new Path();
 
     // the player's own images by lowercase texture name (and name_pressed), loaded in the
     // background; a name that is not here is drawn in the default look
@@ -283,6 +301,15 @@ public class TouchControlsView extends View {
     private int rightAxisX, rightAxisY;
 
     private int leftTrigger = TRIGGER_RELEASED, rightTrigger = TRIGGER_RELEASED;
+
+    // the weapon rocker: the finger dragging it, where that finger landed, and the side it
+    // holds (-1 L2, 1 R2, 0 neither). The side is held while the finger stays past the
+    // threshold, so the vehicle's look keeps looking and the weapon cycle fires once.
+    private int rockerPointer = -1;
+    private float rockerAnchorX;
+    private int rockerSide;
+    private long rockerSideAt;
+    private int rockerGeneration;
 
     private boolean inVehicle;
     private boolean frontend;
@@ -332,10 +359,16 @@ public class TouchControlsView extends View {
     private long editNoteUntil;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.1.7";
+    private static final String BUILD_TAG = "ANDROID HUD 1.1.8";
+
+    // The launcher's haptic setting (LauncherSettings.KEY_HAPTIC): the phone's own touch
+    // feedback, which the system setting gates; off; or a short vibration of a fixed
+    // strength. The fixed levels use the vibrator directly, so the tick is immediate.
+    static final int HAPTIC_SYSTEM = 0, HAPTIC_OFF = 1, HAPTIC_LIGHT = 2, HAPTIC_MEDIUM = 3,
+            HAPTIC_STRONG = 4;
 
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity) {
-        this(context, scale, opacity, lookSensitivity, null);
+        this(context, scale, opacity, lookSensitivity, null, HAPTIC_SYSTEM);
     }
 
     /**
@@ -343,11 +376,24 @@ public class TouchControlsView extends View {
      */
     public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
                              File textureDir) {
+        this(context, scale, opacity, lookSensitivity, textureDir, HAPTIC_SYSTEM);
+    }
+
+    /**
+     * @param textureDir the folder with the player's own button images (PNG), or null for none
+     * @param haptic     one of the HAPTIC_* values: the phone's own touch feedback, off, or a
+     *                   short vibration of a chosen strength
+     */
+    public TouchControlsView(Context context, float scale, float opacity, float lookSensitivity,
+                             File textureDir, int haptic) {
         super(context);
         this.scale = scale;
         this.opacity = opacity;
         this.lookSensitivity = lookSensitivity;
         this.layoutDir = textureDir;
+        this.hapticMode = haptic;
+        this.vibrator = haptic >= HAPTIC_LIGHT
+                ? (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE) : null;
 
         setClickable(true);
         setFocusable(false);
@@ -408,16 +454,14 @@ public class TouchControlsView extends View {
         add("handbrake", PAD_RIGHT_SHOULDER, -1, 0, 0.9484f, 0.6920f, 0.0455f, false)
                 .vehicle("handbrake", null, "E-BRAKE");
 
-        // the triggers: cycle weapons on foot, look left and right in a vehicle (in the tank
-        // they are the turret's, with the hud_tank_left and hud_tank_right icons)
-        weaponPrevControl = add("weaponprev", -1, AXIS_TRIGGER_LEFT, 0, 0.0750f, 0.2050f, 0.0500f, false)
-                .foot("hud_swapgun", null, "PREV")
-                .vehicle("leftshoot", null, "LOOK L");
-        weaponPrevControl.dynamicVehicle = true;
-        weaponNextControl = add("weaponnext", -1, AXIS_TRIGGER_RIGHT, 0, 0.9250f, 0.2050f, 0.0500f, false)
-                .foot("hud_swapgun", null, "NEXT")
-                .vehicle("shoot", null, "LOOK R");
-        weaponNextControl.dynamicVehicle = true;
+        // the weapon rocker: one control where the pad had two. Drag left or right of where
+        // the thumb lands to hold L2 or R2 — cycle weapons on foot, look left and right in a
+        // vehicle (the turret in the tank). The arrows on its ends show the two directions,
+        // and the finger can cross the middle to change sides without lifting.
+        weaponControl = add("weapon", -1, -1, 0, 0.9250f, 0.2050f, 0.0500f, true)
+                .foot(null, null, "WEAPON")
+                .vehicle(null, null, "LOOK")
+                .rocker();
 
         // the phone on foot
         add("phone", PAD_LEFT_SHOULDER, -1, 0, 0.9469f, 0.4063f, 0.0455f, false)
@@ -489,13 +533,12 @@ public class TouchControlsView extends View {
      *
      * Without an attack.foot line the attack button follows the player's weapon (punch for
      * fists, shoot for a firearm, and so on), the sprint button turns to hud_swim in the
-     * water, the enter/exit button follows the vehicle (hud_bike, hud_boat, hud_plane...),
-     * and the vehicle look buttons become hud_tank_left and hud_tank_right in the tank;
-     * a buttons.cfg line for one of them fixes that icon.
+     * water, and the enter/exit button follows the vehicle (hud_bike, hud_boat, hud_plane...).
      *
      * A texture name may list alternatives with "|" (the first that has a file is used).
      * The buttons are attack, accelerate, sprint, carfire, jump, enter, aim, handbrake,
-     * weaponprev, weaponnext, phone, duck, camera, start and lookback.
+     * weapon (the L2/R2 rocker), phone, duck, camera, start and lookback. A weaponprev or
+     * weaponnext line in an old buttons.cfg is ignored: the two are one control now.
      *
      * The EDIT chip at the bottom left opens a layout editor: drag a button to move it, drag
      * the square at its top right to size it, SAVE writes the pos lines here. The state
@@ -699,8 +742,8 @@ public class TouchControlsView extends View {
      * is its entry in the constructor, or in buttons.cfg if the player changed it; the names
      * are the Android HUD's:
      *
-     *   shoot leftshoot accelerate brake handbrake horn
-     *       fire and the vehicle controls, and the tank's hud_tank_left hud_tank_right
+     *   shoot accelerate brake handbrake horn
+     *       fire and the vehicle controls
      *   punch hud_throw hud_chainsaw hud_knife hud_bat hud_detonator hud_spraycan
      *   hud_teargas hud_extinguisher brassknuckle flamethrower shovel goggles
      *   hud_dildo1 hud_dildo2 hud_flowers hud_cane hud_poolcue hud_golfclub
@@ -712,7 +755,7 @@ public class TouchControlsView extends View {
      *   hud_monstertruck hud_trailer hud_drop_jetpack
      *       the enter/exit button, chosen by the player's vehicle
      *   hud_circle hud_analognub   the movement stick's ring and knob
-     *   hud_lockon hud_swapgun hud_Cellphone hud_crouch cam-toggle
+     *   hud_lockon hud_Cellphone hud_crouch cam-toggle
      *   hud_check menu_back
      *
      * and for any of the buttons, name_pressed.png while it is held (without it the image is
@@ -738,8 +781,6 @@ public class TouchControlsView extends View {
         for (String name : VEHICLE_TEXTURES)
             addNames(wanted, name);
         wanted.add("hud_swim");
-        wanted.add("hud_tank_left");
-        wanted.add("hud_tank_right");
 
         Thread loader = new Thread(new Runnable() {
             @Override
@@ -890,12 +931,14 @@ public class TouchControlsView extends View {
             if (enterControl.dynamicVehicle)
                 setStateTexture(enterControl, STATE_VEHICLE, texture);
         }
-        if (weaponPrevControl != null && weaponPrevControl.dynamicVehicle)
-            setStateTexture(weaponPrevControl, STATE_VEHICLE,
-                    (state & STATE_BIT_TANK) != 0 ? "hud_tank_left" : "leftshoot");
-        if (weaponNextControl != null && weaponNextControl.dynamicVehicle)
-            setStateTexture(weaponNextControl, STATE_VEHICLE,
-                    (state & STATE_BIT_TANK) != 0 ? "hud_tank_right" : "shoot");
+        // the rocker's name in a vehicle: the tank's L2/R2 turn the turret, not the camera
+        if (weaponControl != null) {
+            String label = (state & STATE_BIT_TANK) != 0 ? "TURRET" : "LOOK";
+            if (!label.equals(weaponControl.text[STATE_VEHICLE])) {
+                weaponControl.text[STATE_VEHICLE] = label;
+                postInvalidate();
+            }
+        }
 
         if (vehicle != inVehicle) {
             for (Control c : controls) {
@@ -1064,9 +1107,14 @@ public class TouchControlsView extends View {
         }
     }
 
+    /** A control's half width: the rocker is wider than a pill, for its arrows and name. */
+    private static float halfWidth(Control c, int state) {
+        return c.r[state] * (c.rocker ? 1.95f : c.pill ? 1.45f : 1f);
+    }
+
     private void drawShape(Canvas canvas, Control c, int state, Paint paint) {
-        if (c.pill) {
-            float halfW = c.r[state] * 1.45f;
+        float halfW = halfWidth(c, state);
+        if (c.pill || c.rocker) {
             pillRect.set(c.x[state] - halfW, c.y[state] - c.r[state],
                     c.x[state] + halfW, c.y[state] + c.r[state]);
             canvas.drawRoundRect(pillRect, c.r[state], c.r[state], paint);
@@ -1081,6 +1129,11 @@ public class TouchControlsView extends View {
      * the same image tinted pale green as on Android.
      */
     private void drawButton(Canvas canvas, Control c, int state, int a) {
+        if (c.rocker) {
+            drawRocker(canvas, c, state, a);
+            return;
+        }
+
         // a finger on the button shrinks it a little: the tint alone is easy to miss under
         // the thumb. A latched toggle (the aim lock) is not a finger and keeps its size.
         boolean held = c.pressed && c.pointerId != -1;
@@ -1096,7 +1149,7 @@ public class TouchControlsView extends View {
         Bitmap pressedImage = c.pressed ? image(textureName, "_pressed") : null;
 
         texturePaint.setColorFilter(c.pressed && pressedImage == null ? PRESSED_TINT : null);
-        float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
+        float halfW = halfWidth(c, state);
 
         if (baseImage != null)
             drawTexture(canvas, pressedImage != null ? pressedImage : baseImage, c.x[state],
@@ -1112,6 +1165,66 @@ public class TouchControlsView extends View {
         texturePaint.setColorFilter(null);
         if (held)
             canvas.restore();
+    }
+
+    /**
+     * The weapon rocker: a pill with an arrow on each end and the action's name between
+     * them. The side the finger holds turns green, like a held button, and crossing the
+     * middle changes sides without lifting the finger.
+     */
+    private void drawRocker(Canvas canvas, Control c, int state, int a) {
+        float r = c.r[state];
+        float halfW = halfWidth(c, state);
+        float cx = c.x[state];
+        float cy = c.y[state];
+
+        pillRect.set(cx - halfW, cy - r, cx + halfW, cy + r);
+        Bitmap baseImage = image(c.base[state]);
+        if (baseImage != null) {
+            // a texture from the player's controls folder, stretched across the pill
+            drawTexture(canvas, baseImage, cx, cy, halfW, r, 1f, a);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb((int) (a * (rockerSide != 0 ? 0.52f : 0.34f)), 16, 18, 22));
+            canvas.drawRoundRect(pillRect, r, r, fill);
+
+            border.setStyle(Paint.Style.STROKE);
+            border.setStrokeWidth(Math.max(2f, r * 0.07f));
+            border.setColor(Color.argb((int) (a * 0.88f), 235, 238, 240));
+            canvas.drawRoundRect(pillRect, r, r, border);
+        }
+
+        // the two directions, the held one in green
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(rockerSide == -1 ? Color.argb(a, 156, 204, 101)
+                : Color.argb((int) (a * 0.85f), 235, 238, 240));
+        arrowPath.reset();
+        arrowPath.moveTo(cx - halfW + r * 0.16f, cy);
+        arrowPath.lineTo(cx - halfW + r * 0.72f, cy - r * 0.45f);
+        arrowPath.lineTo(cx - halfW + r * 0.72f, cy + r * 0.45f);
+        arrowPath.close();
+        canvas.drawPath(arrowPath, fill);
+
+        fill.setColor(rockerSide == 1 ? Color.argb(a, 156, 204, 101)
+                : Color.argb((int) (a * 0.85f), 235, 238, 240));
+        arrowPath.reset();
+        arrowPath.moveTo(cx + halfW - r * 0.16f, cy);
+        arrowPath.lineTo(cx + halfW - r * 0.72f, cy - r * 0.45f);
+        arrowPath.lineTo(cx + halfW - r * 0.72f, cy + r * 0.45f);
+        arrowPath.close();
+        canvas.drawPath(arrowPath, fill);
+
+        // the action's name, sized to the room between the arrows
+        String label = c.text[state];
+        if (label != null) {
+            float maxWidth = (halfW - r * 0.80f) * 2f;
+            float size = Math.min(r * 0.62f, maxWidth / (0.60f * Math.max(1, label.length())));
+            labelPaint.setTextAlign(Paint.Align.CENTER);
+            labelPaint.setTextSize(Math.max(r * 0.34f, size));
+            labelPaint.setColor(Color.argb(a, 245, 247, 248));
+            Paint.FontMetrics f = labelPaint.getFontMetrics();
+            canvas.drawText(label, cx, cy - (f.ascent + f.descent) * 0.5f, labelPaint);
+        }
     }
 
     private void drawDefaultLook(Canvas canvas, Control c, int state, int a) {
@@ -1146,7 +1259,10 @@ public class TouchControlsView extends View {
     public boolean onTouchEvent(MotionEvent event) {
         // Dear ImGui's overlay: while it is open every touch is its mouse (one pointer), and
         // none of the pad's buttons or sticks see it
-        imguiOpen = nativeImGuiActive();
+        // one look at the overlay per gesture: a JNI call on every move would cost the
+        // touch thread more than the overlay's own polling does
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            imguiOpen = nativeImGuiActive();
         if (imguiOpen) {
             forwardToImGui(event);
             return true;
@@ -1318,15 +1434,25 @@ public class TouchControlsView extends View {
             return;
         }
 
+        // the weapon rocker: a drag left or right of where the finger lands holds L2 or R2.
+        // It is not a button: nothing is pressed until the finger crosses the threshold.
+        int state = stateIndex();
+        if (rockerPointer == -1 && weaponControl != null && visible(weaponControl)
+                && hitDistance(weaponControl, state, x, y) <= 1.10f) {
+            rockerPointer = id;
+            rockerAnchorX = x;
+            setRockerSide(0);
+            return;
+        }
+
         // a button under the finger, nearest first
         Control hit = null;
         float best = Float.MAX_VALUE;
-        int state = stateIndex();
         for (Control c : controls) {
-            if (!visible(c))
+            if (!visible(c) || c.rocker)
                 continue;
             float distance = hitDistance(c, state, x, y);
-            if (distance <= 1.15f && distance < best) {
+            if (distance <= 1.10f && distance < best) {
                 hit = c;
                 best = distance;
             }
@@ -1371,21 +1497,29 @@ public class TouchControlsView extends View {
     private static float hitDistance(Control c, int state, float x, float y) {
         float dx = x - c.x[state];
         float dy = y - c.y[state];
-        if (c.pill) {
-            float halfW = c.r[state] * 1.45f;
+        if (c.pill || c.rocker) {
+            float halfW = halfWidth(c, state);
             return Math.max(Math.abs(dx) / halfW, Math.abs(dy) / c.r[state]);
         }
         return (float) Math.hypot(dx, dy) / c.r[state];
     }
 
     private void pointerMove(MotionEvent event) {
+        // The phone batches several samples per frame. The camera takes every one of them,
+        // so a fast flick keeps the path the thumb drew instead of one jump per frame; the
+        // stick and the rocker only need where the finger is now.
+        int history = event.getHistorySize();
         for (int i = 0; i < event.getPointerCount(); i++) {
             int id = event.getPointerId(i);
             float x = event.getX(i);
             float y = event.getY(i);
-            if (id == stickPointer) {
+            if (id == rockerPointer) {
+                updateRocker(x);
+            } else if (id == stickPointer) {
                 updateStick(x, y);
             } else if (id == lookPointer) {
+                for (int h = 0; h < history; h++)
+                    trackLook(event.getHistoricalX(i, h), event.getHistoricalY(i, h));
                 trackLook(x, y);
             }
         }
@@ -1399,6 +1533,8 @@ public class TouchControlsView extends View {
                 c.pointerId = -1;
             }
         }
+        if (id == rockerPointer)
+            releaseRocker();
         if (id == stickPointer)
             releaseStick();
         if (id == lookPointer)
@@ -1417,6 +1553,8 @@ public class TouchControlsView extends View {
                 c.pointerId = -1;
             }
         }
+        if (rockerPointer != -1 && event.findPointerIndex(rockerPointer) == -1)
+            releaseRocker();
         if (stickPointer != -1 && event.findPointerIndex(stickPointer) == -1)
             releaseStick();
         if (lookPointer != -1 && event.findPointerIndex(lookPointer) == -1)
@@ -1446,9 +1584,93 @@ public class TouchControlsView extends View {
         setAxis(AXIS_RIGHT_Y, 0);
     }
 
-    /** A short system tap on a control, respecting the phone's touch-feedback setting. */
+    /** How far the finger must cross from where it landed before the rocker holds a side. */
+    private float rockerThreshold() {
+        return Math.max(20f, Math.min(getWidth(), getHeight()) * 0.024f);
+    }
+
+    /**
+     * The weapon rocker's drag: past the threshold the side under the finger is held, and
+     * coming back within a little more than half of it lets go. The hysteresis keeps a thumb
+     * resting near the edge from flickering between L2 and R2.
+     */
+    private void updateRocker(float x) {
+        float dx = x - rockerAnchorX;
+        float enter = rockerThreshold();
+        float leave = enter * 0.55f;
+        int side;
+        if (dx <= -enter)
+            side = -1;
+        else if (dx >= enter)
+            side = 1;
+        else if (rockerSide == -1 && dx < -leave)
+            side = -1;
+        else if (rockerSide == 1 && dx > leave)
+            side = 1;
+        else
+            side = 0;
+        setRockerSide(side);
+    }
+
+    /** Holds L2, R2 or neither for the rocker, with a tap when a side engages. */
+    private void setRockerSide(int side) {
+        if (side == rockerSide)
+            return;
+        if (rockerSide != 0)
+            setAxis(rockerSide < 0 ? AXIS_TRIGGER_LEFT : AXIS_TRIGGER_RIGHT, TRIGGER_RELEASED);
+        rockerSide = side;
+        rockerGeneration++;
+        if (side != 0) {
+            rockerSideAt = SystemClock.uptimeMillis();
+            setAxis(side < 0 ? AXIS_TRIGGER_LEFT : AXIS_TRIGGER_RIGHT, TRIGGER_PRESSED);
+            tapFeedback();
+        }
+        postInvalidate();
+    }
+
+    /**
+     * Lets the rocker go. On foot a press is one weapon cycle, read on the game's next
+     * frame; a flick that presses and lifts inside that frame would be lost, so a side
+     * held for less than a frame's time is released a moment later.
+     */
+    private void releaseRocker() {
+        rockerPointer = -1;
+        if (rockerSide != 0) {
+            long held = SystemClock.uptimeMillis() - rockerSideAt;
+            if (held < ROCKER_MIN_HOLD_MS) {
+                final int generation = rockerGeneration;
+                postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (rockerGeneration == generation)
+                            setRockerSide(0);
+                    }
+                }, ROCKER_MIN_HOLD_MS - held);
+                return;
+            }
+        }
+        setRockerSide(0);
+    }
+
+    /** A short tap on a control, in the launcher's chosen strength. */
     private void tapFeedback() {
-        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        switch (hapticMode) {
+            case HAPTIC_OFF:
+                return;
+            case HAPTIC_SYSTEM:
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                return;
+            default:
+                break;
+        }
+        if (vibrator == null || !vibrator.hasVibrator())
+            return;
+        int ms = hapticMode == HAPTIC_LIGHT ? 8 : hapticMode == HAPTIC_MEDIUM ? 12 : 18;
+        int amplitude = hapticMode == HAPTIC_LIGHT ? 70 : hapticMode == HAPTIC_MEDIUM ? 130 : 210;
+        if (Build.VERSION.SDK_INT >= 26)
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, amplitude));
+        else
+            vibrator.vibrate(ms);
     }
 
     private boolean press(Control c) {
@@ -1612,6 +1834,8 @@ public class TouchControlsView extends View {
                 c.pointerId = -1;
             }
         }
+        if (rockerPointer != -1)
+            releaseRocker();
         if (stickPointer != -1)
             releaseStick();
         if (lookPointer != -1)
@@ -1628,6 +1852,10 @@ public class TouchControlsView extends View {
         }
         releaseStick();
         releaseLook();
+        releaseRocker();
+        // a deferred rocker release must not run after everything is already up
+        rockerGeneration++;
+        rockerSide = 0;
         for (int d = 0; d < 4; d++)
             setMenuDirection(d, false);
         setAxis(AXIS_TRIGGER_LEFT, TRIGGER_RELEASED);
@@ -1755,7 +1983,7 @@ public class TouchControlsView extends View {
     }
 
     private static boolean editHandleHit(Control c, int state, float x, float y) {
-        float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
+        float halfW = halfWidth(c, state);
         float hx = c.x[state] + halfW * 0.85f;
         float hy = c.y[state] - c.r[state] * 0.85f;
         float half = editHandleHalf(c, state);
@@ -1950,7 +2178,7 @@ public class TouchControlsView extends View {
                     : Color.argb((int) (a * 0.55f), 235, 238, 240));
             drawShape(canvas, c, state, border);
             if (selected) {
-                float halfW = c.pill ? c.r[state] * 1.45f : c.r[state];
+                float halfW = halfWidth(c, state);
                 float hx = c.x[state] + halfW * 0.85f;
                 float hy = c.y[state] - c.r[state] * 0.85f;
                 float half = editHandleHalf(c, state);
