@@ -14,13 +14,13 @@ get_filename_component(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
 set(PORT_LINUX ${REPO_ROOT}/port/linux)
 
 if(NOT DEFINED GTASA_RW_INCLUDE)
-    set(GTASA_RW_INCLUDE
-        ${REPO_ROOT}/port/android/third_party/rw36/Graphics/rwsdk/include/d3d9)
+    # RenderWare 3.6's public headers (rwcore.h, rpworld.h ...): the repository's own
+    # (src/RenderWare/include, docs/renderware-headers.md), as the Linux port compiles the
+    # same sources. The deps zip's d3d9 set predates the merge and no longer matches them.
+    set(GTASA_RW_INCLUDE ${REPO_ROOT}/src/RenderWare/include)
 endif()
 if(NOT EXISTS ${GTASA_RW_INCLUDE}/rwcore.h)
-    message(FATAL_ERROR
-        "RenderWare 3.6 headers not found at ${GTASA_RW_INCLUDE}. "
-        "Run port/android/tools/fetch-rw36.sh first.")
+    message(FATAL_ERROR "RenderWare 3.6 headers not found at ${GTASA_RW_INCLUDE}.")
 endif()
 
 include(${PORT_LINUX}/platform-units.cmake)

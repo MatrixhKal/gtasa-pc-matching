@@ -483,7 +483,6 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125
 cd port/android
 sh tools/fetch-sdl2.sh
-sh tools/fetch-rw36.sh
 sh tools/fetch-eax.sh
 sh tools/fetch-openal.sh
 gradle assembleDebug

@@ -58,15 +58,6 @@ jobs:
       - name: Fetch Dear ImGui
         run: sh port/android/tools/fetch-imgui.sh
 
-      - name: Cache RenderWare headers
-        uses: actions/cache@v4
-        with:
-          path: port/android/third_party/rw36
-          key: rw36-${{ hashFiles('tools/deps-zip.sha256') }}
-
-      - name: Fetch RenderWare headers
-        run: sh port/android/tools/fetch-rw36.sh
-
       - name: Fetch EAX header
         run: sh port/android/tools/fetch-eax.sh
 
