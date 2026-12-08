@@ -1565,6 +1565,15 @@ static void HandleEvent(const PortEvent &event)
         break;
     case PORT_EVENT_RESIZE:
         if (bRWInitialised && event.x > 0 && event.y > 0) {
+            // Only a window of the game's own mode resizes the camera, as PC's WM_SIZE does (the mode change resizes
+            // the window at once). The renderer draws the mode's back buffer and scales it to the window, so the window
+            // is often another size: the desktop's full screen, or a phone's surface (SDL sends its size when the app
+            // comes back from Recents, and the camera was being resized to the panel's 2400x1080 while the mode stayed
+            // 1080x486: the image shifted and squashed). The camera keeps the mode's size; the blit scales it
+            RwVideoMode mode;
+            if (!RwEngineGetVideoModeInfo(&mode, RwEngineGetCurrentVideoMode()) || mode.width != event.x ||
+                mode.height != event.y)
+                break;
             RwRect rect = {0, 0, event.x, event.y};
             RsEventHandler(rsCAMERASIZE, &rect);
         }

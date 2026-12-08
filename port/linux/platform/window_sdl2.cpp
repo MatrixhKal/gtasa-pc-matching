@@ -1133,7 +1133,8 @@ bool PortWindowPollEvent(PortEvent *event)
                 // On desktop fullscreen the window size never changes,
                 // but on Android the system resizes the window to 0x0
                 // when the recent apps screen is opened. Ignore only
-                // the invalid 0x0 size and forward the real size.
+                // the invalid 0x0 size and forward the real size (the
+                // camera takes it only when it's the mode's, osw_linux.cpp).
                 if (windowFullScreen) {
                     if (sdl.window.data1 <= 0 || sdl.window.data2 <= 0)
                         break;
