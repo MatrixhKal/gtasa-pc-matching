@@ -103,7 +103,17 @@ jobs:
 
       - name: Build APK
         working-directory: port/android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: port/android/build.log
+          retention-days: 3
 
       - name: Verify SDL2 entry point
         run: |
