@@ -1033,6 +1033,25 @@ extern "C" void PortWindowSurfaceClean()
     __atomic_store_n(&windowSurfaceDirty, 0, __ATOMIC_SEQ_CST);
 }
 
+// Android: the activity's foreground state, from GameActivity (onResume/onPause and the window's
+// focus). The render queue's thread waits at the swap while it's false, so a loading screen's
+// fades and chunk loads stop with the app instead of running unseen, and the loading screen's
+// clock (win32.cpp's GetTickCount, through RsTimer) stops with them, so a load resumes where it
+// stopped instead of skipping its splashes.
+static volatile int windowForeground = 1;
+
+extern "C" void PortWindowSetForeground(int foreground)
+{
+    // the clock first: on a resume the game may read it as soon as the queue's thread wakes
+    PortClockSetPaused(foreground == 0);
+    __atomic_store_n(&windowForeground, foreground != 0, __ATOMIC_SEQ_CST);
+}
+
+extern "C" int PortWindowForeground(void)
+{
+    return __atomic_load_n(&windowForeground, __ATOMIC_SEQ_CST) != 0;
+}
+
 void PortWindowDestroy()
 {
 #if defined(GTASA_IMGUI)

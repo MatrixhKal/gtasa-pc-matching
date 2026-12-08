@@ -59,6 +59,11 @@ extern unsigned PortWindowGetFps(void);
  * bind the GL context to it. Without that the first frame back is black. */
 extern void PortWindowSurfaceReady(void);
 
+/* The activity's foreground state (platform/window_sdl2.cpp): the game waits at the swap while
+ * it's in the background, so a loading screen's fades and chunk loads stop with the app instead
+ * of running unseen and being over by the time it's back. */
+extern void PortWindowSetForeground(int foreground);
+
 JNIEXPORT jint JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeFps(JNIEnv *env, jclass clazz)
 {
     (void)env;
@@ -71,6 +76,14 @@ JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeSurfaceReady(J
     (void)env;
     (void)clazz;
     PortWindowSurfaceReady();
+}
+
+JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeAppForeground(JNIEnv *env, jclass clazz,
+                                                                                jboolean foreground)
+{
+    (void)env;
+    (void)clazz;
+    PortWindowSetForeground(foreground ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_GameActivity_nativeMissionRetry(JNIEnv *env, jclass clazz)

@@ -481,6 +481,7 @@ void *WatchdogMain(void *)
     int automatic = 0;
     bool stalled = false;
     unsigned long long stallStart = 0;
+    unsigned long long notBefore = 0;  // the last check the app was away: a beat before it isn't a stall
     for (;;) {
         struct timespec until;
         clock_gettime(CLOCK_REALTIME, &until);
@@ -491,11 +492,24 @@ void *WatchdogMain(void *)
             demanded = 0;
             Report("asked for (SIGQUIT or SIGUSR1)");
         }
+        // While the app is in the background the main thread waits at the swap by design (rwmbr_gl.cpp's
+        // OS_ScreenSwapBuffers): not a hang, and the time away doesn't count as a stall once it's back
+        if (!PortWindowForeground()) {
+            stalled = false;
+            notBefore = PortNanoseconds();
+            continue;
+        }
         if (!hangNs || !__atomic_load_n(&lastBeat, __ATOMIC_ACQUIRE) || __atomic_load_n(&userWaits, __ATOMIC_ACQUIRE))
             continue;
         // the beat first: one after the clock is read would be ahead of it
         unsigned long long beat = __atomic_load_n(&lastBeat, __ATOMIC_ACQUIRE);
         unsigned long long now = PortNanoseconds();
+        if (notBefore) {
+            if (beat < notBefore)
+                beat = notBefore;  // the main thread resumes at the swap: count a stall from there
+            else
+                notBefore = 0;
+        }
         if (!stalled && now - beat >= hangNs) {
             stalled = true;
             stallStart = beat;

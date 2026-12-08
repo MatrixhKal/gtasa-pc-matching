@@ -21,6 +21,7 @@
 #include "../../platform/platform.h"
 #include "../../platform/imgui_overlay.h"
 #include "../OSWrapper/OS_BASE/OS/OSSystem.h"
+#include "../OSWrapper/OS_BASE/OS/OSThread.h"
 #include "fxaa_glsl.h"
 #include "renderer_glue.h"
 
@@ -559,6 +560,13 @@ extern "C" void PortWindowSurfaceClean();
 void OS_ScreenSwapBuffers()
 {
 #if defined(__ANDROID__)
+    // While the activity is in the background the game waits here, at the end of the frame. The
+    // loading screens' fades and chunk loads draw through the swap, so without this they run
+    // unseen and are over by the time the app is back. The flag is the activity's own
+    // (PortWindowSetForeground): this is the render queue's thread, and the main thread waits on
+    // it, so neither can pump SDL's focus event to learn it.
+    while (!PortWindowForeground())
+        OS_ThreadSleep(16000);
     // The SurfaceView's EGL surface is new after the app returns from the background: the
     // context lives on this thread, so it must be made current against the new surface here,
     // before the frame is blitted into the window. GameActivity's surface sets the flag; it is

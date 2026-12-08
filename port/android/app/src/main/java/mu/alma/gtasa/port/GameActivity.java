@@ -122,6 +122,9 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // the game waits at the swap while the app is away: back now, so a load resumes
+        // where it stopped (setAppForeground, below)
+        setAppForeground(true);
         fpsHandler.removeCallbacks(fpsUpdate);
         if (fpsView != null)
             fpsHandler.post(fpsUpdate);
@@ -129,10 +132,22 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onPause() {
+        // before the activity is torn down: the game stops at the end of the frame it's
+        // drawing instead of loading or fading unseen
+        setAppForeground(false);
         fpsHandler.removeCallbacks(fpsUpdate);
         if (controls != null)
             controls.releaseAll();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        // SDLActivity.onDestroy sends the quit event and joins the game thread; while the app
+        // is away the game waits at the swap, so let it run to that event first, or the join
+        // waits on a frame that never ends
+        setAppForeground(true);
+        super.onDestroy();
     }
 
     /**
@@ -218,9 +233,25 @@ public class GameActivity extends SDLActivity {
     /** The SurfaceView has an EGL surface again: the render thread re-binds the context to it. */
     private static native void nativeSurfaceReady();
 
+    /**
+     * The app's foreground state: while it's false the game waits at the end of the frame, so
+     * the loading screens' fades and chunk loads stop with it (their clock stops too) instead
+     * of running unseen and skipping when it's back.
+     */
+    private static native void nativeAppForeground(boolean foreground);
+
+    /** The native side isn't there when the game's libraries failed to load (SDLActivity's error). */
+    private static void setAppForeground(boolean foreground) {
+        if (!SDLActivity.mBrokenLibraries)
+            nativeAppForeground(foreground);
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        // the notification shade and the system's dialogs take the focus without pausing the
+        // activity: the game stops too
+        setAppForeground(hasFocus);
         if (!hasFocus && controls != null)
             controls.releaseAll();
     }
