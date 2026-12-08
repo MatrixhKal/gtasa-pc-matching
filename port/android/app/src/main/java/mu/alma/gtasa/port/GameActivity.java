@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.app.AlertDialog;
-import android.view.Display;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
 import android.view.ViewGroup;
@@ -47,7 +46,6 @@ public class GameActivity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        requestDisplayRate(60f);
 
         SharedPreferences prefs = getSharedPreferences(LauncherSettings.PREFS, MODE_PRIVATE);
         if (mLayout != null && prefs.getBoolean(LauncherSettings.KEY_CONTROLS, true)) {
@@ -125,45 +123,10 @@ public class GameActivity extends SDLActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    /**
-     * The panel runs at 90 or 120 Hz and Android picks its rate for an app that doesn't ask: a game paced at 60 is then
-     * held for one refresh and then two, which a camera move shows as a stutter while the frame counter reads 60. Ask
-     * for 60: the loop's limit is 60 (the port's default), and each frame lands on a refresh of its own.
-     */
-    private void requestDisplayRate(float hz) {
-        WindowManager.LayoutParams params = getWindow().getAttributes();
-        params.preferredRefreshRate = hz;
-        // And the display's mode at that rate, where the panel has one: a phone that offers 90 and 60 Hz switches to 60
-        // for the window (API 23), and a 60-paced loop then lands every frame on a refresh of its own. preferredRefreshRate
-        // alone is a hint the compositor may keep at 90 with a frame-rate vote.
-        Display display = getWindowManager().getDefaultDisplay();
-        Display.Mode[] modes = null;
-        try {
-            modes = display.getSupportedModes();
-        } catch (RuntimeException ignored) {
-            modes = null;  // a display that doesn't say
-        }
-        if (modes != null) {
-            int best = -1;
-            float bestDelta = 3.5f;  // half a frame either way
-            for (Display.Mode mode : modes) {
-                float delta = Math.abs(mode.getRefreshRate() - hz);
-                if (delta < bestDelta) {
-                    bestDelta = delta;
-                    best = mode.getModeId();
-                }
-            }
-            if (best >= 0)
-                params.preferredDisplayModeId = best;
-        }
-        getWindow().setAttributes(params);
-    }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // the surface comes back with its own rate: ask again for the display's
-        requestDisplayRate(60f);
         // the game waits at the swap while the app is away: back now, so a load resumes
         // where it stopped (setAppForeground, below)
         setAppForeground(true);

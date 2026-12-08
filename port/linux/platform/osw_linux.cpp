@@ -274,6 +274,8 @@ static int32 FrameLimitInUse()
     return limit;
 }
 
+static RwUInt32 PlayFlipFlags();  // below: the flip outside the loading screens
+
 // osw.cpp's WaitForFrameLimit (#4932, GTA_FIXES), on CLOCK_MONOTONIC: each frame starts 1000 / limit ms after the one
 // before, sleeping to the last millisecond or two and spinning through those; a frame late by more than a frame
 // starts the count again; uncapped, no wait
@@ -286,6 +288,16 @@ static void WaitForFrameLimit()
         next = 0;
         return;
     }
+#if defined(__ANDROID__)
+    // The play flip waits for the panel (PlayFlipFlags): the swap returns at a refresh, so the frames already start on
+    // the panel's beat, and a sleep here would only push the next swap past the refresh it was due at (1.4.0 waited
+    // both: 33-39 where the panel is 60). While it waits, the panel is the limit, and a menu choice below the refresh
+    // presents at the refresh; "off" has no wait here and takes the time-based limit below
+    if (PlayFlipFlags() & rwRASTERFLIPWAITVSYNC) {
+        next = 0;
+        return;
+    }
+#endif
     unsigned long long period = 1000000000ull / limit;
     unsigned long long now = PortNanoseconds();
     if (next == 0 || (long long)(now - next) > (long long)period)
@@ -331,13 +343,14 @@ static bool AllowTearingSetting()
 static RwUInt32 PlayFlipFlags()
 {
 #if defined(__ANDROID__)
-    // A phone's surface presents through the compositor's buffer queue, and EGL has no adaptive swap: interval 1 asks
-    // for the panel's refresh, so a frame that misses 16.7 ms by a hair waits for the next refresh and lands at 30 fps
-    // where the branch showed 58-60 (the sa_modern merge put the flip in play under vsync for the first time: 60 to
-    // 33-39 on the port's phone, where the frame crossed the deadline). The branch always presented play without
-    // vsync, the limit kept by WaitForFrameLimit, and it stays that way; the loading screens' flip above still waits
-    // for the refresh.
-    return 0;
+    // A phone's surface presents through the compositor's buffer queue. Without the wait, a steady 60 presents drift
+    // against the panel: one frame shows for two refreshes and the next for none (the counter still reads 60, the
+    // camera judders). EGL has no adaptive swap, so interval 1 waits for the panel's refresh, every frame on a refresh
+    // of its own. The frame limit is the flip's, not a sleep's: WaitForFrameLimit leaves the pacing to the refresh
+    // while this waits, so a frame that finishes early still goes out at the next refresh instead of waiting one more
+    // (1.4.0 waited both and ran 33-39). "Off" (0) presents without the wait, as the branch always did, for the least
+    // latency
+    return FrameLimitInUse() > 0 ? rwRASTERFLIPWAITVSYNC : 0;
 #else
     static int chosen = -1;  // 0, 1, 2 (auto), 3 (AllowTearing)
     static RwUInt32 traced = 0xffffffff;
@@ -418,8 +431,8 @@ void psCameraShowRaster(RwCamera *camera)
     // what was read waits in SDL's queue for MessageLoop, as Windows' messages wait for PeekMessage
     PortWindowKeepAlive("a frame's present");
     PortHangBeat();
-    // the limit is kept by WaitForFrameLimit (#4932); the loading screens wait for the refresh as on PC, and play
-    // presents as PlayFlipFlags says, never tearing
+    // the limit is kept by WaitForFrameLimit (#4932) or by the panel's refresh where the flip waits for it; the loading
+    // screens wait for the refresh as on PC, and play presents as PlayFlipFlags says, never tearing
     if (CLoadingScreen::IsActive())
         RwCameraShowRaster(camera, PSGLOBAL(m_field0), rwRASTERFLIPWAITVSYNC);
     else
