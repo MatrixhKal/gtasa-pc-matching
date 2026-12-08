@@ -244,11 +244,36 @@ BOOL WINAPI QueryPerformanceFrequency(LARGE_INTEGER *frequency)
     return TRUE;
 }
 
-DWORD WINAPI GetTickCount(void)
+// The time the app was in the background, which GetTickCount (RsTimer, the loading screens' clock) doesn't count: a
+// load's splash timers and fades stop with the game (platform.h's PortClockSetPaused, called from
+// PortWindowSetForeground when the activity pauses and resumes). The setter runs on the Java thread, GetTickCount on
+// the game's thread
+namespace {
+
+// guarded: the setter is the Java thread and GetTickCount the game's, and the two values move together
+pthread_mutex_t clockLock = PTHREAD_MUTEX_INITIALIZER;
+bool clockPaused;
+unsigned long long clockAwaySince;  // ns on CLOCK_MONOTONIC, while paused
+unsigned long long clockAway;       // ns in all
+
+unsigned long long MonotonicNanoseconds()
 {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (DWORD)(now.tv_sec * 1000ULL + now.tv_nsec / 1000000);
+    return (unsigned long long)now.tv_sec * 1000000000ULL + now.tv_nsec;
+}
+
+}  // namespace
+
+DWORD WINAPI GetTickCount(void)
+{
+    pthread_mutex_lock(&clockLock);
+    unsigned long long now = MonotonicNanoseconds();
+    unsigned long long away = clockAway;
+    if (clockPaused)
+        away += now - clockAwaySince;
+    pthread_mutex_unlock(&clockLock);
+    return (DWORD)((now - away) / 1000000ULL);
 }
 
 void WINAPI GetLocalTime(LPSYSTEMTIME result)
@@ -748,3 +773,20 @@ int gtasa_chdir(const char *path) { return chdir(ResolvePath(path).c_str()); }
 int gtasa_mkdir(const char *path, mode_t mode) { return mkdir(ResolvePath(path).c_str(), mode); }
 
 }  // extern "C"
+
+// The loading screens' clock pause (platform.h): the calls above are the Win32 subset's, C linkage, and this is the
+// port's own. The state it guards is the namespace above
+void PortClockSetPaused(bool paused)
+{
+    pthread_mutex_lock(&clockLock);
+    if (paused) {
+        if (!clockPaused) {
+            clockPaused = true;
+            clockAwaySince = MonotonicNanoseconds();
+        }
+    } else if (clockPaused) {
+        clockAway += MonotonicNanoseconds() - clockAwaySince;
+        clockPaused = false;
+    }
+    pthread_mutex_unlock(&clockLock);
+}

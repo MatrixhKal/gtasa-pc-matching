@@ -38,6 +38,11 @@ extern unsigned long long portRateCdWait, portRateCdBytes;
 extern unsigned portRateCdReads;
 unsigned long long PortNanoseconds();
 
+// The clock's pause (win32.cpp's GetTickCount, which the loading screens read through RsTimer): while paused the time
+// doesn't count, so a load resumes where it stopped instead of skipping its splashes. Set with
+// PortWindowSetForeground, from the activity's own lifecycle
+void PortClockSetPaused(bool paused);
+
 // ---- the hang watchdog (hang_watchdog.cpp, #4843; docs/linux-port.md, "If the game hangs") ----
 
 // Started by main once the folders are known: a report of every thread when the main thread has made no progress for
@@ -125,6 +130,18 @@ bool PortWindowPollEvent(PortEvent *event);
 // (Wayland's xdg_wm_base ping, X11's _NET_WM_PING) and the desktop doesn't call it not responding (#4742). WHERE names
 // the caller for $GTASA_PORT_TRACE's long gaps. Does nothing on another thread
 void PortWindowKeepAlive(const char *where);
+// Android: the activity's foreground state, from GameActivity (onResume/onPause and the window's focus). The render
+// queue's thread waits at the swap while it's 0 (renderer/glue/rwmbr_gl.cpp), so a loading screen's fades and chunk
+// loads stop with the app instead of running unseen, and the loading screen's clock stops with it
+// (PortClockSetPaused). C linkage: the Android entry point, main.c, sets it through JNI
+#if defined(__cplusplus)
+extern "C"
+#endif
+void PortWindowSetForeground(int foreground);
+#if defined(__cplusplus)
+extern "C"
+#endif
+int PortWindowForeground(void);
 void PortWindowWarpMouse(int x, int y);
 void PortWindowShowCursor(bool show);
 void PortWindowGetMouseState(PortMouseState *state);
