@@ -3,13 +3,12 @@ package mu.alma.gtasa.port;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.app.AlertDialog;
+import android.view.Display;
 import android.view.KeyEvent;
-import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -134,9 +133,30 @@ public class GameActivity extends SDLActivity {
     private void requestDisplayRate(float hz) {
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.preferredRefreshRate = hz;
+        // And the display's mode at that rate, where the panel has one: a phone that offers 90 and 60 Hz switches to 60
+        // for the window (API 23), and a 60-paced loop then lands every frame on a refresh of its own. preferredRefreshRate
+        // alone is a hint the compositor may keep at 90 with a frame-rate vote.
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode[] modes = null;
+        try {
+            modes = display.getSupportedModes();
+        } catch (RuntimeException ignored) {
+            modes = null;  // a display that doesn't say
+        }
+        if (modes != null) {
+            int best = -1;
+            float bestDelta = 3.5f;  // half a frame either way
+            for (Display.Mode mode : modes) {
+                float delta = Math.abs(mode.getRefreshRate() - hz);
+                if (delta < bestDelta) {
+                    bestDelta = delta;
+                    best = mode.getModeId();
+                }
+            }
+            if (best >= 0)
+                params.preferredDisplayModeId = best;
+        }
         getWindow().setAttributes(params);
-        if (Build.VERSION.SDK_INT >= 30)
-            getWindow().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
     }
 
     @Override
