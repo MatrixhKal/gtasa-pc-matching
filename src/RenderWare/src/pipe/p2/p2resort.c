@@ -191,7 +191,7 @@ void _rx_rxRadixExchangeSort(void *elements, RwUInt32 numElements, RwUInt32 elem
             RwUInt32 i;
             RwUInt32 minKeyIndex, minKey;
 
-            i = 4;
+            i = RXRADIXSORTMINPARTITION - 1;
             if (numElements - 1 < i)
             {
                 i = numElements - 1;

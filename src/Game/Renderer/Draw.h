@@ -10,6 +10,11 @@
 #define INITIAL_FOV 120.0f  // real name unknown
 #define INITIAL_LOD_DISTANCE 500.0f  // real name unknown
 
+// CDraw::CalculateAspectRatio's wide screen (the menu's option), and the camera's wide screen borders on a 4:3 screen.
+// Real names unknown: Android has the literals
+#define WIDESCREEN_ASPECTRATIO (16.0f / 9.0f)  // real name unknown
+#define WIDESCREEN_BORDERS_ASPECTRATIO (5.0f / 4.0f)  // real name unknown
+
 class CDraw
 {
 protected:

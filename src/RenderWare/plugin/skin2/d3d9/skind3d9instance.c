@@ -1,7 +1,7 @@
 #include <string.h>
 
 /* Direct3D 9 first, so that rwcore.h gives the driver's macros */
-#include "../../../../../deps/dx90bsdk/sdk/Include/d3d9.h"
+#include <d3d9.h>
 #include <rwcore.h>
 #include <rpworld.h>
 #include <rpskin.h>
@@ -18,7 +18,7 @@
    Its bare numbers are D3D9's: a stride grows by the chosen type's size (8 bytes for USHORT4N and SHORT4N, 4 for
    UBYTE4N, D3DCOLOR and DEC3N), three weights fit DEC3N's three fields, a triangle list has 3 indices a triangle, the
    declarations have room for 18 elements and indexRemap one byte-sized entry for each of the 255 bone indices a byte
-   holds */
+   holds (#4452) */
 
 /* d3d9raster.c's (the game's copy) and D3D9pipe.c's */
 #include "../../../driver/d3d9/d3d9raster.h"

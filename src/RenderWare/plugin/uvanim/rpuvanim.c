@@ -1,11 +1,9 @@
 #include <string.h>
-#if defined(GTA_PORT)
 #include <stddef.h>  /* offsetof */
-#endif
 
 #include <rwcore.h>
 #include <rpworld.h>
-#include "RenderWare/tool/anim/rtanim.h"
+#include <rtanim.h>
 #include <rpmatfx.h>
 #include <rpuvanim.h>
 
@@ -575,7 +573,6 @@ RpMaterial *RpMaterialUVAnimApplyUpdate(RpMaterial *material)
                                 }
                                 else if (keyFrameApplyCB == RpUVAnimParamKeyFrameApply)
                                 {
-#if defined(GTA_PORT)
                                     /* the SDK's macro reads the interpolated frame as an RpUVAnimKeyFrame, whose data
                                        is at the same offset only with 4-byte pointers: it is given the address that
                                        puts its data on the interpolated frame's (#4719) */
@@ -584,10 +581,6 @@ RpMaterial *RpMaterialUVAnimApplyUpdate(RpMaterial *material)
                                         (RwUInt8 *)nodeInterpFrame + offsetof(RpUVAnimInterpFrame, data) -
                                             offsetof(RpUVAnimKeyFrame, data),
                                         &rpUVAnimPivot, &rpUVAnimInvPivot);
-#else
-                                    RpUVAnimParamKeyFrameToMatrixMacro(&interpMatrix, nodeInterpFrame, &rpUVAnimPivot,
-                                                                       &rpUVAnimInvPivot);
-#endif
                                 }
                                 else
                                     keyFrameApplyCB(&interpMatrix, nodeInterpFrame);

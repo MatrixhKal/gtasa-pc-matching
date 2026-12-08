@@ -3,6 +3,16 @@
 
 #include "../Core/dma.h"
 
+// The shopping tables' sizes: the prices of the section loaded, the price modifiers the script sets, the loaded shop's
+// name and items, and the buyable items LoadStats reads (their keys, stat changes and bought flags); a price's name tag
+// is a text key. Real names unknown: Android has the literals
+#define SHOPPING_MAX_PRICES 300  // real name unknown
+#define SHOPPING_MAX_PRICE_MODIFIERS 20  // real name unknown
+#define SHOPPING_SHOP_NAME_SIZE 24  // real name unknown
+#define SHOPPING_MAX_ITEMS_IN_SHOP 300  // real name unknown
+#define SHOPPING_MAX_BUYABLE_ITEMS 560  // real name unknown
+#define SHOPPING_NAME_TAG_SIZE 8  // real name unknown
+
 class CMultiBuilding;
 class CVehicle;
 
@@ -53,10 +63,10 @@ public:
                 int32 extra2;
             } general;
         };
-        char nameTag[8];
+        char nameTag[SHOPPING_NAME_TAG_SIZE];
     } ItemPrice;
 private:
-    static CShopping::ItemPrice ms_prices[300];
+    static CShopping::ItemPrice ms_prices[SHOPPING_MAX_PRICES];
     static int32 ms_numPriceModifiers;
 public:
     typedef struct
@@ -65,14 +75,14 @@ public:
         uint32 price;
     } PriceModifier;
 private:
-    static CShopping::PriceModifier ms_priceModifiers[20];
+    static CShopping::PriceModifier ms_priceModifiers[SHOPPING_MAX_PRICE_MODIFIERS];
     static int32 ms_shopType;
-    static char ms_shopLoaded[24];
+    static char ms_shopLoaded[SHOPPING_SHOP_NAME_SIZE];
     static int32 ms_numItemsInShop;
-    static uint32 ms_shopContents[300];
+    static uint32 ms_shopContents[SHOPPING_MAX_ITEMS_IN_SHOP];
     static const char *ms_sectionNames[];
     static uint32 ms_numBuyableItems;
-    static uint32 ms_keys[560];
+    static uint32 ms_keys[SHOPPING_MAX_BUYABLE_ITEMS];
 public:
     typedef struct
     {
@@ -82,8 +92,8 @@ public:
         int8 stat2Change;
     } StatModifier;
 private:
-    static CShopping::StatModifier ms_statModifiers[560];
-    static bool ms_bHasBought[560];
+    static CShopping::StatModifier ms_statModifiers[SHOPPING_MAX_BUYABLE_ITEMS];
+    static bool ms_bHasBought[SHOPPING_MAX_BUYABLE_ITEMS];
 public:
     static void Init();
     static void ShutdownForRestart();

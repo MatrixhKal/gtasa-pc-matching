@@ -8,7 +8,7 @@
 typedef struct
 {
     int32 nCarIndex;
-    char szNumPlate[9];
+    char szNumPlate[9];  // the plate's text and its 0: VehicleModelInfo.h's CARPLATE_TEXT_LENGTH + 1 (#4452)
 } TSpecialPlate;
 
 class CSpecialPlateHandler
@@ -58,6 +58,14 @@ public:
 #define CARGEN_BOAT_RANGE 240.0f  // real name unknown
 #define CARGEN_RANGE 160.0f  // real name unknown
 #define CARGEN_LOW_PRIORITY_MARGIN 20.0f  // real name unknown
+// DoInternalProcessing: a tractor or combine by day drives off along the nearest road node within this distance, at
+// this cruise speed; CheckForBlockage looks at this many objects; CreateCarGenerator takes the vehicle models from
+// MODEL_LANDSTAL to this one, past the last (the 630 of VehicleModelInfo.h's VEHICLE_REMAP_SEARCH_LAST_MODEL). Real
+// names unknown: Android has the literals
+#define CARGEN_FARM_VEHICLE_NODE_RANGE 20.0f  // real name unknown
+#define CARGEN_FARM_VEHICLE_CRUISE_SPEED 7  // real name unknown
+#define CARGEN_MAX_BLOCKING_OBJECTS 8  // real name unknown
+#define CARGEN_LAST_VEHICLE_MODEL 630  // real name unknown
 
 class CCarGenerator
 {
@@ -91,7 +99,9 @@ class CCarGenerator
 public:
     float GetRot() { return rot * ((2.0f * PI) / CARGEN_ROT_STEPS); }
     // PC's has no while (Radians < 0) loop: 6f2c30 is only the multiply
-    void SetRot(float Radians) { rot = (UInt8)(Radians * (CARGEN_ROT_STEPS / (2.0f * PI))); }
+    // the ports (#4427, ubG): PC's low bits of __ftol2's 64-bit integer (dma.h's ClFtol); a negative heading (down to
+    // -64) wraps into the byte, where arm64 makes it 0
+    void SetRot(float Radians) { rot = (UInt8)ClFtol(Radians * (CARGEN_ROT_STEPS / (2.0f * PI))); }
     float GetX() { return (nX / CARGEN_COORD_SCALE); }
     float GetY() { return (nY / CARGEN_COORD_SCALE); }
     float GetZ() { return (nZ / CARGEN_COORD_SCALE); }

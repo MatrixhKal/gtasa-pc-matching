@@ -590,7 +590,9 @@ private:
         RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)TRUE);
         RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)TRUE);
         RwCameraEndUpdate(camera);
-        RwCameraShowRaster(camera, (void *)owner, 0);
+        // at the refresh, as the game's own frames (osw_linux.cpp's PlayFlipFlags): never torn. A movie's 25 or 30
+        // frames a second are below any display's refresh, so the flip doesn't hold the next frame back
+        RwCameraShowRaster(camera, (void *)owner, rwRASTERFLIPWAITVSYNC);
     }
 };
 

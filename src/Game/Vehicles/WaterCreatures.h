@@ -90,6 +90,13 @@ public:
 #define WATER_CREATURE_SCARED_BURST_MAX_TIME 4500  // real name unknown
 #define WATER_CREATURE_RANDOM_BURST_MIN_TIME 1000  // real name unknown
 #define WATER_CREATURE_RANDOM_BURST_MAX_TIME 2500  // real name unknown
+// how much faster a burst makes a creature, in tenths of its speed (m_speedBurstMult), and a colliding one's chance
+// of a burst each update, out of 1000. Real names unknown: Android has the literals
+#define WATER_CREATURE_SCARED_BURST_MIN_MULT 35  // real name unknown
+#define WATER_CREATURE_SCARED_BURST_MAX_MULT 50  // real name unknown
+#define WATER_CREATURE_RANDOM_BURST_CHANCE 8  // real name unknown
+#define WATER_CREATURE_RANDOM_BURST_MIN_MULT 5  // real name unknown
+#define WATER_CREATURE_RANDOM_BURST_MAX_MULT 15  // real name unknown
 
 class WaterCreatureManager_c
 {

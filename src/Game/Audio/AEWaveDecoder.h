@@ -6,6 +6,8 @@
 
 class CAEDataStream;
 
+// #4452: the chunk tags' 4 characters ("RIFF", "WAVE", "fmt ", "data")
+
 typedef struct
 {
     BYTE RIFF[4];

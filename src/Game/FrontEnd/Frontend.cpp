@@ -577,7 +577,13 @@ void CMenuManager::DrawBackground()
 
         static int anim_x = 320;
         static int dir = -1;
-        if (FLASH_EVERY_N_FRAME(4))
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The bar moved a pixel a
+        // frame while FLASH_EVERY_N_FRAME's bit is on, so it crossed in 8 s at 25 fps and 0.7 s at 300. Here it moves
+        // once a frame that starts a new FLASH_FRAME_MS, one of PC's 25 fps frames, so at 25 fps nothing changes
+        static UInt32 LastScanStep;
+        bool8 bScanStep = GETTIMEINMILLISECONDS() / FLASH_FRAME_MS != LastScanStep / FLASH_FRAME_MS;
+        LastScanStep = GETTIMEINMILLISECONDS();
+        if (FLASH_EVERY_N_FRAME(4) && bScanStep)
         {
             anim_x -= dir;
             if (anim_x >= 370)
@@ -659,6 +665,26 @@ void CMenuManager::DrawBackground()
     }
 }
 
+// A fix of PC's own (#5525): the Mouse Sensitivity slider reaches finer steps for a high-DPI mouse. The camera turns a
+// fixed angle for each count the mouse reports, 2.5 x FOV / 80 x m_fMouseAccelHorzntl radians (0.31 degrees at the
+// default 0.0025): measured on the port, every frame's turn was exactly its counts times that, so a smooth movement
+// showed on screen as steps of a count, about 15 pixels on a 4K screen (7.5 at 1080p). The only way to smaller steps
+// for the same hand movement is a mouse with more counts per inch (DPI) and a lower sensitivity, but PC's slider went
+// down in 15 equal steps of MAX_HORIZ_MOUSE_ACCEL / 15 to MIN_HORIZONTAL_ACCEL, an eighth of the default: it couldn't
+// halve or quarter the default, so a mouse at twice or four times the DPI couldn't be given the same turn per inch,
+// and nothing below an eighth was there for one at more. Its 16 places are now 2^(1/3) apart (each a bar of the
+// slider), up to PC's highest, so three places down halve the speed and the lowest is a sixteenth of the default
+// (MAX_HORIZ_MOUSE_ACCEL / 32, 0.02 degrees a count). The default, PC's highest and the turn at any speed are PC's;
+// gta_sa.set keeps the speed as PC's float, and a value from PC between two places stays as it is until the slider
+// is moved. The slider shows the default at 13 bars (PC's 8)
+//
+// the fix's own: the slider's place (0 to MOUSE_ACCEL_SLIDER_POSITIONS - 1) of a mouse speed, fractional between two
+static float MouseAccelSliderPosition(float Accel)
+{
+    return (MOUSE_ACCEL_SLIDER_POSITIONS - 1) +
+           MOUSE_ACCEL_STEPS_PER_DOUBLING * CMaths::Log10(Accel / MAX_HORIZ_MOUSE_ACCEL) / CMaths::Log10(2.0f);
+}
+
 // Android's, with PC's sizes and options: PC draws the stats, brief and radio screens from here, its save slots are
 // OptionLoop - 1 with no cloud slots, and it has the brightness slider, the resolution and the PC's controls
 void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
@@ -676,16 +702,11 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
     CFont::SetBackground(false, false);
     CFont::SetProportional(true);
     CFont::SetOrientation(FO_LEFT);
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the menus' text wraps scale to the resolution. PC keeps a 10-pixel
     // margin at each side (40 at the right under a subtitle) at every resolution, where the menus are laid out
     // on the 640-wide screen and scaled (StretchX), so at a higher resolution the lines ran nearer the edges
     CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
     CFont::SetRightJustifyWrap(StretchX(10.0f));
-#else
-    CFont::SetWrapx(RsGlobal.screenWidth - 10);
-    CFont::SetRightJustifyWrap(10.0f);
-#endif
     CFont::SetCentreSize(RsGlobal.screenWidth);
 
     switch (CurrentScreen)
@@ -718,12 +739,8 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
 
     if (aScreens[CurrentScreen].m_aEntries[0].m_nAction == MENU_SUBTITLE)
     {
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the subtitle's wrap scales to the resolution, as above
         CFont::SetWrapx(RsGlobal.screenWidth - StretchX(40.0f));
-#else
-        CFont::SetWrapx(RsGlobal.screenWidth - 40);
-#endif
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
         CFont::SetScaleLang(StretchX(0.7f * 0.7f), StretchY(1.2f));
         CFont::SetOrientation(FO_LEFT);
@@ -772,14 +789,9 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
             break;
         }
         CFont::PrintString(StretchX(MENU_SUBTITLE_X), StretchY(MENU_SUBTITLE_Y), pMainString);
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the wraps scale to the resolution, as above
         CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
         CFont::SetRightJustifyWrap(StretchX(10.0f));
-#else
-        CFont::SetWrapx(RsGlobal.screenWidth - 10);
-        CFont::SetRightJustifyWrap(10.0f);
-#endif
     }
 
     if (CurrentScreen == SCR_CONTROLLER_REDEFINE)
@@ -1030,7 +1042,6 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 }
                 break;
             case MENUOPT_ONOFF_FRAME:
-#if defined(GTA_FIXES)
             {
                 // the frame limit (#4932, Frontend_PC.cpp): its number, or uncapped as PC's limiter off, FEM_OFF (no
                 // new text, so every language has it)
@@ -1046,13 +1057,6 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                     pExtraString = TheText.Get("FEM_OFF");
                 break;
             }
-#else
-                if (m_PrefsFrameLimiter)
-                    pExtraString = TheText.Get("FEM_ON");
-                else
-                    pExtraString = TheText.Get("FEM_OFF");
-                break;
-#endif
             case MENUOPT_ONOFF_MIPMAP:
                 if (m_PrefsMipMap)
                     pExtraString = TheText.Get("FEM_ON");
@@ -1148,16 +1152,12 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 RwChar *pStr = (RwChar *)CMemoryMgr::Calloc(100, 1, 0);
                 if (m_PrefsAntiAliasingDisp > 1)
                 {
-#if defined(GTA_PORT)
                     // the port's levels after PC's (Frontend_PC.cpp): "8x", "16x" and "FXAA" as they are
                     const char *GetAntiAliasingText(int32 level);
                     if (GetAntiAliasingText(m_PrefsAntiAliasingDisp))
                         strcpy(pStr, GetAntiAliasingText(m_PrefsAntiAliasingDisp));
                     else
                         RWSRCGLOBAL(stringFuncs).vecSprintf(pStr, "%d", m_PrefsAntiAliasingDisp - 1);
-#else
-                    RWSRCGLOBAL(stringFuncs).vecSprintf(pStr, "%d", m_PrefsAntiAliasingDisp - 1);
-#endif
                     AsciiToGxtChar(pStr, PrintString);
                     pExtraString = PrintString;
                 }
@@ -1368,7 +1368,9 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 y_pos = SLIDER_Y;
                 xbound =
                     DisplaySlider(StretchX(SLIDER_X), StretchY(y_pos), StretchY(SLIDER_START_HEIGHT), StretchY(SLIDER_END_HEIGHT), StretchX(SLIDER_LENGTH),
-                                  CCamera::m_fMouseAccelHorzntl / MAX_HORIZ_MOUSE_ACCEL, StretchX(SLIDER_SEGMENT_WIDTH));
+                                  (MouseAccelSliderPosition(CCamera::m_fMouseAccelHorzntl) + 1.0f) /
+                                      MOUSE_ACCEL_SLIDER_POSITIONS,
+                                  StretchX(SLIDER_SEGMENT_WIDTH));
                 if (OptionLoop == CurrentOption && OptionHighlighted)
                 {
                     if (CheckHover(0, xbound - StretchX(SLIDER_SEGMENT_WIDTH), StretchY(y_pos), StretchY(y_pos + SLIDER_HOVER_HEIGHT)))
@@ -1441,7 +1443,11 @@ void CMenuManager::PrintStats()
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
     CFont::SetScale(StretchX(0.3f), StretchY(0.75f));
 
-    if (CTimer::m_snTimeInMillisecondsPauseMode - LastScrollTime > STATS_SCROLL_TIME)
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The scroll steps in a frame
+    // more than STATS_SCROLL_TIME (40) ms after the last step: every other frame at 25 fps, every third at 60 and every
+    // sixth at 140, so the stats scrolled 12.5 steps a second at 25 fps and 23 at 140. Here a step is taken once a frame
+    // that starts a new STATS_SCROLL_FRAME_MS, two of PC's 25 fps frames, so at 25 fps nothing changes
+    if (CTimer::m_snTimeInMillisecondsPauseMode / STATS_SCROLL_FRAME_MS != LastScrollTime / STATS_SCROLL_FRAME_MS)
     {
         if (m_field4 > 0.0f)
         {
@@ -1863,13 +1869,9 @@ void CMenuManager::PrintMap()
                  !CPad::GetPad(CurrentPadInUse)->GetLeftMouseButtonOn()))
             {
                 CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
-#if defined(GTA_FIXES)
                 // Fix from SilentPatch (MIT, by Silent): the area name may run to the screen's right edge.
                 // PC wraps it at x 640 in pixels, the 640-wide screen's edge but not this one's
                 CFont::SetWrapx(RsGlobal.screenWidth);
-#else
-                CFont::SetWrapx(DEFAULT_HUD_WIDTH);
-#endif
                 CFont::SetDropColor(CRGBA(0, 0, 0, 255));
                 CFont::SetScale(StretchX(0.8f), StretchY(0.8f));
                 CFont::SetColor(CRGBA(225, 225, 225, 255));
@@ -1887,15 +1889,10 @@ void CMenuManager::PrintMap()
                 DrawWindow(CRect(StretchX(95.0f), StretchY(100.0f), StretchX(555.0f), y_bottom), "FE_MLG", 0,
                            CRGBA(0, 0, 0, 190), SWIRLS_BOTH, true);
 
-#if defined(GTA_FIXES)
                 // Fix from SilentPatch (MIT, by Silent): the legend's wraps scale to the resolution, as the
                 // legend's window (StretchX) does; PC's were pixels
                 CFont::SetWrapx(RsGlobal.screenWidth - StretchX(40.0f));
                 CFont::SetRightJustifyWrap(StretchX(84.0f));
-#else
-                CFont::SetWrapx(RsGlobal.screenWidth - 40);
-                CFont::SetRightJustifyWrap(84.0f);
-#endif
                 CFont::SetDropShadowPosition(1);
                 CFont::SetDropColor(CRGBA(0, 0, 0, 255));
                 CFont::SetOrientation(FO_LEFT);
@@ -1931,15 +1928,10 @@ void CMenuManager::PrintMap()
     if (status && m_field30 >= 0)
         CMenuSystem::Process(m_field30);
     DisplayingMap = false;
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the wraps put back for the menus scale to the resolution, as
     // DrawStandardMenus' do
     CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
     CFont::SetRightJustifyWrap(StretchX(10.0f));
-#else
-    CFont::SetWrapx(RsGlobal.screenWidth - 10);
-    CFont::SetRightJustifyWrap(10.0f);
-#endif
     if (InOptionsMenu)
     {
         if (m_field30 >= 0)
@@ -2199,13 +2191,6 @@ void CMenuManager::SwitchMenuOnAndOff()
                 CPad::GetPad(CurrentPadInUse)->Clear(false, true);
                 CPad::GetPad(CurrentPadInUse)->ClearKeyBoardHistory();
                 CPad::GetPad(CurrentPadInUse)->ClearMouseHistory();
-#if !defined(GTA_FIXES)
-                if (isCurrentModeFullscreen())
-                {
-                    DIReleaseMouse();
-                    DInput_InitMouseDevice(true);
-                }
-#endif
                 m_field4 = STATS_SCROLL_SPEED_NORMAL;
                 SaveSettings();
                 pControlEdit = NULL;
@@ -2226,7 +2211,10 @@ void CMenuManager::SwitchMenuOnAndOff()
                 {
                     CPlayerPed *pPlayer = FindPlayerPed();
                     if (pPlayer->GetWeapon()->m_eWeaponType != WEAPONTYPE_CAMERA ||
-                        CTimer::m_snTimeInMilliseconds >= pPlayer->GetWeapon()->m_nTimer)
+                        // PC: `m_snTimeInMilliseconds >= m_nTimer`, wrong across the clock's wrap at 2^32 ms
+                        // (#4427, wrapA; CWeapon::Update's note): the signed difference, 0 a new weapon's
+                        pPlayer->GetWeapon()->m_nTimer == 0 ||
+                        (Int32)(CTimer::m_snTimeInMilliseconds - pPlayer->GetWeapon()->m_nTimer) >= 0)
                     {
                         TheCamera.SetFadeColour(0, 0, 0);
                         TheCamera.Fade(0.0f, CCamera::FADE_OUT);
@@ -2248,13 +2236,6 @@ void CMenuManager::SwitchMenuOnAndOff()
                 CPad::GetPad(CurrentPadInUse)->Clear(false, true);
                 CPad::GetPad(CurrentPadInUse)->ClearKeyBoardHistory();
                 CPad::GetPad(CurrentPadInUse)->ClearMouseHistory();
-#if !defined(GTA_FIXES)
-                if (isCurrentModeFullscreen())
-                {
-                    DIReleaseMouse();
-                    DInput_InitMouseDevice(false);
-                }
-#endif
                 Initialise();
                 LoadAllTextures();
                 gamma.setGamma(m_field3c / BRIGHTNESS_GAMMA_SCALE, true);
@@ -2275,13 +2256,6 @@ void CMenuManager::SwitchMenuOnAndOff()
         m_field5f = false;
         m_field5c = true;
         m_fieldf4 = true;
-#if !defined(GTA_FIXES)
-        if (isCurrentModeFullscreen())
-        {
-            DIReleaseMouse();
-            DInput_InitMouseDevice(false);
-        }
-#endif
         Initialise();
         LoadAllTextures();
         // Both arms reset the option: cl hoists a store the two arms share to between the test and its jump, as the
@@ -2555,10 +2529,16 @@ void CMenuManager::CheckSliderMovement(int8 LeftRight)
         SaveSettings();
         break;
     case MENUOPT_SLIDER_MS_SPD_HORIZONTAL:
-        CCamera::m_fMouseAccelHorzntl += LeftRight * MAX_HORIZ_MOUSE_ACCEL / MOUSE_ACCEL_NUM_STEPS;
-        CCamera::m_fMouseAccelHorzntl = MAX(MIN_HORIZONTAL_ACCEL, CCamera::m_fMouseAccelHorzntl);
-        CCamera::m_fMouseAccelHorzntl = MIN(CCamera::m_fMouseAccelHorzntl, MAX_HORIZ_MOUSE_ACCEL);
+    {
+        // the next place up or down from the speed, which a gta_sa.set from PC can have between two of them
+        float Position = MouseAccelSliderPosition(CCamera::m_fMouseAccelHorzntl);
+        float Place = LeftRight > 0 ? CMaths::Floor(Position + 0.01f) + 1.0f : CMaths::Ceil(Position - 0.01f) - 1.0f;
+        Place = MAX(0.0f, MIN(Place, MOUSE_ACCEL_SLIDER_POSITIONS - 1.0f));
+        CCamera::m_fMouseAccelHorzntl =
+            MAX_HORIZ_MOUSE_ACCEL *
+            CMaths::Pow(2.0f, (Place - (MOUSE_ACCEL_SLIDER_POSITIONS - 1)) / MOUSE_ACCEL_STEPS_PER_DOUBLING);
         SaveSettings();
+    }
         break;
     }
 }
@@ -2735,11 +2715,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 }
 
                 // zooming out
-                if (((CPad::GetPad(CurrentPadInUse)->NewState.LeftShoulder2 &&
-                      !CPad::GetPad(CurrentPadInUse)->NewState.RightShoulder2) ||
-                     CPad::GetPad(CurrentPadInUse)->GetMsWheelForward() ||
-                     CPad::GetPad(CurrentPadInUse)->NewKeyState.kPGUP) &&
-                    GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                // a mouse wheel's notch lasts one frame: it zooms whether a step is due or not (MAP_PRESS_DUE, #4956)
+                if ((((CPad::GetPad(CurrentPadInUse)->NewState.LeftShoulder2 &&
+                       !CPad::GetPad(CurrentPadInUse)->NewState.RightShoulder2) ||
+                      CPad::GetPad(CurrentPadInUse)->NewKeyState.kPGUP) &&
+                     MAP_PRESS_DUE(LastMapPress)) ||
+                    CPad::GetPad(CurrentPadInUse)->GetMsWheelForward())
                 {
                     if (NEW_MAP_SCALE < MAP_MAX_SCALE)
                     {
@@ -2793,11 +2774,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 }
 
                 // zooming in
-                if (((CPad::GetPad(CurrentPadInUse)->NewState.RightShoulder2 &&
-                      !CPad::GetPad(CurrentPadInUse)->NewState.LeftShoulder2) ||
-                     CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward() ||
-                     CPad::GetPad(CurrentPadInUse)->NewKeyState.kPGDN) &&
-                    GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                // as zooming out's (#4956)
+                if ((((CPad::GetPad(CurrentPadInUse)->NewState.RightShoulder2 &&
+                       !CPad::GetPad(CurrentPadInUse)->NewState.LeftShoulder2) ||
+                      CPad::GetPad(CurrentPadInUse)->NewKeyState.kPGDN) &&
+                     MAP_PRESS_DUE(LastMapPress)) ||
+                    CPad::GetPad(CurrentPadInUse)->GetMsWheelBackward())
                 {
                     if (NEW_MAP_SCALE > MAP_MIN_SCALE)
                     {
@@ -2917,12 +2899,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 {
                     if (map_limit_right <= max_e || screenPt.x < MAP_CENTRE_X || !bMoveMap)
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME && screenPt.x < max_e - MAP_CURSOR_MARGIN)
+                        if (MAP_PRESS_DUE(LastMapPress) && screenPt.x < max_e - MAP_CURSOR_MARGIN)
                             m_field70 -= (-XAxis / MAP_AXIS_MAX) * (ScrollSpeed * MAP_SCROLL_STEP);
                     }
                     else
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                        if (MAP_PRESS_DUE(LastMapPress))
                             MAP_OFFSET_X -= (XAxis / MAP_AXIS_MAX) * MAP_SCROLL_STEP;
                         CRadar::TransformRealWorldPointToRadarSpace(radarPt,
                                                                     CVector2D(CVector(m_field70, m_field74, 0.0f)));
@@ -2942,12 +2924,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 {
                     if (map_limit_left >= max_w || screenPt.x > MAP_CENTRE_X || !bMoveMap)
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME && screenPt.x > max_w + MAP_CURSOR_MARGIN)
+                        if (MAP_PRESS_DUE(LastMapPress) && screenPt.x > max_w + MAP_CURSOR_MARGIN)
                             m_field70 += ScrollSpeed * MAP_SCROLL_STEP * (XAxis / MAP_AXIS_MAX);
                     }
                     else
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                        if (MAP_PRESS_DUE(LastMapPress))
                             MAP_OFFSET_X += (-XAxis / MAP_AXIS_MAX) * MAP_SCROLL_STEP;
                         CRadar::TransformRealWorldPointToRadarSpace(radarPt,
                                                                     CVector2D(CVector(m_field70, m_field74, 0.0f)));
@@ -2967,12 +2949,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 {
                     if (map_limit_bottom <= max_s || screenPt.y < MAP_CENTRE_Y || !bMoveMap)
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME && screenPt.y < max_s - MAP_CURSOR_MARGIN)
+                        if (MAP_PRESS_DUE(LastMapPress) && screenPt.y < max_s - MAP_CURSOR_MARGIN)
                             m_field74 -= ScrollSpeed * MAP_SCROLL_STEP * (YAxis / MAP_AXIS_MAX);
                     }
                     else
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                        if (MAP_PRESS_DUE(LastMapPress))
                             MAP_OFFSET_Y -= (YAxis / MAP_AXIS_MAX) * MAP_SCROLL_STEP;
                         CRadar::TransformRealWorldPointToRadarSpace(radarPt,
                                                                     CVector2D(CVector(m_field70, m_field74, 0.0f)));
@@ -2992,12 +2974,12 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 {
                     if (map_limit_top >= max_n || screenPt.y > MAP_CENTRE_Y || !bMoveMap)
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME && screenPt.y > max_n + MAP_CURSOR_MARGIN)
+                        if (MAP_PRESS_DUE(LastMapPress) && screenPt.y > max_n + MAP_CURSOR_MARGIN)
                             m_field74 += (-YAxis / MAP_AXIS_MAX) * (ScrollSpeed * MAP_SCROLL_STEP);
                     }
                     else
                     {
-                        if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+                        if (MAP_PRESS_DUE(LastMapPress))
                             MAP_OFFSET_Y += (-YAxis / MAP_AXIS_MAX) * MAP_SCROLL_STEP;
                         CRadar::TransformRealWorldPointToRadarSpace(radarPt,
                                                                     CVector2D(CVector(m_field70, m_field74, 0.0f)));
@@ -3119,7 +3101,7 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                  !CPad::GetPad(CurrentPadInUse)->OldKeyState.kAscii['l']))
                 m_PrefsShowLegend = !m_PrefsShowLegend;
 
-            if (GETTIMEINMILLISECONDS() - LastMapPress > MAP_PRESS_TIME)
+            if (MAP_PRESS_DUE(LastMapPress))
                 LastMapPress = GETTIMEINMILLISECONDS();
 
             FrontEndMenuManager.DisplayingMap = false;

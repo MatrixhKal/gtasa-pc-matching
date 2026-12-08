@@ -2,6 +2,8 @@
 
 #include "dma.h"
 
+#define DIRECTORY_NAME_SIZE 24  // real name unknown: an image directory entry's name, its terminator included
+
 class CDirectory
 {
 public:
@@ -10,7 +12,7 @@ public:
         uint32 posn;
         uint16 size;
         uint16 realSize;
-        char name[24];
+        char name[DIRECTORY_NAME_SIZE];
     };
 private:
     CDirectory::DirectoryInfo *m_pDirInfo;

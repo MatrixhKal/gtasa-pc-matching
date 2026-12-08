@@ -4,14 +4,14 @@
 usage: check-build-tools.py [--list]
 
 tools/README.md sorts every file of tools/ into groups, and its first, "The build", is what a build needs: what
-tools/build.py, tools/link7.py and the IDE projects run, and everything they import or run in turn. This checks that:
+tools/modern.py and the ports' CMake (port/linux/CMakeLists.txt) run, and everything they import or run in turn. This checks that:
 
 - every file of tools/ (other than README.md) is in exactly one group, and every file a group names exists;
 - no build tool imports or runs a tool outside the build group. A tool reaches another by `import x` or `from x
   import ...` (at any depth, so the imports inside functions count), `importlib.import_module("x-y")`, a path to it
   given to `importlib.util.spec_from_file_location`, or a string that is the other's file name (`"linksymbols.py"`,
-  `"tools/postlink.py"`), as a subprocess's arguments are; a shell or batch file by naming it outright. Comments and
-  docstrings don't count, and nor do names inside longer messages ("run tools/securom.py").
+  `"tools/libsource.py"`), as a subprocess's arguments are; a shell or batch file by naming it outright. Comments and
+  docstrings don't count, and nor do names inside longer messages ("run tools/libsource.py").
 
 A few reaches are allowed because the build never takes them, each with its reason in ALLOWED.
 

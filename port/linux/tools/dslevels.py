@@ -31,8 +31,8 @@ def build(out):
     exe = os.path.join(out, "dslevels")
     linux = os.path.join(ROOT, "port", "linux")
     subprocess.run(["clang++", "-m32", "-O1", "-msse2", "-mfpmath=sse", "-fsigned-char", "-std=gnu++98",
-                    "-fno-exceptions", "-fno-rtti", "-Wno-narrowing", "-w", "-DPLATFORM_LINUX", "-DGTA_PORT",
-                    "-DNONMATCHING", "-D_GNU_SOURCE=1", "-isystem", os.path.join(linux, "include"), "-include",
+                    "-fno-exceptions", "-fno-rtti", "-Wno-narrowing", "-w", "-DPLATFORM_LINUX",
+                    "-D_GNU_SOURCE=1", "-isystem", os.path.join(linux, "include"), "-include",
                     os.path.join(linux, "include", "gtasa_linux_compat.h"), *cflags, *al,
                     f"-I{ROOT}/src", "-o", exe, os.path.join(HERE, "dslevels.cpp"),
                     os.path.join(linux, "audio", "dsound_openal.cpp"), *libs, "-lpthread", "-lm"], check=True)

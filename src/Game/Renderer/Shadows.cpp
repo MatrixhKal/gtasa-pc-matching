@@ -71,8 +71,8 @@ static RwImVertexIndex ShadowIndexList[SHADOW_INDEX_LIST_SIZE];
 // used once with no meaning beyond it. Android's Shadows.cpp has 79 of their 87 values as literals too, and no name is
 // known for them, so they stay numbers (#4452).
 // Its ints are Android's literals too: shadow intensities (128, two thirds of the strength), the render buffers' 6
-// indices and 4 vertices a quad (and 3 indices a triangle of a fan), the four corners of a shadow's quad and the
-// lists' 10 points; vehicle status 4 is explained where it's tested
+// indices and 4 vertices a quad (and 3 indices a triangle of a fan), the four corners of a shadow's quad, a permanent
+// shadow's fade over the last quarter of its duration, and the mission marker's 2048 ms pulse
 
 void CShadows::Init()
 {
@@ -468,8 +468,8 @@ void CShadows::StoreShadowForVehicle(CVehicle *pVehicle, VEH_SHD_TYPE VehicleSha
                 CBike *pBike = (CBike *)pVehicle;
                 float scale = 1.0f;
                 scale += CMaths::Abs(pBike->RideAnimData.m_fLeanAngle) * _1_8_rad;
-                // status 4: the original's value; its name is unconfirmed
-                if (pVehicle->GetStatus() == 4)
+                // a bike left lying on its side: its shadow stretches with the tilt
+                if (pVehicle->GetStatus() == STATUS_ABANDONED)
                 {
                     float fZet = CMaths::Abs(pVehicle->GetMatrix().GetRight().z);
                     if (fZet > 0.6f)
@@ -554,7 +554,11 @@ void CShadows::StoreShadowForVehicle(CVehicle *pVehicle, VEH_SHD_TYPE VehicleSha
             else
                 bIsPlayerVehicle = (pVehicle == FindPlayerVehicle());
 
-            if (pVehicle->m_vecMoveSpeed.Magnitude() * CTimer::GetTimeStep() > 0.1f || bIsPlayerVehicle)
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC caches the shadow
+            // as a static one, kept until the car has gone 0.1 m from it, when it moves less than that in a frame:
+            // below 2.5 m/s at 25 fps but below 30 m/s at 300, where moving cars' shadows trail them in steps. Here
+            // the test is on a frame of PC's 25 fps (2.0 of time step), so at 25 fps nothing changes
+            if (pVehicle->m_vecMoveSpeed.Magnitude() * SHADOW_MOVING_FRAME_TIME_STEP > 0.1f || bIsPlayerVehicle)
             {
                 if (pVehicle->GetMatrix().GetUp().z > 0.0f)
                 {
@@ -623,7 +627,12 @@ void CShadows::StoreCarLightShadow(CVehicle *pCar, s_native ID, RwTexture *pText
                 Blue = Blue * Strength;
             }
 
-            if (pCar->m_vecMoveSpeed.Magnitude() * CTimer::ms_fTimeStep > 0.4f || pCar == FindPlayerVehicle())
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC caches the light's
+            // pool as a static shadow, kept until the car has gone 0.4 m from it, when the car moves less than that in
+            // a frame: below 10 m/s at 25 fps but below 56 m/s at 140 and 120 m/s at 300, so moving cars' headlight
+            // pools trailed them by up to 0.4 m and moved in steps. Here the test is on a frame of PC's 25 fps (2.0 of
+            // time step), so at 25 fps nothing changes
+            if (pCar->m_vecMoveSpeed.Magnitude() * SHADOW_MOVING_FRAME_TIME_STEP > 0.4f || pCar == FindPlayerVehicle())
             {
                 StoreShadowToBeRendered(SHAD_TYPE_ADDITIVE, pTexture, pShadowPos, ForwardX, ForwardY, SideX, SideY,
                                         128, Red, Green, Blue, 6.0f, false, 1.0f, NULL,
@@ -1294,8 +1303,8 @@ void CShadows::CastShadowEntityXY(CEntity *pEntity, float XMin, float YMin, floa
                                   UInt8 Green, UInt8 Blue, float ShadowDepth, float TextureScale, CPolyBunch **ppBunch,
                                   UInt8 *lightingMult, Int32 ShadowType)
 {
-    static CVector List[2][10];
-    static CVector Texture[2][10];
+    static CVector List[2][SHADOW_CLIP_MAX_POINTS];
+    static CVector Texture[2][SHADOW_CLIP_MAX_POINTS];
     static CVector Points[4];
     CVector *pToList, *pFromList, *pToTexture, *pFromTexture;
     CVector Vtx1, Vtx2, Vtx3;
@@ -1749,7 +1758,6 @@ void CShadows::CastShadowEntityXY(CEntity *pEntity, float XMin, float YMin, floa
                                                                       NormOffSet) /
                                                                     normal.z);
 
-#if defined(GTA_FIXES)
                                                 // Fix from SilentPatch (MIT, by Silent): the shadow's points go back
                                                 // to the world through the entity's whole matrix. PC takes only the
                                                 // right and forward vectors' x and y and adds the height unturned, so
@@ -1757,21 +1765,6 @@ void CShadows::CastShadowEntityXY(CEntity *pEntity, float XMin, float YMin, floa
                                                 // or light landed beside the surface or hung in the air
                                                 for (int32 C = 0; C < PointsOnToList; C++)
                                                     pToList[C] = pEntity->GetMatrix() * pToList[C];
-#else
-                                                for (int32 C = 0; C < PointsOnToList; C++)
-                                                {
-                                                    const float TempListX = pToList[C].x;
-                                                    pToList[C].x = ((pToList[C].x * pEntity->GetMatrix().GetRight().x) +
-                                                                    (pToList[C].y * pEntity->GetMatrix().GetForward().x)) +
-                                                                   pEntity->GetPosition().x;
-                                                    pToList[C].y = ((TempListX * pEntity->GetMatrix().GetRight().y) +
-                                                                    (pToList[C].y * pEntity->GetMatrix().GetForward().y)) +
-                                                                   pEntity->GetPosition().y;
-                                                    // libGTASA's 3042 keeps the load, the add and the store on
-                                                    // the `+=` (27), GetPosition().z's member at 53
-                                                    pToList[C].z += pEntity->GetPosition().z;
-                                                }
-#endif
 
                                                 *lightingMult = pColData->m_pTriangleArray[Tri].m_nLighting;
 
@@ -2030,7 +2023,10 @@ void CShadows::UpdateStaticShadows()
     {
         if (aStaticShadows[C].pFirstBunch && !aStaticShadows[C].UpdatedThisFrame &&
             (!aStaticShadows[C].bFromTree ||
-             CTimer::m_snTimeInMilliseconds > aStaticShadows[C].TimeAdded + TREE_SHADOW_KEEP_TIME))
+             // PC: `m_snTimeInMilliseconds > TimeAdded + TREE_SHADOW_KEEP_TIME`, so a tree's shadow added before the
+             // clock wrapped at 2^32 ms (49.7 days) kept its slot until it came back round (#4427, wrapA): the time
+             // since (only ever the clock's time) is the unsigned difference, the same below the wrap
+             CTimer::m_snTimeInMilliseconds - aStaticShadows[C].TimeAdded > TREE_SHADOW_KEEP_TIME))
         {
             aStaticShadows[C].Free();
         }
@@ -2111,7 +2107,8 @@ void CShadows::UpdatePermanentShadows()
             if (ClosestFire >= 0)
             {
                 aPermanentShadows[ClosestFire].Type = SHAD_TYPE_OIL_JUST_IGNITED;
-                gFireManager.StartFire(aPermanentShadows[ClosestFire].Coors, 1.8f, false, NULL, 2000, 0, true);
+                gFireManager.StartFire(aPermanentShadows[ClosestFire].Coors, OIL_FIRE_SIZE, false, NULL,
+                                       OIL_FIRE_BURN_TIME, 0, true);
 
                 float DirX = aPermanentShadows[ClosestFire].Coors.x - aPermanentShadows[C].Coors.x;
                 float DirY = aPermanentShadows[ClosestFire].Coors.y - aPermanentShadows[C].Coors.y;
@@ -2137,7 +2134,8 @@ void CShadows::UpdatePermanentShadows()
                 if (ClosestFire >= 0)
                 {
                     aPermanentShadows[ClosestFire].Type = SHAD_TYPE_OIL_JUST_IGNITED;
-                    gFireManager.StartFire(aPermanentShadows[ClosestFire].Coors, 1.8f, false, NULL, 2000, 0, true);
+                    gFireManager.StartFire(aPermanentShadows[ClosestFire].Coors, OIL_FIRE_SIZE, false, NULL,
+                                           OIL_FIRE_BURN_TIME, 0, true);
                 }
             }
         }
@@ -2191,7 +2189,8 @@ void CShadows::GunShotSetsOilOnFire(const CVector *pShotStart, const CVector *pS
     if (NearestOilSlick >= 0)
     {
         aPermanentShadows[NearestOilSlick].Type = SHAD_TYPE_OIL_BURNING;
-        gFireManager.StartFire(aPermanentShadows[NearestOilSlick].Coors, 1.8f, false, NULL, 2000, 0, true);
+        gFireManager.StartFire(aPermanentShadows[NearestOilSlick].Coors, OIL_FIRE_SIZE, false, NULL,
+                               OIL_FIRE_BURN_TIME, 0, true);
     }
 }
 

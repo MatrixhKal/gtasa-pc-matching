@@ -176,7 +176,7 @@ public:
             uint32 bAimWithArm : 1;  // WEAPONINFO_AIMWITHARM
             uint32 bFirstPerson : 1;  // WEAPONINFO_FIRSTPERSON
             uint32 bOnlyFreeAim : 1;  // WEAPONINFO_ONLYFREEAIM
-            uint32 : 5;
+            uint32 : 5;  // #4452: the unused flag bits
             uint32 bHeavy : 1;  // WEAPONINFO_HEAVY
             uint32 : 3;
             uint32 bCrouchFire : 1;  // WEAPONINFO_CROUCHFIRE
@@ -270,6 +270,7 @@ public:
     bool IsThrowWeapon() { return IsWeaponFlagSet(WEAPONINFO_THROW); }
     // libGTASA's DWARF declares this (WeaponInfo.h:352); no libGTASA unit defines it: a payment (#3499)
     static bool IsWeaponAGift(eWeaponType);
+    // #4452: the anim loop's time scaled by 900, as Android has it
     int32 GetWeaponFiringRate() { return (m_animLoopEnd - m_animLoopStart) * 900.0f; }
     int32 GetWeaponReloadTime();
     float GetAimOffsetX(bool bDucking)

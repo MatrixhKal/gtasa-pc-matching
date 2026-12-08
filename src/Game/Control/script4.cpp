@@ -72,6 +72,13 @@
 // Camera.cpp
 extern bool gPlayerPedVisible;
 
+// The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
+// used once with no meaning beyond it. Android's script4.cpp has 5 of their 5 values as literals too, and no name is
+// known for them, so they stay numbers (#4452).
+// Its ints left are Android's literals too: the local text buffers' sizes, LOAD_SPRITE's 15-character file names and
+// the txd path's 11 characters ("models\\txd\\"), CREATE_RANDOM_CHAR's 5 tries and a car park car's cruise speed of
+// 9, a pickup blip's scale of 3 (as script2.cpp's ADD_BLIP_FOR_* commands), and the two commented in place.
+
 // 0x4810C0: only Android's ped group case, as the original tests ArrayToUse against SCRIPT_THING_PED_GROUP alone
 int32 CTheScripts::GetUniqueScriptThingIndex(int32 ArrayIndex, UInt8 ArrayToUse)
 {
@@ -96,8 +103,8 @@ void CTheScripts::DrawScriptSpheres()
         {
             C3dMarkers::PlaceMarkerSet(ScriptSphereArray[loop].UniqueId, MARKER3D_CYLINDER2,
                                        ScriptSphereArray[loop].Centre, ScriptSphereArray[loop].Radius,
-                                       COLMISSIONMARKER.red, COLMISSIONMARKER.green, COLMISSIONMARKER.blue, 228, 2048,
-                                       0.1f, 0);
+                                       COLMISSIONMARKER.red, COLMISSIONMARKER.green, COLMISSIONMARKER.blue,
+                                       BLIP_MARKER_SET_ALPHA, BLIP_MARKER_SET_PERIOD, 0.1f, 0);
         }
     }
 }
@@ -467,7 +474,7 @@ Int8 CRunningScript::ProcessCommands800To899(Int32 CurrCommand)
         CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextAtY =
             *(float *)&ScriptParams[1];
         strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel,
-                8);
+                SCRIPT_TEXT_LABEL_LENGTH);
         CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = -1;
         CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = -1;
         CTheScripts::NumberOfIntroTextLinesThisFrame++;
@@ -534,6 +541,12 @@ Int8 CRunningScript::ProcessCommands800To899(Int32 CurrCommand)
             fHeading += 360.0f;
         TargetRotation = *(float *)&ScriptParams[1];
         RotationStep = *(float *)&ScriptParams[2];
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page), SLIDE_OBJECT's twin
+        // below. PC turns the object by the step once a call, and its callers in main.scm call it once a frame from a
+        // WAIT 0 loop until it says it's there, so objects turned faster the higher the frame rate: WUZI5's and
+        // HEIST9's (2 degrees a call) at 50 degrees a second at 25 fps, 280 at 140 and 600 at 300. The step is now per
+        // time step, 25 fps's a frame, so they turn at 25 fps's speed at every rate; at 25 fps nothing changes
+        RotationStep *= CTimer::GetTimeStep() * SCRIPT_ROTATE_PER_TIME_STEP;
         LatestCmpFlagResult = FALSE;
         if (fHeading == TargetRotation)
         {
@@ -623,6 +636,14 @@ Int8 CRunningScript::ProcessCommands800To899(Int32 CurrCommand)
             XIncrement = *(float *)&ScriptParams[4];
             YIncrement = *(float *)&ScriptParams[5];
             ZIncrement = *(float *)&ScriptParams[6];
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC moves the object
+            // by the increments once a call, and all 75 calls in main.scm and script.img run once a frame from a WAIT 0
+            // loop, so doors, gates and lifts slid faster the higher the frame rate: Robbing Uncle Sam's warehouse door
+            // (0.1 m a frame) rose at 2.5 m/s at 25 fps, 14 at 140 and 30 at 300. The increments are now per time
+            // step, 25 fps's a frame, so they slide at 25 fps's speed at every rate; at 25 fps nothing changes
+            XIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
+            YIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
+            ZIncrement *= CTimer::GetTimeStep() * SCRIPT_SLIDE_PER_TIME_STEP;
             if (XDiff >= 0.0f)
             {
                 if (XDiff > XIncrement)
@@ -953,7 +974,7 @@ Int8 CRunningScript::ProcessCommands800To899(Int32 CurrCommand)
         }
         if (!CModelInfo::GetModelInfo(NewPedOccupation)->GetRwObject())
         {
-            NewPedOccupation = 7;
+            NewPedOccupation = 7;  // ModelIds.h's MODEL_MALE01, which this file doesn't include
             NewPedType = ((CPedModelInfo *)CModelInfo::GetModelInfo(NewPedOccupation))->GetDefaultPedType();
         }
         pPed = new CCivilianPed(NewPedType, NewPedOccupation);
@@ -1160,7 +1181,11 @@ int32 CTheScripts::AddScriptSphere(UInt32 SphereId, CVector CentreCoords, float 
     UInt32 Index = 0;
 
     // original bug: no check that a free slot was found (Index 16 writes past the array)
-    while (ScriptSphereArray[Index].bUsed && Index < NUM_SCRIPT_SPHERES)
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). The entry is read before the bound is tested, so
+    // with every sphere in use the loop reads ScriptSphereArray[NUM_SCRIPT_SPHERES], past the table. That read is
+    // undefined behaviour, which newer compilers (clang 22 and 23, gcc) may take as proof that a free slot is always
+    // found and so drop the bound. The bound first; a full table still writes at its end, as PC does
+    while (Index < NUM_SCRIPT_SPHERES && ScriptSphereArray[Index].bUsed)
         Index++;
     ScriptSphereArray[Index].bUsed = TRUE;
     ScriptSphereArray[Index].UniqueId = SphereId + Index;
@@ -1397,7 +1422,7 @@ Int8 CRunningScript::ProcessCommands900To999(Int32 CurrCommand)
         CollectParameters(1);
         if (ScriptParams[0] == 1 || ScriptParams[0] == 2)
         {
-            AudioEngine.PreloadBeatTrack(ScriptParams[0] + 10);
+            AudioEngine.PreloadBeatTrack(ScriptParams[0] + 10);  // tune 1 or 2 is beat track 11 or 12
             AudioEngine.PlayPreloadedBeatTrack(true);
         }
         return 0;
@@ -1473,7 +1498,7 @@ Int8 CRunningScript::ProcessCommands900To999(Int32 CurrCommand)
         TempCoors = CVector(NewX, NewY, NewZ);
         C3dMarkers::PlaceMarkerSet((u_native)this + (u_native)PCPointer, MARKER3D_CYLINDER2, TempCoors,
                                    *(float *)&ScriptParams[3], COLMISSIONMARKER.red, COLMISSIONMARKER.green,
-                                   COLMISSIONMARKER.blue, 228, 2048, 0.1f, 0);
+                                   COLMISSIONMARKER.blue, BLIP_MARKER_SET_ALPHA, BLIP_MARKER_SET_PERIOD, 0.1f, 0);
         return 0;
     case COMMAND_SET_CAR_STATUS:
         CollectParameters(2);
@@ -1705,7 +1730,7 @@ Int8 CRunningScript::ProcessCommands900To999(Int32 CurrCommand)
     }
     case COMMAND_CREATE_RANDOM_CAR_FOR_CAR_PARK:
         CollectParameters(4);
-        if (CCarCtrl::NumRandomCars < 45)
+        if (CCarCtrl::NumRandomCars < CAR_GEN_MAX_RANDOM_CARS)
         {
             Int32 RandomModel;
             CVehicle *pNewVehicle;
@@ -1916,8 +1941,9 @@ Int8 CRunningScript::ProcessCommands900To999(Int32 CurrCommand)
         CollectParameters(1);
         ActualIndex = CPickups::GetActualPickupIndex(ScriptParams[0]);
         BlipIndex = CRadar::GetActualBlipArrayIndex(CollectNextParameterWithoutIncreasingPC());
-        BlipIndex = CRadar::SetEntityBlip(BLIPTYPE_PICKUP, ScriptParams[0], 6, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        BlipIndex =
+            CRadar::SetEntityBlip(BLIPTYPE_PICKUP, ScriptParams[0], BLIP_COLOUR_BLUE_ALT, BLIPDISPLAY_BOTH, ScriptName);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
         return 0;

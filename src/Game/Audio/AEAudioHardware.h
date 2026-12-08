@@ -6,7 +6,7 @@
 #include "../Core/dma.h"
 #include <windows.h>
 #include <mmsystem.h>
-#include <prerelease/dsound.h>
+#include <dsound.h>
 
 // windows.h defines this as a macro, which would rename PlaySound below
 #ifdef PlaySound
@@ -21,8 +21,8 @@ class CVector;
 
 // real name unknown: named from its use in CAEAudioHardware::PlaySound and RescaleChannelVolumes, the bits of
 // m_nRequestedChannelSoundFlagsList: CAESoundManager::Service ORs them from the CAESound getters of the same names
-// (Android has the numbers; was 0x1, 0x2, 0x4, 0x8, 0x10, 0x40, 0x80 and 0x200; 0x100, GetForcedFront's, is never
-// tested). AE_CHANNEL_STREAM, which picks the stream fader, is set only by the track managers' SetChannelFlags and
+// (Android has the numbers; was 0x1, 0x2, 0x4, 0x8, 0x10, 0x40, 0x80, 0x100 and 0x200; 0x100, GetForcedFront's, is
+// never tested). AE_CHANNEL_STREAM, which picks the stream fader, is set only by the track managers' SetChannelFlags and
 // Initialise's streaming channel (was 0x20)
 #define AE_CHANNEL_FRONT_END 0x1
 #define AE_CHANNEL_UNCOMPRESSABLE 0x2
@@ -32,6 +32,7 @@ class CVector;
 #define AE_CHANNEL_STREAM 0x20
 #define AE_CHANNEL_ROLLED_OFF 0x40
 #define AE_CHANNEL_SMOOTH_DUCKING 0x80
+#define AE_CHANNEL_FORCED_FRONT 0x100
 #define AE_CHANNEL_FRONT_END_UNPAUSABLE 0x200  // both CAESound's front end and unpausable
 
 // the physical channels sounds play on: PC's 64, where Android has 30. Real name unknown: Android has the literal

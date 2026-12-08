@@ -73,6 +73,11 @@
 // against y's $T+4 at 103.1270); the original squares y first, which takes at least nine more symbols ahead of them
 // (9 to 14 unused valued ints all match, 8 doesn't). Android's declarations are all here; CMaths::Sqrt(MagnitudeSqr()),
 // a float for the result, the sum written out, 1289 without vecDiff2D, getter swaps and declaration order don't move it.
+//
+// The numbers left bare in this file (#4452), Android's literals too: the local text buffers' sizes (the lengths
+// beside them say what they hold), SET_CAR_FORWARD_SPEED's speed over 60 and a heli rotor's full speed (0.22f), the
+// heli heading's quarter turn (90 degrees), the weapon shop corona's full alpha and 0.2f pull towards the camera, BURST_CAR_TYRE's
+// rear wheels (2 and 3) folded onto a bike's two, and FIRE_HUNTER_GUN's 150 ms between shots, its ammo and shells
 Int8 CRunningScript::ProcessCommands1200To1299(Int32 CurrCommand)
 {
     Bool8 LatestCmpFlagResult;
@@ -314,7 +319,7 @@ Int8 CRunningScript::ProcessCommands1200To1299(Int32 CurrCommand)
         ActualIndex = CollectNextParameterWithoutIncreasingPC();
         CRadar::GetActualBlipArrayIndex(ActualIndex);
         BlipIndex =
-            CRadar::SetShortRangeCoordBlip(BLIPTYPE_COORDS, CVector(NewX, NewY, NewZ), 5, BLIPDISPLAY_BOTH, ScriptName);
+            CRadar::SetShortRangeCoordBlip(BLIPTYPE_COORDS, CVector(NewX, NewY, NewZ), BLIP_COLOUR_RED_ALT, BLIPDISPLAY_BOTH, ScriptName);
         CRadar::SetBlipSprite(BlipIndex, ScriptParams[3]);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
@@ -613,7 +618,7 @@ Int8 CRunningScript::ProcessCommands1200To1299(Int32 CurrCommand)
         return 0;
     case COMMAND_IS_PLAYER_WEARING:
     {
-        Char TextureName[16];
+        Char TextureName[SCRIPT_TEXT_LABEL16_LENGTH];
         CollectParameters(2);
         int32 clothesId = ScriptParams[1];
         uint32 texKey = CWorld::Players[ScriptParams[0]].PlayerPedData.m_pClothes->GetTexture(clothesId);
@@ -646,8 +651,10 @@ Int8 CRunningScript::ProcessCommands1200To1299(Int32 CurrCommand)
         pPed = CPopulation::AddPed((ePedType)iPedType, iModelIndex, vRopePos, true);
         CTask *pTask = new CTaskComplexUseSwatRope(iRopeID);
         pPed->GetPedIntelligence()->AddTaskPrimary(pTask, false);
+        // -1 when the table is full: PC wrote the record before the array (#4427, see GetVacantSlot)
         const int iVacantSlot = CPedScriptedTaskRecord::GetVacantSlot();
-        CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand, pTask);
+        if (iVacantSlot >= 0)
+            CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand, pTask);
         pPed->SetCharCreatedBy(MISSION_CHAR);
         pPed->m_nPedFlags.bAllowMedicsToReviveMe = false;
         pPed->GetPedIntelligence()->AddTaskDefault(
@@ -959,7 +966,12 @@ Int8 CRunningScript::ProcessCommands1300To1399(Int32 CurrCommand)
     case COMMAND_FIRE_HUNTER_GUN:
         CollectParameters(1);
         pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
-        if (CTimer::GetTimeInMilliseconds() > pVehicle->TimeOfLastShotFired + 150)
+        // A fix of PC's own (#4427, wrapA): PC tests only `now > TimeOfLastShotFired + 150`, so a Hunter that had fired
+        // before the clock wrapped past 2^32 ms (49.7 days) couldn't fire again for 49.7 days. The clock's signed
+        // difference counts too (TimeOfLastShotFired can be ahead, FireFixedMachineGuns' reload); PC's own test still
+        // holds for a vehicle's 0
+        if (CTimer::GetTimeInMilliseconds() > pVehicle->TimeOfLastShotFired + 150 ||
+            (Int32)(CTimer::GetTimeInMilliseconds() - (pVehicle->TimeOfLastShotFired + 150)) > 0)
         {
             CWeapon tempWeapon(WEAPONTYPE_MINIGUN, 5000);
             CVector vecFirePos = CAutomobile::vecHunterGunPos;

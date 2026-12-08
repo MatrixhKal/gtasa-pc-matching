@@ -7,6 +7,14 @@ class CPhysical;
 class CPointRoute;
 class CVector;
 
+// the sides ComputeEntityDirs gives a direction for (its dirs' and the bounding box planes' subscripts), which
+// ComputeEntityHitSide and ComputePedHitSide return: the entity's front, left, back and right. Real names unknown:
+// Android has the literals
+#define ENTITY_SIDE_FRONT 0  // real name unknown
+#define ENTITY_SIDE_LEFT 1  // real name unknown
+#define ENTITY_SIDE_BACK 2  // real name unknown
+#define ENTITY_SIDE_RIGHT 3  // real name unknown
+
 class CPedGeometryAnalyser
 {
 public:

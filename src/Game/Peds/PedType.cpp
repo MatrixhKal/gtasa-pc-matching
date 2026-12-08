@@ -39,7 +39,7 @@ void CPedType::LoadPedData()
     s_native fid;
     char *pLine;
     char *pToken;
-    char aString[32];
+    char aString[32];  // #4452: one of ped.dat's words, Android's size
     char *seps = (char *)" ,\t";
     uint32 nHates = 0;
     uint32 nDislikes = 0;

@@ -2,7 +2,7 @@
 
 #include <rwcore.h>
 #include <rpcriter.h>
-#include "RenderWare/tool/anim/rtanim.h"
+#include <rtanim.h>
 /* RWERROR: rpdbgerr.h's release one, with the animation toolkit's ID from this folder's rpplugin.h */
 #include <rpdbgerr.h>
 
@@ -12,7 +12,7 @@ static const char rcsid[] = "@@@@(#)$Id: //RenderWare/RW36Active/rwsdk/tool/anim
 /* The rest of the file is #354's: RtAnimAnimationFreeListCreateParams was listed in #353 (rpuvanim), but the SDK's
  * rtanim.obj starts with it. */
 
-static RwInt32 _rtAnimAnimationFreeListBlockSize = 128; /* a free list's default block size */
+static RwInt32 _rtAnimAnimationFreeListBlockSize = 128; /* a free list's default block size (#4452) */
 static RwInt32 _rtAnimAnimationFreeListPreallocBlocks = 1;
 
 void RtAnimAnimationFreeListCreateParams(RwInt32 blockSize, RwInt32 numBlocksToPrealloc)
@@ -284,7 +284,7 @@ RwInt32 RtAnimAnimationStreamGetSize(const RtAnimAnimation *animation)
 {
     RwInt32 size;
 
-    size = sizeof(RwInt32) * 4 + sizeof(RwReal); /* four ints and a real ahead of the key frames */
+    size = sizeof(RwInt32) * 4 + sizeof(RwReal); /* four ints and a real ahead of the key frames (#4452) */
     size += animation->interpInfo->keyFrameStreamGetSizeCB(animation);
 
     return size;

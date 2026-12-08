@@ -5,6 +5,14 @@
 #include <rpworld.h>
 #include "MBR/CustomBuildingDNPipeline.h"
 
+// UpdateDayNightBalanceParam's day, in minutes since midnight: night until 6:00, fading to day over the next hour,
+// day until 20:00, fading to night by 21:00. Real names unknown: Android has the literals
+#define BUILDING_DN_DAWN_START 360.0f  // real name unknown
+#define BUILDING_DN_DAWN_END 420.0f  // real name unknown
+#define BUILDING_DN_DUSK_START 1200.0f  // real name unknown
+#define BUILDING_DN_DUSK_END 1260.0f  // real name unknown
+#define BUILDING_DN_FADE_MINUTES 60.0f  // real name unknown
+
 class CCustomBuildingRenderer
 {
 public:

@@ -4,6 +4,10 @@
 
 #include <string.h>
 
+/* The numbers left in this file: MXCSR's flush-to-zero bit (0x8000), the matrix free list's 15 entries a block and
+   16-byte alignment, the depth buffer's 16 or 32 bits a pixel, a D3DMATRIX's row 3 (the position), the vertex
+   declaration cache's growth by 16 and a frustum's 6 planes (#4452) */
+
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@@@(#)$Id: //RenderWare/RW36Active/rwsdk/driver/d3d9/d3d9device.c#3 $";
 
@@ -59,7 +63,6 @@ void __cdecl _mm_setcsr(unsigned int csr);
 #pragma intrinsic(_mm_getcsr, _mm_setcsr)
 
 /* From the rest of the driver and RenderWare's core */
-#include "../common/baprocfp.h"
 #include "d3d9vertexbuffer.h"
 #include "d3d92drend.h"
 #include "d3d9convrt.h"
@@ -67,13 +70,9 @@ void __cdecl _mm_setcsr(unsigned int csr);
 #include "../common/cpuext.h"
 #include "../../src/plcore/bamatrix.h"
 #include "../../src/plcore/bavector.h"
-#include "../common/x86matml.h"
-#include "../common/x86matvc.h"
 #include "../common/ssematml.h"
 #include "nodeD3D9SubmitNoLight.h"
-#if defined(GTA_PORT)
 #include "../common/portcpu.h"
-#endif
 
 /* Defined further down */
 RwBool _rwD3D9CameraBeginUpdate(void *out, void *cameraIn, RwInt32 in);
@@ -565,53 +564,12 @@ D3D9System(RwInt32 request, void *out, void *inOut, RwInt32 in)
         return TRUE;
 
     case rwDEVICESYSTEMFINALIZESTART:
-#if !defined(GTA_PORT)
-        _rwProcessorInitialize();
-
-        if (_rwD3D9CPUSupportsSSE)
-        {
-            RwUInt32 mxcsr;
-
-            /* Flush to zero, in inline asm as in D3D9DeviceSystemStop: VC6 narrows any C or of 8000h to `or ah, 80h`,
-               so the original's dword `or eax, 8000h` can only be the assembler's (#993) */
-            __asm
-            {
-                stmxcsr mxcsr
-                mov eax, mxcsr
-                or eax, 8000h
-                mov mxcsr, eax
-                ldmxcsr mxcsr
-            }
-        }
-
-        _rwMatrixSetMultFn(_rwIntelx86AsmMatrixMultiply);
-
-        if (_rwD3D9CPUSupportsSSE)
-        {
-            if (_rwD3D9CPUSupportsSSE2 && !_rwD3D9CPUSupports3DNow)
-            {
-                _rwVectorSetMultFn(_rwIntelSSEP4V3dTransformPoint, _rwIntelSSEP4V3dTransformPoints,
-                                   _rwIntelSSEP4V3dTransformVector, _rwIntelSSEP4V3dTransformVectors);
-            }
-            else
-            {
-                _rwVectorSetMultFn(_rwIntelSSEV3dTransformPoint, _rwIntelSSEV3dTransformPoints,
-                                   _rwIntelSSEV3dTransformVector, _rwIntelSSEV3dTransformVectors);
-            }
-        }
-        else
-        {
-            _rwVectorSetMultFn(_rwIntelx86AsmV3dTransformPoint, _rwIntelx86AsmV3dTransformPoints,
-                               _rwIntelx86AsmV3dTransformVector, _rwIntelx86AsmV3dTransformVectors);
-        }
-#else
         /* the ports' (#4472): no x87 control word to set (their floats are SSE's), no assembler for baprocfp.asm,
            x86matml.asm and x86matvc.asm, and no inline asm for ssematml.c: flush to zero by the MXCSR intrinsics, and
            bamatrix.c's and bavector.c's own C multiplies (NULL picks them) */
         _rwPortSetMXCSR(_rwPortGetMXCSR() | 0x8000); /* MXCSR's flush-to-zero bit */
         _rwMatrixSetMultFn(NULL);
         _rwVectorSetMultFn(NULL, NULL, NULL, NULL);
-#endif
 
         return TRUE;
 
@@ -932,30 +890,8 @@ D3D9DeviceSystemStop(void *out __RWUNUSED__, void *inOut __RWUNUSED__, RwInt32 i
         NumDisplayModes = 0;
     }
 
-#if !defined(GTA_PORT)
-    _rwProcessorRelease();
-
-    if (_rwD3D9CPUSupportsSSE)
-    {
-        RwUInt32 mxcsr;
-
-        /* Flush to zero off, in inline asm (#993). VC6 narrows every C and of this mask to a byte one: `and ah, 7Fh`
-           on a local between two __asm statements, written `&= ~0x8000` or `& 0xFFFF7FFF`, through a copy, on a
-           parameter or on a global alike (and ch, 7Fh with the mask signed; a volatile local doesn't help), so the
-           original's dword `and eax, 0FFFF7FFFh` is the assembler's, not the code generator's */
-        __asm
-        {
-            stmxcsr mxcsr
-            mov eax, mxcsr
-            and eax, 0FFFF7FFFh
-            mov mxcsr, eax
-            ldmxcsr mxcsr
-        }
-    }
-#else
     /* the ports' (#4472): flush to zero off, by the MXCSR intrinsics (no x87 control word to put back) */
     _rwPortSetMXCSR(_rwPortGetMXCSR() & ~0x8000u); /* MXCSR's flush-to-zero bit */
-#endif
 
     for (n = 0; n < MAX_TRANSFORMS; n++)
     {
@@ -2047,11 +1983,7 @@ _rwD3D9CameraBeginUpdate(void *out __RWUNUSED__, void *cameraIn, RwInt32 in __RW
     D3DVIEWPORT9 viewport;
     RECT rect;
 
-#if !defined(GTA_PORT)
-    _rwProcessorForceSinglePrecision();
-#else
     /* the ports' (#4472): their floats are SSE's, single precision without an x87 control word */
-#endif
 
     dgGGlobals.curCamera = camera;
 

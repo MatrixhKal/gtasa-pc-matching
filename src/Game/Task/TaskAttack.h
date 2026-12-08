@@ -82,6 +82,8 @@ class CVehicle;
 #define FIGHT_CONTROL_ATTACK_TIME_RATE_MULT 0.7f  // real name unknown
 #define FIGHT_CONTROL_SHUFFLE_ROLL_MASK 15  // real name unknown
 #define FIGHT_CONTROL_SIDESTEP_ROLL_MASK 63  // real name unknown
+// the step the block, shuffle and side step chances are drawn in (#4956): PC's 25 fps frame, 40 ms
+#define FIGHT_CONTROL_ROLL_FRAME_MS 40
 #define FIGHT_CONTROL_RANGE_TOLERANCE 0.1f  // real name unknown
 #define FIGHT_CONTROL_MIN_RANGE 0.8f  // real name unknown
 #define FIGHT_CONTROL_NUM_BOX_PLANES 4  // real name unknown: ComputeEntityBoundingBoxPlanes' four sides
@@ -104,6 +106,7 @@ class CVehicle;
 #define USE_GUN_IK_ANIM_BLENDED_IN 0.98f  // real name unknown
 #define USE_GUN_LOOK_TIME 9999999  // real name unknown
 #define USE_GUN_POINT_ARM_CULL_DIST 100.0f  // real name unknown
+#define USE_GUN_IK_BLEND_TIME 250  // real name unknown: the look-at's blend in and the arms' blend out, in ms
 // CTaskSimpleGunControl: the use gun task's countdowns, no attack time set, the burst length from the shoot rate, the
 // next attack's random time and the range it backs off inside
 #define GUN_CONTROL_ABORT_COUNTDOWN_FRAMES 10  // real name unknown

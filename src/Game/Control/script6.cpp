@@ -1,10 +1,6 @@
 #include "script.h"
 #include "commands.h"
 #include "../Peds/PedType.h"
-
-#if defined(GTA_PORT)
-extern "C" void PortMissionRecordLaunch(int missionIndex);  // port/linux/platform/mission_tools.cpp
-#endif
 #include "../Core/ModelIds.h"
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (84ade0-84ae80, #383)
 #include "../Core/Camera.h"
@@ -120,6 +116,10 @@ bool CRunningScript::ThisIsAValidRandomPed(uint32 PedType, Int32 CivilianFlag, I
     }
     return false;
 }
+
+// The numbers left bare in this file (#4452), Android's literals too: the local text buffers' sizes, the 4000 m
+// round the player where SET_ALL_CARS_CAN_BE_DAMAGED puts the fires out, the mission pack's missions numbered down
+// from 65535 (an index past 65532), the camera interpolation's 100 percent, and a bike's two wheels
 
 Int8 CRunningScript::ProcessCommands1000To1099(Int32 CurrCommand)
 {
@@ -263,6 +263,13 @@ Int8 CRunningScript::ProcessCommands1000To1099(Int32 CurrCommand)
         CRunningScript *pNewOne;
         Int32 SeekPosition;
 
+        // all the scripts running: this one waits on this command, before the mission is read over the mission space
+        // (CTheScripts::AllScriptsRunning)
+        if (CTheScripts::AllScriptsRunning())
+        {
+            PCPointer -= sizeof(Int16);
+            return 1;
+        }
         CollectParameters(1);
 
         if (CTheScripts::NumberOfExclusiveMissionScripts > 0)
@@ -271,10 +278,6 @@ Int8 CRunningScript::ProcessCommands1000To1099(Int32 CurrCommand)
                 return 0;
             ScriptParams[0] = 65535 - ScriptParams[0];
         }
-
-#if defined(GTA_PORT)
-        PortMissionRecordLaunch(ScriptParams[0]);
-#endif
 
         CTimer::Suspend();
 
@@ -393,7 +396,7 @@ Int8 CRunningScript::ProcessCommands1000To1099(Int32 CurrCommand)
     case COMMAND_CONVERT_METRES_TO_FEET:
         CollectParameters(1);
         Distance = *(float *)&ScriptParams[0];
-        *(float *)&ScriptParams[0] = Distance / 0.3f;
+        *(float *)&ScriptParams[0] = Distance / SCRIPT_METRES_PER_FOOT;
         StoreParameters(1);
         return 0;
     case COMMAND_SET_CAR_AVOID_LEVEL_TRANSITIONS:
@@ -444,7 +447,7 @@ Int8 CRunningScript::ProcessCommands1000To1099(Int32 CurrCommand)
     case COMMAND_CONVERT_METRES_TO_FEET_INT:
         CollectParameters(1);
         IntegerDistance = ScriptParams[0];
-        Distance = IntegerDistance / 0.3f;
+        Distance = IntegerDistance / SCRIPT_METRES_PER_FOOT;
         ScriptParams[0] = Distance;
         StoreParameters(1);
         return 0;
@@ -1008,7 +1011,7 @@ Int8 CRunningScript::ProcessCommands1100To1199(Int32 CurrCommand)
         if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR &&
             ((CAutomobile *)pVehicle)->Damage.GetEngineStatus() >= DT_ENGINE_ON_FIRE)
             LatestCmpFlagResult = TRUE;
-        if (pVehicle->m_nHealth < 250.0f)
+        if (pVehicle->m_nHealth < VEHICLE_HEALTH_ON_FIRE)
             LatestCmpFlagResult = TRUE;
         UpdateCompareFlag(LatestCmpFlagResult);
         return 0;
@@ -1019,7 +1022,7 @@ Int8 CRunningScript::ProcessCommands1100To1199(Int32 CurrCommand)
         // the script names a car's wheel (0-3) or 4 for any of them
         if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE)
         {
-            if (ScriptParams[1] == 4)
+            if (ScriptParams[1] == SCRIPT_ANY_WHEEL)
             {
                 for (loop = 0; loop < 2; loop++)
                 {
@@ -1040,9 +1043,9 @@ Int8 CRunningScript::ProcessCommands1100To1199(Int32 CurrCommand)
         }
         else
         {
-            if (ScriptParams[1] == 4)
+            if (ScriptParams[1] == SCRIPT_ANY_WHEEL)
             {
-                for (loop = 0; loop < 4; loop++)
+                for (loop = 0; loop < MAX_WHEELS; loop++)
                 {
                     if (((CAutomobile *)pVehicle)->Damage.GetWheelStatus(loop) == DT_WHEEL_BURST)
                         LatestCmpFlagResult = TRUE;

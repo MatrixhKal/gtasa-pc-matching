@@ -7,7 +7,6 @@
 // InitUserDirectories, the PC's own, which isn't on Android
 #include "../win/osw.h"
 
-#if defined(GTA_PORT)
 // The ports' handles (#4849): the FILE pointer shifted right a bit. The original's callers test a handle for failure
 // with `<= 0` (LoadDecisionMaker, text.cpp, fxLoad, the bank loader...) or for success with `> 0`, which holds for any
 // pointer below 2 GB, where PC's heap is. On 32-bit Linux a FILE can be above it (one from a thread's malloc arena),
@@ -16,37 +15,48 @@
 // so the shift loses nothing, and any pointer becomes a positive number (NULL stays 0)
 #define FILE_HANDLE(fp) ((s_native)((u_native)(fp) >> 1))
 #define HANDLE_FILE(id) ((FILE *)((u_native)(id) << 1))
-#else
-#define FILE_HANDLE(fp) ((s_native)(fp))
-#define HANDLE_FILE(id) ((FILE *)(id))
-#endif
 
 // Android defines ms_dualLayer and ms_layerStart after the two names: the .bss has them after the names, which with the
 // precompiled header means defined ahead of them (b71b60, b71b64)
 uint32 CFileMgr::ms_layerStart;
 int32 CFileMgr::ms_dualLayer;
-char CFileMgr::ms_rootDirName[128];
-char CFileMgr::ms_dirName[128];
+char CFileMgr::ms_rootDirName[FILEMGR_DIR_NAME_SIZE];
+char CFileMgr::ms_dirName[FILEMGR_DIR_NAME_SIZE];
+
+// (fix) PC built these folder names with strcpy and strcat, which ran past the buffers into the names after them when the
+// user's folder, or the game's with a folder name appended, was longer (FILEMGR_DIR_NAME_SIZE). Here every copy is
+// bounded: a name that doesn't fit is cut, and the chdir to it fails as a missing folder's does
+static void AppendDirName(char *pDest, const char *pName)
+{
+    strncat(pDest, pName, FILEMGR_DIR_NAME_SIZE - strlen(pDest) - 1);
+}
+
+static void CopyDirName(char *pDest, const char *pName)
+{
+    strncpy(pDest, pName, FILEMGR_DIR_NAME_SIZE - 1);
+    pDest[FILEMGR_DIR_NAME_SIZE - 1] = '\0';
+}
 
 void CFileMgr::Initialise()
 {
-    getcwd(ms_rootDirName, 128);
-    strcat(ms_rootDirName, "\\");
+    if (!getcwd(ms_rootDirName, FILEMGR_DIR_NAME_SIZE))
+        ms_rootDirName[0] = '\0';
+    AppendDirName(ms_rootDirName, "\\");
 }
 
 void CFileMgr::ChangeDir(const char *pDirName)
 {
     if (*pDirName == '\\')
     {
-        strcpy(ms_dirName, ms_rootDirName);
+        CopyDirName(ms_dirName, ms_rootDirName);
         pDirName++;
     }
 
     if (*pDirName != '\0')
     {
-        strcat(ms_dirName, pDirName);
+        AppendDirName(ms_dirName, pDirName);
         if (pDirName[strlen(pDirName) - 1] != '\\')
-            strcat(ms_dirName, "\\");
+            AppendDirName(ms_dirName, "\\");
     }
 
     chdir(ms_dirName);
@@ -54,21 +64,28 @@ void CFileMgr::ChangeDir(const char *pDirName)
 
 void CFileMgr::SetDir(const char *pDirName)
 {
-    strcpy(ms_dirName, ms_rootDirName);
+    CopyDirName(ms_dirName, ms_rootDirName);
     if (*pDirName != '\0')
     {
-        strcat(ms_dirName, pDirName);
+        AppendDirName(ms_dirName, pDirName);
         if (pDirName[strlen(pDirName) - 1] != '\\')
-            strcat(ms_dirName, "\\");
+            AppendDirName(ms_dirName, "\\");
     }
 
     chdir(ms_dirName);
 }
 
-void CFileMgr::SetDirMyDocuments()
+// (fix) PC didn't say whether the chdir worked. When the user's folder is missing and can't be made (a documents folder
+// that isn't there or can't be written; on the ports a user folder whose parent isn't writable, or $GTASA_USER_DIR on
+// a drive that isn't mounted), the current folder stayed the one before, the game's own (#4427, roA), and the files
+// its callers write by their bare names went there: gta_sa.set, stats.html, replay.rep and the gallery's photos were
+// written into the game's data folder, and a cancelled user-tracks scan deleted that folder's sa-ufiles.dat and
+// sa-utrax.dat. A read-only data folder (a Linux package, Flatpak, AppImage, Program Files without virtualization)
+// failed them all. The writers now check this and write nothing; the folder is still current when it's true
+bool CFileMgr::SetDirMyDocuments()
 {
-    strcpy(ms_dirName, InitUserDirectories());
-    chdir(ms_dirName);
+    CopyDirName(ms_dirName, InitUserDirectories());
+    return chdir(ms_dirName) == 0;
 }
 
 int32 CFileMgr::LoadFile(const char *pFilename, uint8 *pBuffer, int32 bufferSize, const char *pReadString)
@@ -81,11 +98,11 @@ int32 CFileMgr::LoadFile(const char *pFilename, uint8 *pBuffer, int32 bufferSize
     int32 numRead;
     do
     {
-        numRead = (int32)fread(&pBuffer[total], 1, 0x4000, fp);
+        numRead = (int32)fread(&pBuffer[total], 1, FILEMGR_READ_CHUNK_SIZE, fp);
         if (numRead < 0)
             return -1;
         total += numRead;
-    } while (numRead == 0x4000);
+    } while (numRead == FILEMGR_READ_CHUNK_SIZE);
 
     pBuffer[total] = 0;
     fclose(fp);

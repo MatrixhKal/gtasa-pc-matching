@@ -13,6 +13,8 @@
 
 #if !defined(GTASA_VULKAN_SPIRV_TABLE)
 #include <shaderc/shaderc.h>
+
+#include <thread>
 #endif
 
 #include "RQVK.h"
@@ -73,6 +75,7 @@ std::vector<VkImageView> swapViews;
 std::vector<VkSemaphore> presentSemaphores;
 bool swapStale;
 bool swapVsync;
+bool swapMailbox;
 VkCommandPool commandPool;
 Frame frames[FRAMES];
 unsigned frameIndex;
@@ -357,20 +360,39 @@ bool MakeSwapchain()
     uint32_t count = caps.minImageCount + 1;
     if (caps.maxImageCount && count > caps.maxImageCount)
         count = caps.maxImageCount;
-    // FIFO waits for the refresh (the flip's rwRASTERFLIPWAITVSYNC, FIFO_RELAXED when it's there, as GL's adaptive
-    // interval); else the first of IMMEDIATE and MAILBOX there is
+    // The flip's rwRASTERFLIPWAITVSYNC waits for the refresh: FIFO (FIFO_RELAXED when it's there, as GL's adaptive
+    // interval), or MAILBOX where it's there with PORT_RASTERFLIPMAILBOX (GTA_FIXES' frame limit above the refresh, or
+    // none: no tearing, and no wait for the refresh). Without vsync (settings.ini's AllowTearing=1, #5486, or
+    // $GTASA_PORT_VSYNC=0: PC's flip with its limiter off), IMMEDIATE, else MAILBOX (the least latency without it),
+    // else FIFO_RELAXED (a late frame isn't held for the next refresh), else FIFO (Vulkan's one mode every driver has)
     uint32_t numModes = 0;
     vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &numModes, NULL);
     std::vector<VkPresentModeKHR> modes(numModes);
     vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &numModes, Data(modes));
-    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    bool relaxed = false, mailbox = false, immediate = false;
     for (size_t i = 0; i < modes.size(); i++)
     {
-        if (swapVsync && modes[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR)
-            mode = modes[i];
-        if (!swapVsync && (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR ||
-                           (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR && mode == VK_PRESENT_MODE_FIFO_KHR)))
-            mode = modes[i];
+        relaxed |= modes[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+        mailbox |= modes[i] == VK_PRESENT_MODE_MAILBOX_KHR;
+        immediate |= modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR;
+    }
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    if (swapVsync && swapMailbox && mailbox)
+        mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    else if (swapVsync && relaxed)
+        mode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+    else if (!swapVsync && immediate)
+        mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    else if (!swapVsync && mailbox)
+        mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    else if (!swapVsync && relaxed)
+        mode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+    if (trace)
+    {
+        static const char *const names[] = {"IMMEDIATE", "MAILBOX", "FIFO", "FIFO_RELAXED"};
+        fprintf(stderr, "renderer: present mode %s (the flip: %s; the driver's: %s%s%sFIFO)\n", names[mode],
+                swapMailbox ? "vsync, mailbox" : swapVsync ? "vsync" : "no vsync", immediate ? "IMMEDIATE, " : "",
+                mailbox ? "MAILBOX, " : "", relaxed ? "FIFO_RELAXED, " : "");
     }
     VkSwapchainCreateInfoKHR info = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     info.surface = surface;
@@ -632,13 +654,15 @@ void Present()
     }
     if (statsEnabled)
         PrintStats();
+    WarmDrain();  // the warm-up thread's pipelines into the map, for the cache's save (RQVKState.cpp)
     CacheSave(frameNumber, false);
     frameNumber++;
     UpdateGammaTable();
 
-    if (swapVsync != PortRendererSwapVsync())
+    if (swapVsync != PortRendererSwapVsync() || swapMailbox != PortRendererSwapMailbox())
     {
         swapVsync = PortRendererSwapVsync();
+        swapMailbox = PortRendererSwapMailbox();
         swapStale = true;
     }
     int windowWidth, windowHeight;
@@ -1279,6 +1303,39 @@ VkShaderModule CompileGLSL(const std::string &source, bool vertex, const char *n
     return module;
 }
 
+// shaderc's first compile in a process takes 70 ms more than the others: glslang builds its built-in symbol tables
+// then, and keeps them while a compiler lives (the last one released frees them). The render queue's thread paid it at
+// the first shader that wasn't in the SPIR-V cache: in play, on a start whose shaders had all come from the cache so
+// far, an 80 ms frame (#4427, hitchA). The backend's compiler is made as the device opens, and a thread of its own
+// compiles two small shaders with it (shaderc's compiles may run on several threads at once), which builds the tables
+// before the game needs a compile; one that comes sooner waits inside glslang for them, as it would have built them
+// itself. The thread is joined at the renderer's shutdown (never destroyed while it runs: an exit without the shutdown
+// leaves it be)
+std::thread *shaderWarmUp;
+
+void WarmShaderCompiler()
+{
+    if (!compiler)
+        compiler = shaderc_compiler_initialize();
+    if (!compiler)
+        return;
+    shaderWarmUp = new std::thread([] {
+        static const char *const sources[2] = {
+            "#version 450\nlayout(location = 0) in vec4 Position;\nvoid main() { gl_Position = Position; }\n",
+            "#version 450\nlayout(location = 0) out vec4 Color;\nlayout(binding = 1) uniform sampler2D Diffuse;\n"
+            "void main() { Color = texture(Diffuse, vec2(0.5)); }\n"};
+        for (int i = 0; i < 2; i++)
+        {
+            shaderc_compile_options_t options = shaderc_compile_options_initialize();
+            shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_3);
+            shaderc_result_release(shaderc_compile_into_spv(compiler, sources[i], strlen(sources[i]),
+                                                            i ? shaderc_fragment_shader : shaderc_vertex_shader,
+                                                            "warm-up", "main", options));
+            shaderc_compile_options_release(options);
+        }
+    });
+}
+
 #endif
 
 VKImage *BackColor() { return &backColor; }
@@ -1554,6 +1611,10 @@ bool Open()
     vkGetDeviceQueue(device, queueFamily, 0, &queue);
     MemoryInit();
     CacheInit();
+#if !defined(GTASA_VULKAN_SPIRV_TABLE)
+    if (!shaderWarmUp)
+        WarmShaderCompiler();
+#endif
     // vertices and indices written in place where the device's memory is the host's (an integrated GPU, lavapipe),
     // else copied into device-local buffers
     sharedBuffers = (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ||
@@ -1657,6 +1718,7 @@ bool Open()
     if (openFailure[0])
         return Fail("%s", openFailure);
     swapVsync = PortRendererSwapVsync();
+    swapMailbox = PortRendererSwapMailbox();
     // (none yet if the surface has no size: the first present makes it)
     MakeSwapchain();
     if (openFailure[0] || !MakePresentPipeline(presentPixel, "present.frag", presentPipeline))
@@ -1709,7 +1771,16 @@ void RQ_Command_rqInit(char *&qData)
 void RQ_Command_rqShutdown(char *&qData)
 {
     vkDeviceWaitIdle(vk::device);
+    vk::WarmStop();  // before the save: the thread's pipelines are in the cache too
     vk::CacheSave(0, true);
+#if !defined(GTASA_VULKAN_SPIRV_TABLE)
+    if (vk::shaderWarmUp)
+    {
+        vk::shaderWarmUp->join();
+        delete vk::shaderWarmUp;
+        vk::shaderWarmUp = NULL;
+    }
+#endif
 }
 
 const char *RQGetVendor() { return "Vulkan"; }

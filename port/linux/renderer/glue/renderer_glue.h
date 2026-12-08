@@ -27,9 +27,15 @@ const char *PortRendererDescription();
 bool PortRendererScreenshotName(int frame, char *name, unsigned size);
 void PortRendererWriteScreenshot(const char *name, int frame, const char *what, int width, int height,
                                  const unsigned char *pixels);
-// the flip's vsync (PortRendererSetSwapVsync's), and the gamma ramp's table (PortRendererSetGammaRamp's: red, green
-// and blue of each of 256 entries) with whether it's the identity; the version counts the changes
+// a file the render queue's thread writes (a screenshot, Vulkan's shader log): a relative name is the data folder's,
+// the folder the game started in. The process's current folder isn't: the game's thread moves it for its own loads
+// (CFileMgr::SetDir: TEXT, DATA, the user folder), so a name taken from it went wherever that load was
+void PortRendererFullPath(const char *name, char *path, unsigned size);
+// the flip's vsync and, with it, whether a mailbox present is wanted where there is one (PortRendererSetSwapFlags's:
+// rwRASTERFLIPWAITVSYNC, platform.h's PORT_RASTERFLIPMAILBOX), and the gamma ramp's table (PortRendererSetGammaRamp's:
+// red, green and blue of each of 256 entries) with whether it's the identity; the version counts the changes
 bool PortRendererSwapVsync();
+bool PortRendererSwapMailbox();
 unsigned PortRendererGetGammaRamp(unsigned char *table, bool *identity);
 // on the GL thread: binds the back buffer's framebuffer (made on the first call)
 void PortRendererBindBackBuffer();
@@ -56,8 +62,9 @@ bool PortRendererFxaa();
 // render_null.cpp's D3D9 device: PC's gamma ramp (CGamma::setGamma's), 256 16-bit entries a channel as D3DGAMMARAMP
 // has them, applied from the next swap on as the back buffer goes to the window (docs/linux-port.md#gamma)
 void PortRendererSetGammaRamp(const unsigned short *red, const unsigned short *green, const unsigned short *blue);
-// from _rwOpenGLRasterShowRaster, before it queues the swap: the flip's rwRASTERFLIPWAITVSYNC
-void PortRendererSetSwapVsync(bool vsync);
+// from _rwOpenGLRasterShowRaster, before it queues the swap: the flip's flags (rwRASTERFLIPWAITVSYNC,
+// PORT_RASTERFLIPMAILBOX)
+void PortRendererSetSwapFlags(RwInt32 flags);
 // the render queue's thread waits until hasWork() (called under the wake mutex) is true; the main thread wakes it
 // after it queues, flushes, finishes or kills (#4654)
 void PortRenderQueueSleep(bool (*hasWork)());

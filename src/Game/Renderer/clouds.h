@@ -12,6 +12,7 @@ extern RwTexture *gpMoonMask;
 // Names ours, not the original's (unconfirmed)
 #define NUM_VOLUMETRIC_CLOUDS 180
 #define NUM_VOLUMETRIC_CLOUD_VERTICES 18  // three crossed quads, two triangles (six vertices) each
+#define NUM_VOLUMETRIC_CLOUD_QUADS 3  // real name unknown: those three quads, each with its normal and alpha
 #define NUM_MOVING_FOG 350  // 50 on Android: MovingFogInit clears 350 bytes of bUsed here
 #define NUM_MOVING_FOG_VERTICES 6  // a quad, two triangles
 
@@ -25,6 +26,10 @@ extern RwTexture *gpMoonMask;
 #define NUM_CLOUD_RANDOM_VALUES 80  // real name unknown
 #define NUM_BOTTOM_CLOUDS 28  // real name unknown
 #define NUM_FLUFFY_CLOUDS 30  // real name unknown
+// the stars come out over the hour from STARS_RISE_HOUR and fade over the hour from STARS_SET_HOUR; shooting stars
+// fall only before it. Real names unknown: Android has the literals
+#define STARS_RISE_HOUR 22  // real name unknown
+#define STARS_SET_HOUR 5  // real name unknown
 // the moon's phases go round once every this many game days. Real name unknown
 #define MOON_CYCLE_DAYS 31.0f  // real name unknown
 
@@ -44,6 +49,8 @@ extern RwTexture *gpMoonMask;
 // MOVING_FOG_SPREAD_Z up and down), and how many time steps it takes to fade in or out. Real names unknown: Android
 // has the literals
 #define MOVING_FOG_WIND 0.06f  // real name unknown
+// the volumetric clouds' and the moving fog's drift is the wind's a 25 fps frame (#4956): this share of it a time step
+#define CLOUD_DRIFT_PER_TIME_STEP 0.5f
 #define MOVING_FOG_SPREAD 58.0f  // real name unknown
 #define MOVING_FOG_SPREAD_Z 5.0f  // real name unknown
 #define MOVING_FOG_FADE_TIME 300.0f  // real name unknown
@@ -92,7 +99,7 @@ public:
         CVector size[NUM_VOLUMETRIC_CLOUDS];  // 0x9d8
         Int32 alpha[NUM_VOLUMETRIC_CLOUDS];  // 0x1248
         RwTexture *pTexture[V_CLOUD_TEXTURES_TOTAL];  // 0x1518
-        CVector quadNormal[3];  // 0x151c
+        CVector quadNormal[NUM_VOLUMETRIC_CLOUD_QUADS];  // 0x151c
         RwReal modelX[NUM_VOLUMETRIC_CLOUD_VERTICES];  // 0x1540
         RwReal modelY[NUM_VOLUMETRIC_CLOUD_VERTICES];  // 0x1588
         RwReal modelZ[NUM_VOLUMETRIC_CLOUD_VERTICES];  // 0x15d0

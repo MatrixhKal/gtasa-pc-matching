@@ -339,7 +339,7 @@ void CWorld::Remove(CEntity *pEntity)
 // Walks the sectors under the line until one blocks it. A line within a row or a column of sectors is a plain loop;
 // otherwise DiCo, the line's slope, gives the Y at which it leaves each column, and that column's run of Y tiles is
 // tested. ProcessLineOfSight walks the same way.
-#if defined(GTA_FIXES) && defined(PLATFORM_LINUX)
+#if defined(PLATFORM_LINUX)
 void PortDescribeAddress(const void *address, char *text, unsigned size);  // port/linux/platform/hang_watchdog.cpp
 #endif
 
@@ -348,7 +348,6 @@ bool CWorld::GetIsLineOfSightClear(const CVector &vecStart, const CVector &vecEn
                                    bool bSeeThroughStuff, bool bIgnoreSomeObjectsForCamera)
 {
     AdvanceCurrentScanCode();
-#if defined(GTA_FIXES)
     // PC's own (#4843): the walk below takes the ends to sector numbers with an int conversion, 0x80000000 for a
     // coordinate that's not a number or beyond the int's range, and then walks some 2^31 sectors from it to the other
     // end, testing each one's lists: minutes to hours at 100% CPU (the Linux port's hangs after 11 and 13 minutes of
@@ -374,7 +373,6 @@ bool CWorld::GetIsLineOfSightClear(const CVector &vecStart, const CVector &vecEn
 #endif
         return false;
     }
-#endif
 
     int32 nStartX = SECTOR_FROM_COORD(vecStart.x);
     int32 nStartY = SECTOR_FROM_COORD(vecStart.y);
@@ -658,7 +656,6 @@ bool CWorld::ProcessLineOfSight(const CVector &vecStart, const CVector &vecEnd, 
 
     ms_iProcessLineNumCrossings = 0;
     refEntityPtr = NULL;
-#if defined(GTA_FIXES)
     // PC's own (#4843): the walk below takes the ends to sector numbers with an int conversion, 0x80000000 for a
     // coordinate that's not a number or beyond the int's range, and then walks some 2^31 sectors from it to the other
     // end, testing each one's lists: minutes to hours at 100% CPU (the Linux port's hangs after 11 and 13 minutes of
@@ -682,7 +679,6 @@ bool CWorld::ProcessLineOfSight(const CVector &vecStart, const CVector &vecEnd, 
 #endif
         return false;
     }
-#endif
 
     int32 nStartX = SECTOR_FROM_COORD(vecStart.x);
     int32 nStartY = SECTOR_FROM_COORD(vecStart.y);
@@ -3679,7 +3675,6 @@ void CWorld::RemoveEntityInsteadOfProcessingIt(CEntity *pEntityToRemove)
     }
 }
 
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): an impound garage takes only cars and bikes. Clearing an area stores every
 // vehicle of interest (one the player used) in the nearest impound, helicopters, planes, trailers and boats included,
 // which no impound has room for or can be driven out of
@@ -3690,7 +3685,6 @@ static bool CanVehicleBeImpounded(CVehicle *pVehicle)
     return pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR && pVehicle->GetVehicleType() != VEHICLE_TYPE_HELI &&
            pVehicle->GetVehicleType() != VEHICLE_TYPE_PLANE && pVehicle->GetVehicleType() != VEHICLE_TYPE_TRAILER;
 }
-#endif
 
 void CWorld::ClearExcitingStuffFromArea(const CVector &Centre, float Radius, Bool8 bRemoveProjectiles)
 {
@@ -3780,11 +3774,7 @@ void CWorld::ClearExcitingStuffFromArea(const CVector &Centre, float Radius, Boo
                                     }
                                 }
 
-#if defined(GTA_FIXES)
                                 if (CanVehicleBeImpounded(pVehicle) && CCarCtrl::IsThisVehicleInteresting(pVehicle))
-#else
-                                if (CCarCtrl::IsThisVehicleInteresting(pVehicle))
-#endif
                                     CGarages::StoreCarInNearestImpoundingGarage(pVehicle);
 
                                 CCarCtrl::RemoveFromInterestingVehicleList(pVehicle);
@@ -3860,11 +3850,7 @@ void CWorld::ClearCarsFromArea(float MinX, float MinY, float MinZ, float MaxX, f
                             }
                         }
 
-#if defined(GTA_FIXES)
                         if (CanVehicleBeImpounded(pVehicle) && CCarCtrl::IsThisVehicleInteresting(pVehicle))
-#else
-                        if (CCarCtrl::IsThisVehicleInteresting(pVehicle))
-#endif
                             CGarages::StoreCarInNearestImpoundingGarage(pVehicle);
 
                         CCarCtrl::RemoveFromInterestingVehicleList(pVehicle);

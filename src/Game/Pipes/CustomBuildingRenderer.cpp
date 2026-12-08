@@ -2,9 +2,10 @@
 #include "MBR/CustomBuildingPipeline.h"
 #include "../Core/Clock.h"
 #include "../RwStuff/PipelinePlugin.h"
-#if defined(GTA_FIXES)
 #include <rpskin.h>
-#endif
+
+// The numbers left bare in this file (#4452): none counted. Named since: the day and night balance's times
+// (CustomBuildingRenderer.h)
 
 CCustomBuildingRenderer::CCustomBuildingRenderer()
 {
@@ -43,7 +44,6 @@ RpAtomic *CCustomBuildingRenderer::AtomicSetup(RpAtomic *pAtomic)
 {
     RpGeometry *pGeom = RpAtomicGetGeometry(pAtomic);
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): a skinned atomic keeps its skin pipeline. A clump model whose geometry has
     // night vertex colours, as the parachute's has, was given the day-night building pipeline below in place of the
     // skin one, which draws the mesh unskinned, so the parachute never showed its animations
@@ -52,7 +52,6 @@ RpAtomic *CCustomBuildingRenderer::AtomicSetup(RpAtomic *pAtomic)
     if (pPipeline && pPipeline->pluginId == rwID_SKINPLUGIN && CCustomBuildingDNPipeline::GetExtraVertColourPtr(pGeom) &&
         pGeom->preLitLum)
         return pAtomic;
-#endif
 
     // PC has no test of the geometry's prelit flags here, only the extra vertex colours
     if (CCustomBuildingDNPipeline::GetExtraVertColourPtr(pGeom) && pGeom->preLitLum)
@@ -81,14 +80,14 @@ void CCustomBuildingRenderer::UpdateDayNightBalanceParam()
     const float minutes = CClock::GetMinutesSinceMidnight();
 
     // 1 is night and 0 day: night until 6:00, fading to day by 7:00, day until 20:00, fading to night by 21:00
-    if (minutes < 360.0f)
+    if (minutes < BUILDING_DN_DAWN_START)
         fBDN = 1.0f;
-    else if (minutes < 420.0f)
-        fBDN = (420.0f - minutes) / 60.0f;
-    else if (minutes < 1200.0f)
+    else if (minutes < BUILDING_DN_DAWN_END)
+        fBDN = (BUILDING_DN_DAWN_END - minutes) / BUILDING_DN_FADE_MINUTES;
+    else if (minutes < BUILDING_DN_DUSK_START)
         fBDN = 0.0f;
-    else if (minutes < 1260.0f)
-        fBDN = 1.0f - (1260.0f - minutes) / 60.0f;
+    else if (minutes < BUILDING_DN_DUSK_END)
+        fBDN = 1.0f - (BUILDING_DN_DUSK_END - minutes) / BUILDING_DN_FADE_MINUTES;
     else
         fBDN = 1.0f;
 

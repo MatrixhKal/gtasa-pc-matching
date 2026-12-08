@@ -26,6 +26,9 @@
         h = s ? k : i; \
     }
 
+// The numbers left bare in this file (#4452), as in Shoemake's code: the 3x3 rotation matrices, and the
+// 16 * FLT_EPSILON below which an angle's sine or cosine counts as zero (gimbal lock)
+
 void CMatrix::ConvertToEulerAngles(float &x, float &y, float &z, int32 order)
 {
     float m[3][3];

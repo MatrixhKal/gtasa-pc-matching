@@ -34,7 +34,6 @@ static RwInt32 _rwMatrixFreeListPreallocBlocks = 1;
 /* _rwMatrixSetMultFn to RwMatrixOptimize (7f12c0-7f189f) are this file's in Android, though config/functions.csv lists them
  * under baframe.cpp (#361). */
 
-#if defined(GTA_PORT)
 /* The ports' (#4927): dstMat = matA * matB worked out a row at a time, each row of matA read whole before that row of
  * dstMat is written, as PC's own multiply, the x87 _rwIntelx86AsmMatrixMultiply that d3d9device.c hands
  * _rwMatrixSetMultFn (x86matml.asm), does. So dstMat may be matA, as the game asks for: Interior_c::CalcMatrix
@@ -76,59 +75,6 @@ static void MatrixMultiply(RwMatrix *dstMat, const RwMatrix *matA, const RwMatri
         *rowsDst[i] = row;
     }
 }
-#else
-/* libGTASA's rows (205-251) give every element the same text, over three lines (four for the position): each
- * product bracketed, the sum left to right in Android's order, the position's matB->pos last, and one more bracket
- * round the whole sum. The first line's columns (`= ( (matA`) leave one character more between the `=` and the first
- * product's bracket, which the columns can't tell from a space; with VC6 a second bracket there is 88 bytes off, so
- * it's RW's `( (` spacing (as in rwplcore.h's RwV3dDotProductMacro). Android's text has every product bare and the
- * position as matB->pos + (x + y + z). */
-static void MatrixMultiply(RwMatrix *dstMat, const RwMatrix *matA, const RwMatrix *matB)
-{
-    dstMat->right.x = ( (matA->right.x * matB->right.x) +
-                        (matA->right.y * matB->up.x) +
-                        (matA->right.z * matB->at.x) );
-    dstMat->right.y = ( (matA->right.x * matB->right.y) +
-                        (matA->right.y * matB->up.y) +
-                        (matA->right.z * matB->at.y) );
-    dstMat->right.z = ( (matA->right.x * matB->right.z) +
-                        (matA->right.y * matB->up.z) +
-                        (matA->right.z * matB->at.z) );
-
-    dstMat->up.x = ( (matA->up.x * matB->right.x) +
-                     (matA->up.y * matB->up.x) +
-                     (matA->up.z * matB->at.x) );
-    dstMat->up.y = ( (matA->up.x * matB->right.y) +
-                     (matA->up.y * matB->up.y) +
-                     (matA->up.z * matB->at.y) );
-    dstMat->up.z = ( (matA->up.x * matB->right.z) +
-                     (matA->up.y * matB->up.z) +
-                     (matA->up.z * matB->at.z) );
-
-    dstMat->at.x = ( (matA->at.x * matB->right.x) +
-                     (matA->at.y * matB->up.x) +
-                     (matA->at.z * matB->at.x) );
-    dstMat->at.y = ( (matA->at.x * matB->right.y) +
-                     (matA->at.y * matB->up.y) +
-                     (matA->at.z * matB->at.y) );
-    dstMat->at.z = ( (matA->at.x * matB->right.z) +
-                     (matA->at.y * matB->up.z) +
-                     (matA->at.z * matB->at.z) );
-
-    dstMat->pos.x = ( (matA->pos.x * matB->right.x) +
-                      (matA->pos.y * matB->up.x) +
-                      (matA->pos.z * matB->at.x) +
-                      matB->pos.x );
-    dstMat->pos.y = ( (matA->pos.x * matB->right.y) +
-                      (matA->pos.y * matB->up.y) +
-                      (matA->pos.z * matB->at.y) +
-                      matB->pos.y );
-    dstMat->pos.z = ( (matA->pos.x * matB->right.z) +
-                      (matA->pos.y * matB->up.z) +
-                      (matA->pos.z * matB->at.z) +
-                      matB->pos.z );
-}
-#endif
 
 RwBool _rwMatrixSetMultFn(rwMatrixMultFn multMat)
 {

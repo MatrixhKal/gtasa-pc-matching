@@ -16,6 +16,11 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (853e50-853ef0, #383)
 #include "handlingMgr.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the 50 units deepest a group starts (and 2
+// off the bottom), the 0.2 under the surface a jellyfish keeps, a follower's 5 percent chance to change speed and its
+// 1.1 catch-up past 2 units, a 10 percent collision check, the 3-unit sphere for on screen, the bursts' tenths
+// (m_speedBurstMult * 0.1f), the 1000 ms a second, percentage rolls and the creatures' tuning table
+
 WaterCreatureManager_c g_waterCreatureMan;
 
 WaterCreatureInfo_t WaterCreatureManager_c::ms_waterCreatureInfos[MAX_WATER_CREATURE_MODELS] = {
@@ -220,7 +225,8 @@ void WaterCreature_c::Update(float deltaTime)
             float distToPlayer = vec.NormaliseAndMag();
             if (distToPlayer < WATER_CREATURE_SCARE_DIST)
             {
-                m_speedBurstMult = CGeneral::GetRandomNumberInRange(35, 50);
+                m_speedBurstMult = CGeneral::GetRandomNumberInRange(WATER_CREATURE_SCARED_BURST_MIN_MULT,
+                                                                    WATER_CREATURE_SCARED_BURST_MAX_MULT);
                 m_speedBurstTime = 0;
                 m_speedBurstLength =
                     CGeneral::GetRandomNumberInRange(WATER_CREATURE_SCARED_BURST_MIN_TIME, WATER_CREATURE_SCARED_BURST_MAX_TIME);
@@ -230,9 +236,10 @@ void WaterCreature_c::Update(float deltaTime)
                     m_pObject->SetHeading(m_targetHeading);
             }
         }
-        else if (!m_speedBurstMult && CGeneral::GetRandomNumberInRange(0, 1000) < 8)
+        else if (!m_speedBurstMult && CGeneral::GetRandomNumberInRange(0, 1000) < WATER_CREATURE_RANDOM_BURST_CHANCE)
         {
-            m_speedBurstMult = CGeneral::GetRandomNumberInRange(5, 15);
+            m_speedBurstMult = CGeneral::GetRandomNumberInRange(WATER_CREATURE_RANDOM_BURST_MIN_MULT,
+                                                                WATER_CREATURE_RANDOM_BURST_MAX_MULT);
             m_speedBurstTime = 0;
             m_speedBurstLength =
                 CGeneral::GetRandomNumberInRange(WATER_CREATURE_RANDOM_BURST_MIN_TIME, WATER_CREATURE_RANDOM_BURST_MAX_TIME);

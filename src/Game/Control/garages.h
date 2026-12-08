@@ -140,7 +140,7 @@ public:
     UInt32 FlagsLocal;
     UInt16 Bits;
     UInt16 ModelIndex;
-    int16 CarMods[15];
+    int16 CarMods[15];  // #4452: Vehicle.h's NUM_VEHICLE_UPGRADES, which this header doesn't include
     UInt8 Colour1;
     UInt8 Colour2;
     UInt8 Colour3;

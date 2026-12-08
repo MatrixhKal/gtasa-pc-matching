@@ -1,8 +1,12 @@
 /* Direct3D 9 first, so that rwcore.h gives the driver's state-caching macros (RwD3D9SetIndices and the rest) */
-#include "../../../../deps/dx90bsdk/sdk/Include/d3d9.h"
+#include <d3d9.h>
 #include "d3d9rendst.h"
 
 #include <string.h>
+
+/* The numbers left in this file are the Im3D vertex declarations' slots: position, normal, colour, texture
+   coordinates and the D3DDECL_END entry (Stream 0xFF, D3DDECLTYPE_UNUSED) in declaration[4]; the other two drop the
+   normal, then the texture coordinates, and end in declaration[3] and [2] (#4452) */
 
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@@@(#)$Id: //RenderWare/dev/rwsdk/src/pipe/p2/d3d9/nodeD3D9SubmitNoLight.c#28 $";

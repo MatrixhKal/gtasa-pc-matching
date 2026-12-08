@@ -234,12 +234,10 @@ void CCustomCarEnvMapPipeline::CustomPipeRenderCB(RwResEntry *repEntry, void *ob
     const RwUInt32 geometryFlags = RpGeometryGetFlags(RpAtomicGetGeometry(atomic));
     const bool bNoExtraPasses = (CVisibilityPlugins::GetAtomicId(atomic) &
                                  (VEHICLE_ATOMIC_PIPE_NO_EXTRA_PASSES_LOD | VEHICLE_ATOMIC_PIPE_NO_EXTRA_PASSES)) != 0;
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): blown-up vehicles get no specular pass, as PC's pipeline under GTA_FIXES
     // (src/Game/Pipes/MBR/CustomCarEnvMapPipeline.cpp has the cause)
     const bool bScorched = (CVisibilityPlugins::GetAtomicId(atomic) & VEHICLE_ATOMIC_PIPE_NO_EXTRA_PASSES) &&
                            !(RpLightGetFlags(pDirect) & rpLIGHTLIGHTATOMICS);
-#endif
     // PC D3D9: D3DRS_LIGHTING, which the node's lighting callback set. Unlit and not prelit, the meshes drew black
     // (TFACTOR 0xFF000000): RWMBR's mesh draw does the same
     const RwBool lighting = PortPipeLightingEnabled();
@@ -261,10 +259,8 @@ void CCustomCarEnvMapPipeline::CustomPipeRenderCB(RwResEntry *repEntry, void *ob
             bSpecMap = (passMask >> 2) & 1;
         else
             bSpecMap = (passMask & CARFX_SPECMAP_PASS_BIT) && !bNoExtraPasses;
-#if defined(GTA_FIXES)
         if (bScorched)
             bSpecMap = false;
-#endif
 
         if (bSpecMap && lighting)
         {
@@ -435,7 +431,6 @@ void CClouds::RenderHorizon()
     specularLight.Direction.z = dir.z;
 
     // PC D3D9: also Type D3DLIGHT_DIRECTIONAL, Range 1000, Falloff 0, Attenuation0 1, which a directional light doesn't use
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent; this part by aap): no diffuse or ambient from the specular light, as PC's
     // pipeline under GTA_FIXES (src/Game/Pipes/MBR/CustomCarEnvMapPipeline.cpp has the cause)
     specularLight.Diffuse.red = 0.0f;
@@ -446,16 +441,6 @@ void CClouds::RenderHorizon()
     specularLight.Ambient.green = 0.0f;
     specularLight.Ambient.blue = 0.0f;
     specularLight.Ambient.alpha = 1.0f;
-#else
-    specularLight.Diffuse.red = 0.25f;
-    specularLight.Diffuse.green = 0.25f;
-    specularLight.Diffuse.blue = 0.25f;
-    specularLight.Diffuse.alpha = 1.0f;
-    specularLight.Ambient.red = 0.75f;
-    specularLight.Ambient.green = 0.75f;
-    specularLight.Ambient.blue = 0.75f;
-    specularLight.Ambient.alpha = 1.0f;
-#endif
     specularLight.Specular.red = 0.65f;
     specularLight.Specular.green = 0.65f;
     specularLight.Specular.blue = 0.65f;

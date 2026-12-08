@@ -9,7 +9,7 @@ class CDebug
 public:
     Int32 NumMessagesInReleaseMode;
     static bool m_bUseZTestOnDebugStuff;
-    static char ms_aTextBuffer[15][80];
+    static char ms_aTextBuffer[15][80];  // #4452: 15 lines of 80 characters, as Android has them
     static int16 ms_nCurrentTextLine;
     static void DebugInitTextBuffer();
     static void DebugAddText(const char *pText);
@@ -48,4 +48,4 @@ uint32 *GetStackPointer();
 extern char gString[];
 // tempStatsBuf in the asm before (renamed): 352 bytes just before gString, in Debug.cpp's data as Android's gString2 is, and the stats
 // screen builds its lines in it as Android's does in gString2
-extern char gString2[352];
+extern char gString2[352];  // #4452: its size is its comment's

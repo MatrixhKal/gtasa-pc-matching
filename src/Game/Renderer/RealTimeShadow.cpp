@@ -12,13 +12,11 @@
 #include "../RwStuff/handy.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/Weapon.h"
-#if defined(GTA_FIXES)
 #include <rphanim.h>
 #include "../Animation/AnimManagerData.h"
 #include "../Peds/PedIK.h"
 #include "../Task/TaskJumpFall.h"
 #include "../Weapons/WeaponInfo.h"
-#endif
 #include <stdlib.h>
 
 CRealTimeShadowManager g_realTimeShadowMan;
@@ -194,7 +192,6 @@ static RpAtomic *ShCamStdClumpRenderCB(RpAtomic *pAtomic, void *pData)
     return pAtomic;
 }
 
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): draws one atomic of a ped's weapon into the shadow as the ped's own atomics
 // are drawn, without textures or lighting. The geometry's flags are changed only once it's instanced, since a geometry
 // first instanced with them off would stay so. An atomic that isn't drawn (the gun flash between shots) is skipped
@@ -263,9 +260,6 @@ static void RenderPedWeaponAndJetPackForShadow(CPed *pPed)
 }
 
 RwCamera *CShadowCamera::Update(RpClump *pClump, CPed *pPed)
-#else
-RwCamera *CShadowCamera::Update(RpClump *pClump)
-#endif
 {
     // RV: libGTASA declares bgColor as a CRGBA (DWARF line 259, in mobile's Update(RpClump *, bool, CPed *); Android's
     // CRGBA bgColor(255, 255, 255, 0)); declared so, it calls PC's out-of-line CRGBA::CRGBA(r, g, b, a) (7170c0), and
@@ -291,10 +285,8 @@ RwCamera *CShadowCamera::Update(RpClump *pClump)
         RpGeometrySetFlags(pGeometry, flags);
 
         RpClumpForAllAtomics(pClump, ShCamStdClumpRenderCB, NULL);
-#if defined(GTA_FIXES)
         if (pPed)
             RenderPedWeaponAndJetPackForShadow(pPed);
-#endif
 
         RpGeometrySetFlags(pGeometry, oldFlags);
 
@@ -872,13 +864,9 @@ RwTexture *CRealTimeShadow::Update()
     switch (m_rpObjectType)
     {
     case rpCLUMP:
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): a ped's weapon and jetpack are drawn into its shadow too
         m_ShadowCamera.Update((RpClump *)m_pPhysical->GetRwObject(),
                               m_pPhysical->GetIsTypePed() ? (CPed *)m_pPhysical : NULL);
-#else
-        m_ShadowCamera.Update((RpClump *)m_pPhysical->GetRwObject());
-#endif
         break;
     case rpATOMIC:
         m_ShadowCamera.Update((RpAtomic *)m_pPhysical->GetRwObject());

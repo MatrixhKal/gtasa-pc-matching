@@ -89,7 +89,10 @@ static RwIm3DVertex StreakVertices[STREAK_NUM_VERTICES];
 RwRGBA C3dMarkers::m_user3dMarkerColor;
 float CMirrors::MirrorV;
 UInt32 CMirrors::MirrorFlags;
-static RwIm2DVertex MirrorVertex[4];
+// the mirror's quad: four corners, two triangles (MirrorIndex). Real names unknown: Android has the literals
+#define MIRROR_NUM_VERTICES 4  // real name unknown
+#define MIRROR_NUM_INDICES 6  // real name unknown
+static RwIm2DVertex MirrorVertex[MIRROR_NUM_VERTICES];
 
 // LittleTest
 #include "../Core/Pad.h"
@@ -100,9 +103,15 @@ static RwIm2DVertex MirrorVertex[4];
 C3dMarkers::user3dMarkers C3dMarkers::ms_user3dMarkers[MAX_NUM_USER_3DMARKERS];
 
 
-float TrafficLightsSide[6] = {-0.09f, 0.09f, 0.162f, 0.09f, -0.09f, -0.162f};
-float TrafficLightsUp[6] = {0.162f, 0.162f, 0.0f, -0.162f, -0.162f, 0.0f};
-UInt16 TrafficLightIndices[12] = {0, 1, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5};
+// a big traffic light's hexagon, six corners and four triangles, and a small one's fan, eight points round its centre
+// and six triangles. Real names unknown: Android has the literals
+#define TRAFFICLIGHT_NUM_VERTICES 6  // real name unknown
+#define TRAFFICLIGHT_NUM_INDICES 12  // real name unknown
+#define TRAFFICLIGHT_SMALL_NUM_VERTICES 8  // real name unknown
+#define TRAFFICLIGHT_SMALL_NUM_TRIANGLES 6  // real name unknown
+float TrafficLightsSide[TRAFFICLIGHT_NUM_VERTICES] = {-0.09f, 0.09f, 0.162f, 0.09f, -0.09f, -0.162f};
+float TrafficLightsUp[TRAFFICLIGHT_NUM_VERTICES] = {0.162f, 0.162f, 0.0f, -0.162f, -0.162f, 0.0f};
+UInt16 TrafficLightIndices[TRAFFICLIGHT_NUM_INDICES] = {0, 1, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5};
 
 // after TrafficLights*, as Android defines it (its specialfx.cpp:2286) and the exe has it
 CScreenDefinition Screens8Track[2] = {{-1333.453f, -221.898f, 1079.141f, -1333.453f, -189.898f, 1079.141f, -1333.453f,
@@ -111,11 +120,16 @@ CScreenDefinition Screens8Track[2] = {{-1333.453f, -221.898f, 1079.141f, -1333.4
                                        -221.969f, 1067.141f, -1477.845f, -189.969f, 1067.141f}};
 
 
-static RwImVertexIndex MirrorIndex[6] = {0, 1, 2, 0, 2, 3};
+static RwImVertexIndex MirrorIndex[MIRROR_NUM_INDICES] = {0, 1, 2, 0, 2, 3};
 
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's specialfx.cpp has 125 of their 126 values as literals too, and no name
 // is known for them, so they stay numbers (#4452).
+// Its ints are Android's literals too: colour channels with full or half alpha, the video camera's and snapshot's
+// overlays (explained where they're drawn), the shooting trace's 300 ms and 70 alpha and AddTrace's shorter lives past
+// 5 and 10 traces in use, the temp buffers' headroom (40, 64) and a shiny text's 6 indices and 4 vertices, the markers'
+// 1024 ms pulse, rotate rate 5 and 2000 ms between on-screen tests, the through-torus's 3 rings fading by 16 each, the
+// marker alpha's nudge either side of 127, and the screens' 32-second camera cycle by the second
 
 Int32 C3dMarkers::User3dMarkerFindFirstFreeSlot()
 {
@@ -270,7 +284,6 @@ void C3dMarkers::DirectionArrowSet(CVector pos, float fSize, Int32 r, Int32 g, I
 
 // Both Scale loops index matrix's rows from esp ([esp + eax*4 + 0x40], counting eax up to 12): CMatrix::Scale steps its
 // row index by 4, which also gives the original's frame (matrix below aMat)
-#if defined(GTA_FIXES)
 // GTA_FIXES only (DirectionArrowsDraw's fix from SilentPatch): an atomic's geometry modulated by its material colour
 static RpAtomic *DirectionArrowModulateCB(RpAtomic *pAtomic, void *pData)
 {
@@ -279,7 +292,6 @@ static RpAtomic *DirectionArrowModulateCB(RpAtomic *pAtomic, void *pData)
     RpGeometrySetFlags(pGeometry, RpGeometryGetFlags(pGeometry) | rpGEOMETRYMODULATEMATERIALCOLOR);
     return pAtomic;
 }
-#endif
 
 void C3dMarkers::DirectionArrowsDraw()
 {
@@ -365,13 +377,11 @@ void C3dMarkers::DirectionArrowsDraw()
 
             RpClumpForAllAtomics(pClump, User3dMarkerAtomicCB, NULL);
 
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): the arrow's geometry modulates by its material colour. PC sets
             // the material colours but leaves the flag to C3dMarker::AddMarker, which sets it on the cone clump's
             // geometry (shared with its clones) only once a cone or arrow marker (an entry/exit's) has been made, so
             // until then the race checkpoints' arrows didn't take their colours
             RpClumpForAllAtomics(pClump, DirectionArrowModulateCB, NULL);
-#endif
             RpClumpRender(pClump);
 
             RwV3d scale;
@@ -616,7 +626,17 @@ void CSpecialFX::Render2DFXs()
         UInt32 Flash;
 
         // the snapshot freezes time for 20 frames, flashing for the first 10
-        if (++SnapShotFrames > 20)
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC counts the freeze and
+        // the flash in frames, so the faster the frame rate, the shorter the camera's photo froze the game: 0.84 s at
+        // 25 fps, 0.35 at 60, 0.15 at 140, 0.07 at 300 and 0.01 uncapped, with the flash gone in a few milliseconds.
+        // The game's clocks stand still while it's frozen (the time scale is 0), so here SnapShotFrames counts PC's
+        // 25 fps frames, SNAPSHOT_FRAME_MS (40) each, on the real clock (RsTimer) from the freeze's first frame,
+        // rounded to the nearest so that a 25 fps frame's jitter doesn't skip one. At 25 fps nothing changes
+        static UInt32 SnapShotStartTime;
+        if (SnapShotFrames == 0)
+            SnapShotStartTime = RsTimer();
+        SnapShotFrames = (RsTimer() - SnapShotStartTime + SNAPSHOT_FRAME_MS / 2) / SNAPSHOT_FRAME_MS + 1;
+        if (SnapShotFrames > 20)
         {
             bSnapShotActive = false;
             CTimer::SetTimeScale(1.0f);
@@ -863,11 +883,14 @@ void CBulletTraces::AddTrace(CVector *pStart, CVector *pEnd, float SizeArg, UInt
 }
 
 
+// a bullet trace's two crossed quads. Real names unknown: Android has the literals
+#define TRACE_NUM_VERTICES 6  // real name unknown
+#define TRACE_NUM_INDICES 12  // real name unknown
 void CBulletTraces::Render()
 {
     // a trace is two quads crossed along it, six vertices and four triangles, as Android writes it
-    RwImVertexIndex traceIndices[12] = {4, 1, 3, 1, 0, 3, 0, 2, 3, 3, 2, 5};
-    RwIm3DVertex traceVertices[6];
+    RwImVertexIndex traceIndices[TRACE_NUM_INDICES] = {4, 1, 3, 1, 0, 3, 0, 2, 3, 3, 2, 5};
+    RwIm3DVertex traceVertices[TRACE_NUM_VERTICES];
 
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
     RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDSRCALPHA);
@@ -919,9 +942,9 @@ void CBulletTraces::Render()
             RwIm3DVertexSetPos(&traceVertices[5], aTraces[i].End.x - scaledOffsetVec.x,
                                aTraces[i].End.y - scaledOffsetVec.y, aTraces[i].End.z - scaledOffsetVec.z);
 
-            if (RwIm3DTransform(traceVertices, 6, NULL, rwIM3D_VERTEXRGBA))
+            if (RwIm3DTransform(traceVertices, TRACE_NUM_VERTICES, NULL, rwIM3D_VERTEXRGBA))
             {
-                RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST, traceIndices, 12);
+                RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST, traceIndices, TRACE_NUM_INDICES);
                 RwIm3DEnd();
             }
         }
@@ -1164,7 +1187,7 @@ void CBrightLights::Render()
         case CBrightLight::TRAFFICLIGHT_RED:
             Alpha *= 0.5f;
 
-            for (Vertex = 0; Vertex < 6; Vertex++)
+            for (Vertex = 0; Vertex < TRAFFICLIGHT_NUM_VERTICES; Vertex++)
             {
                 RwIm3DVertexSetRGBA(&TempVertexBuffer.m_3d[TempBufferVerticesStored + Vertex], Red, Green, Blue, Alpha);
                 RwIm3DVertexSetPos(
@@ -1177,14 +1200,14 @@ void CBrightLights::Render()
                         TrafficLightsSide[Vertex] * aBrightLights[CurrentLight].Side.z);
             }
 
-            for (Index = 0; Index < 12; Index++)
+            for (Index = 0; Index < TRAFFICLIGHT_NUM_INDICES; Index++)
                 TempBufferRenderIndexList[TempBufferIndicesStored + Index] =
                     TempBufferVerticesStored + TrafficLightIndices[Index];
 
             // the index count first: then both cases end alike and SimplifyCFG sinks their last index store into
             // the shared tail, as in the original
-            TempBufferIndicesStored += 12;
-            TempBufferVerticesStored += 6;
+            TempBufferIndicesStored += TRAFFICLIGHT_NUM_INDICES;
+            TempBufferVerticesStored += TRAFFICLIGHT_NUM_VERTICES;
             break;
         case CBrightLight::TRAFFICLIGHT_GREEN_SMALL:
         case CBrightLight::TRAFFICLIGHT_ORANGE_SMALL:
@@ -1194,7 +1217,7 @@ void CBrightLights::Render()
             // C3dMarker::Render's static (8d5e44), and not the 0.1f literal
             static float Size = 0.1f;
 
-            for (Vertex = 0; Vertex < 8; Vertex++)
+            for (Vertex = 0; Vertex < TRAFFICLIGHT_SMALL_NUM_VERTICES; Vertex++)
             {
                 // Size first in both, where Android has it last: libGTASA's 2035 has the multiply at 23, Vertex's
                 // conversion at 37 and the angle's multiply at 44 (`\tfloat X = Size * CMaths::Sin(Vertex * (PI /`
@@ -1216,7 +1239,7 @@ void CBrightLights::Render()
                                        X * aBrightLights[CurrentLight].Side.z);
             }
 
-            for (Index = 0; Index < 6; Index++)
+            for (Index = 0; Index < TRAFFICLIGHT_SMALL_NUM_TRIANGLES; Index++)
             {
                 TempBufferRenderIndexList[TempBufferIndicesStored + Index * 3 + 0] = TempBufferVerticesStored;
                 TempBufferRenderIndexList[TempBufferIndicesStored + Index * 3 + 1] =
@@ -1225,8 +1248,8 @@ void CBrightLights::Render()
                     TempBufferVerticesStored + Index + 2;
             }
 
-            TempBufferIndicesStored += 18;
-            TempBufferVerticesStored += 8;
+            TempBufferIndicesStored += TRAFFICLIGHT_SMALL_NUM_TRIANGLES * 3;
+            TempBufferVerticesStored += TRAFFICLIGHT_SMALL_NUM_VERTICES;
             break;
         }
         }
@@ -2629,7 +2652,6 @@ void CMirrors::BeforeMainRender()
 
         if (!RsCameraBeginUpdate(Scene.camera))
         {
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): the camera gets its own rasters and position back when its update
             // can't begin (the game minimised next to a mirror, or a mirror raster that couldn't be made). PC returns
             // with the mirror's rasters still on Scene.camera and the camera set up for the mirror, so the frame is
@@ -2639,7 +2661,6 @@ void CMirrors::BeforeMainRender()
             RwCameraSetZRaster(Scene.camera, OldZRaster);
 
             TheCamera.RestoreCameraAfterMirror();
-#endif
             return;
         }
         {
@@ -2752,14 +2773,14 @@ void CMirrors::RenderMirrorBuffer()
             RwIm3DVertexSetV(&TempVertexBuffer.m_3d[2], 1.0f);
             RwIm3DVertexSetU(&TempVertexBuffer.m_3d[3], 0.0f);
             RwIm3DVertexSetV(&TempVertexBuffer.m_3d[3], 1.0f);
-            for (Int32 C = 0; C < 3; C++)
+            for (Int32 C = 0; C < MIRROR_NUM_INDICES / 2; C++)
             {
                 TempBufferRenderIndexList[C * 2] = MirrorIndex[C * 2];
                 TempBufferRenderIndexList[C * 2 + 1] = MirrorIndex[C * 2 + 1];
             }
-            TempBufferIndicesStored = 6;
-            TempBufferVerticesStored = 4;
-            if (RwIm3DTransform(TempVertexBuffer.m_3d, 4, NULL, rwIM3D_VERTEXUV))
+            TempBufferIndicesStored = MIRROR_NUM_INDICES;
+            TempBufferVerticesStored = MIRROR_NUM_VERTICES;
+            if (RwIm3DTransform(TempVertexBuffer.m_3d, MIRROR_NUM_VERTICES, NULL, rwIM3D_VERTEXUV))
             {
                 RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST, TempBufferRenderIndexList, TempBufferIndicesStored);
                 RwIm3DEnd();
@@ -2801,7 +2822,8 @@ void CMirrors::RenderMirrorBuffer()
         RwIm2DVertexSetV(&MirrorVertex[3], 0.0f, 1.0f / RwCameraGetNearClipPlane(Scene.camera));
         RwIm2DVertexSetIntRGBA(&MirrorVertex[3], 255, 255, 255, 255);
 
-        RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, MirrorVertex, 4, MirrorIndex, 6);
+        RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, MirrorVertex, MIRROR_NUM_VERTICES, MirrorIndex,
+                                            MIRROR_NUM_INDICES);
     }
 
     if ((TheCamera.GetPosition() - CVector(216.0f, -42.0f, 1003.0f)).Magnitude() < 50.0f)
@@ -2828,14 +2850,14 @@ void CMirrors::RenderMirrorBuffer()
         RwIm3DVertexSetV(&TempVertexBuffer.m_3d[2], 1.0f);
         RwIm3DVertexSetU(&TempVertexBuffer.m_3d[3], 0.0f);
         RwIm3DVertexSetV(&TempVertexBuffer.m_3d[3], 1.0f);
-        for (Int32 C = 0; C < 3; C++)
+        for (Int32 C = 0; C < MIRROR_NUM_INDICES / 2; C++)
         {
             TempBufferRenderIndexList[C * 2] = MirrorIndex[C * 2];
             TempBufferRenderIndexList[C * 2 + 1] = MirrorIndex[C * 2 + 1];
         }
-        TempBufferIndicesStored = 6;
-        TempBufferVerticesStored = 4;
-        if (RwIm3DTransform(TempVertexBuffer.m_3d, 4, NULL, rwIM3D_VERTEXUV))
+        TempBufferIndicesStored = MIRROR_NUM_INDICES;
+        TempBufferVerticesStored = MIRROR_NUM_VERTICES;
+        if (RwIm3DTransform(TempVertexBuffer.m_3d, MIRROR_NUM_VERTICES, NULL, rwIM3D_VERTEXUV))
         {
             RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST, TempBufferRenderIndexList, TempBufferIndicesStored);
             RwIm3DEnd();

@@ -9,6 +9,9 @@
 #include "../Core/Camera.h"
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the road sign flags' two-bit fields as 1-4
+// lines, 2-16 letters and palettes 0-3 (0 is the largest count), and the older entry/exit format, 4 bytes shorter
+
 RwInt32 g2dEffectPluginOffset;
 
 // the plugin's RenderWare ID: Rockstar's vendor ID (0x253F2) and plugin 0xF8; name ours, not the original's

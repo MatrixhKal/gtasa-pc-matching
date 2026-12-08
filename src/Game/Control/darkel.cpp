@@ -32,6 +32,11 @@
 #include "../Weapons/WeaponInfo.h"
 #include "../Core/ModelIds.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the timer's minutes and seconds (60000 and
+// 1000 ms), the time limit kept in seconds, CalcFade's 255 (full alpha, faded in and out over DARKEL_FADE_TIME), the
+// drop shadow's black, and the weapon anims' instant blend out (-1000.0f: AnimBlendAssociation.h's
+// ANIM_INSTANT_BLEND_DELTA, which this file doesn't include)
+
 uint16 CDarkel::Status;
 eWeaponType CDarkel::WeaponType;
 int32 CDarkel::ModelToKill;

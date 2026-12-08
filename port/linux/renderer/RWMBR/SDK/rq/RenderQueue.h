@@ -64,6 +64,9 @@ enum RQCommand
     rqSetAlphaTest,
     rqSetZBias,
     rqSetWindingOrder,
+    // PC (GTA_FIXES): the channels draws write (D3D9's D3DRS_COLORWRITEENABLE bits: red 1, green 2, blue 4, alpha
+    // 8), for the moon's phases (driver/mbr/barstate.cpp's RwOpenGLSetColorWriteMask)
+    rqColorWriteMask,
     rqFree,
     rqCopy,
     rqInit,

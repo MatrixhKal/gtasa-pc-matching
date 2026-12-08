@@ -65,7 +65,9 @@ void PortWindowGetMouseState(PortMouseState *state)
 }
 
 bool PortWindowIsShiftDown(bool) { return false; }
+PortKeyboardLayout PortWindowKeyboardLayout() { return PORT_LAYOUT_UNKNOWN; }
 void PortWindowSetRelativeMouse(bool) {}
+void PortWindowHoldMouse(bool) {}
 
 // no pads: DirectInput's enumeration finds none, as on a PC with none attached
 int PortPadEnumerate() { return 0; }
@@ -89,6 +91,7 @@ void PortWindowMessageBox(bool error, const char *title, const char *text)
 }
 
 bool PortWindowIsHeadless() { return true; }
+int PortWindowRefreshRate() { return 0; }
 void PortWindowSetDisplay(int) {}
 int PortWindowGetNumDisplays() { return 1; }
 void PortWindowGetDisplayName(int, char *name, unsigned size) { snprintf(name, size, "Headless"); }

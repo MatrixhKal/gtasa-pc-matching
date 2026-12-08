@@ -186,7 +186,6 @@ RwObject *CClumpModelInfo::CreateInstance()
         RpHAnimAnimation *pAnim = RpAnimBlendCreateAnimationForHierarchy(pHierarchy);
 
         RtAnimInterpolatorSetCurrentAnim(pHierarchy->currentAnim, pAnim);
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the "streaming memory bug", ped animation artefacts once the game uses
         // a lot of memory. SetCurrentAnim interpolates every frame (the identity, from RpAnimBlendKeyFrameInterpolate)
         // and then links each to its two key frames, writing RenderWare's header of two pointers at the frame's start.
@@ -205,8 +204,6 @@ RwObject *CClumpModelInfo::CreateInstance()
                     pAnim->customData);
             }
         }
-#endif
-#if defined(GTA_PORT)
         // (With GTA_FIXES the frames are the identity already, interpolated again above)
         // The ports' (#4843): SetCurrentAnim links each interpolated frame to its two key frames, RenderWare's header
         // of two pointers at the frame's start, but the animation blending's frames (RpHAnimBlendInterpFrame) have no
@@ -226,7 +223,6 @@ RwObject *CClumpModelInfo::CreateInstance()
             pFrame->q.imag.z = 0.0f;
             pFrame->q.real = 1.0f;
         }
-#endif
 
         pHierarchy->flags = rpHANIMHIERARCHYUPDATEMODELLINGMATRICES | rpHANIMHIERARCHYUPDATELTMS;
     }
@@ -290,7 +286,6 @@ RwFrame *CClumpModelInfo::FindFrameFromNameCB(RwFrame *pFrame, void *pData)
     return pFrame;
 }
 
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): frames that the game's own models name differently from the vehicle frame
 // tables (VehicleModelInfo.cpp), so PC never found them: the table's name, then the model's. DFT-30's middle left wheel
 // (wheel_lm: no wheel was put there), Dumper's suspension (transmision_f/_r: it didn't move), Uranus's tail lights
@@ -321,17 +316,11 @@ static bool FrameNameMatches(const char *pName, const char *pNodeName)
     }
     return false;
 }
-#endif
 
 RwFrame *CClumpModelInfo::FindFrameFromNameWithoutIdCB(RwFrame *pFrame, void *pData)
 {
-#if defined(GTA_FIXES)
     if (CVisibilityPlugins::GetFrameHierarchyId(pFrame) == 0 &&
         FrameNameMatches(((RwObjectNameAssoc *)pData)->pName, GetFrameNodeName(pFrame)))
-#else
-    if (CVisibilityPlugins::GetFrameHierarchyId(pFrame) == 0 &&
-        CGeneral::faststricmp(((RwObjectNameAssoc *)pData)->pName, GetFrameNodeName(pFrame)) == 0)
-#endif
     {
         ((RwObjectNameAssoc *)pData)->pObject = (RwObject *)pFrame;
         return NULL;

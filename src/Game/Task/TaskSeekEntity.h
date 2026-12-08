@@ -35,8 +35,8 @@ enum
     eCEntitySeekPosCalculatorFixedPos,
 };
 
-// the seeks TaskSeekEntity.cpp's tasks start (iMaxSeekTime and iPeriod, ms), and their stand stills, pauses and drives
-// (ms). Real names unknown: Android has the literals
+// the seeks TaskSeekEntity.cpp's tasks (and TaskPolice.cpp's arrest and car seeks) start (iMaxSeekTime and iPeriod,
+// ms), and their stand stills, pauses and drives (ms). Real names unknown: Android has the literals
 #define SEEK_ENTITY_MAX_SEEK_TIME 50000  // real name unknown
 #define SEEK_ENTITY_PERIOD 1000  // real name unknown
 #define SEEK_ENTITY_AIMING_STAND_STILL_TIME 2000  // real name unknown
@@ -48,6 +48,11 @@ enum
 // CTaskComplexFollowPedFootsteps: a footstep in this direction (a dot product) or nearer continues the route. Real name
 // unknown: Android has the literal
 #define FOLLOW_FOOTSTEPS_SAME_DIR_DOT 0.95f  // real name unknown
+
+// The numbers left bare in this header's template bodies (#4452) are Android's literals too: the stand stills' 8.0f
+// blend deltas and their times (the stand still subtask's 2000 ms, the sequence's 100 ms at its end), the tired task's
+// 1000 ms and the timed drive's 2000, the boat step back's 0.25f and attach's 0.2f, the follow chat's frame mask
+// (once every 16384 frames, staggered by RandomSeed) and the drive's 30.0f cruise speed
 
 class CEntitySeekPosCalculator
 {

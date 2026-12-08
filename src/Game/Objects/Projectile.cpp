@@ -2,6 +2,8 @@
 // the original's file works out Camera.h's constants at startup (84fde0, #383)
 #include "../Core/Camera.h"
 
+// The numbers left bare in this file (#4452): a projectile's physics constants, as Android has them
+
 CProjectile::CProjectile(int32 nModelIndex)
 {
     m_fMass = 1.0f;

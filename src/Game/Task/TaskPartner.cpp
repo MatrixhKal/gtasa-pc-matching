@@ -165,7 +165,14 @@ CTask *CTaskComplexPartner::CreateNextSubTask(CPed *pPed)
             CTaskComplexPartner *pTaskPartner =
                 (CTaskComplexPartner *)m_pPartner->GetPedIntelligence()->FindTaskActiveByType(m_taskType);
             pTaskPartner->SetFirstToTargetFlag(false);
-            pTaskPartner->SetTargetPos(&m_targetPosOther);
+            // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). Only the leader works out
+            // m_targetPosOther (CalcTargetPositions, for its partner), and the constructor leaves it as the task pool's
+            // slot held it (Android's too). So when the partner got to its point first, it gave the leader its unset
+            // m_targetPosOther as the leader's meeting point, and a leader still waiting for its point walked to
+            // wherever the slot's old bytes said (to NaN, and its position became NaN, with some). The leader's point
+            // is its own, so only the leader passes its partner's on
+            if (m_isLeader)
+                pTaskPartner->SetTargetPos(&m_targetPosOther);
             return new CTaskSimpleStandStill(PARTNER_STAND_TIME, false, false, 8.0f);
         }
     }
@@ -229,7 +236,12 @@ CTask *CTaskComplexPartner::CreateFirstSubTask(CPed *pPed)
         CTaskComplexPartnerChat *pChatTask = (CTaskComplexPartnerChat *)this;
         if (pChatTask->m_useAudio)
         {
-            if (CAEPedSpeechAudioEntity::RequestPedConversation(pPed, m_pPartner) == false)
+            // A fix of PC's own crash (#4427, GTA_FIXES: the wiki's Fixes page). The partner is a registered reference,
+            // so it's NULL once that ped is deleted, and a scripted task (TASK_CHAT_WITH_CHAR) can still be waiting in
+            // this ped's events then. ControlSubTask checks for that (IsPartnerStillValid), but this first sub task
+            // asks for the conversation first, and RequestPedConversation reads the partner's speech through NULL. Here
+            // no partner counts as a refused conversation, and ControlSubTask ends the task
+            if (m_pPartner == NULL || CAEPedSpeechAudioEntity::RequestPedConversation(pPed, m_pPartner) == false)
             {
                 if (!pChatTask->m_defaultToNonAudio)
                 {
@@ -263,7 +275,12 @@ CTask *CTaskComplexPartner::ControlSubTask(CPed *pPed)
 
     if (m_pSubTask->GetTaskType() == CTaskTypes::TASK_COMPLEX_GO_TO_POINT_AND_STAND_STILL)
     {
-        m_timeout++;
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC counts the walk to the
+        // meeting point in frames and gives the partner task up after 150 of them: 6 s at 25 fps, but 2.5 s at 60 and
+        // 1.07 s at 140, so two peds 8 m apart never got to greet each other from 60 fps. Here the count goes up once
+        // for every 40 ms of the game clock, PC's frame at its 25 fps
+        // (across the clock's wrap past 2^32 ms too, #4427, wrapA: the plain difference came out -26213 as an int16)
+        m_timeout += (int16)CTimer::GetStepsElapsed(PARTNER_GOTO_TIMEOUT_STEP_MS);
         if (m_timeout > PARTNER_GOTO_TIMEOUT)
         {
             if (m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL))

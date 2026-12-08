@@ -114,6 +114,14 @@ static float AE_MAX_PED_SPEED = 0.7f;
 // used once with no meaning beyond it. Android's AEPedAudioEntity.cpp has 27 of their 27 values as literals too, and no
 // name is known for them, so they stay numbers (#4452).
 
+// A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The jetpack's sounds
+// (UpdateJetPack), the swim wake (UpdateParameters) and the shirt flap of a fall, a skydive or a fast bike (Service)
+// follow their targets by fixed steps once a frame: the jetpack's roar 0.3 dB and its pitch 0.031, its thrust 15 / 5 dB
+// and its gas 6 / 7.1 dB, the wake 0.6 dB, the shirt flap 5 / 2 dB. So the jetpack's roar took 1.2 s to spool up at
+// 25 fps, 0.21 s at 140 and 0.1 s at 300. Here each step is a time step's, half PC's a frame, so at 25 fps (2.0 of time
+// step) nothing changes
+#define AE_PED_SOUND_STEP(step) ((step)*0.5f * CTimer::GetTimeStep())
+
 void CAEPedAudioEntity::Initialise(CEntity *pPed)
 {
     m_pParentPed = (CPed *)pPed;
@@ -141,20 +149,24 @@ void CAEPedAudioEntity::UpdateJetPack(float fThrust, float fAngle)
         if (fThrust > 0.5)
         {
             m_fCurrentJetPackThrustVolume =
-                MIN(AE_THRUST_INC + m_fCurrentJetPackThrustVolume, AE_JETPACK_THRUST_MAX_VOLUME);
-            m_fCurrentJetPackGasVolume = MAX(m_fCurrentJetPackGasVolume - AE_GAS_DEC, AE_JETPACK_GAS_MIN_VOLUME);
-            m_fCurrentJetPackRoarVolume = MIN(AE_ROAR_INC + m_fCurrentJetPackRoarVolume, AE_JETPACK_ROAR_MAX_VOLUME);
+                MIN(AE_PED_SOUND_STEP(AE_THRUST_INC) + m_fCurrentJetPackThrustVolume, AE_JETPACK_THRUST_MAX_VOLUME);
+            m_fCurrentJetPackGasVolume =
+                MAX(m_fCurrentJetPackGasVolume - AE_PED_SOUND_STEP(AE_GAS_DEC), AE_JETPACK_GAS_MIN_VOLUME);
+            m_fCurrentJetPackRoarVolume =
+                MIN(AE_PED_SOUND_STEP(AE_ROAR_INC) + m_fCurrentJetPackRoarVolume, AE_JETPACK_ROAR_MAX_VOLUME);
             m_fCurrentJetPackRoarFrequency =
-                MIN(AE_ROAR_FREQ_INC + m_fCurrentJetPackRoarFrequency, AE_JETPACK_ROAR_MAX_FREQ);
+                MIN(AE_PED_SOUND_STEP(AE_ROAR_FREQ_INC) + m_fCurrentJetPackRoarFrequency, AE_JETPACK_ROAR_MAX_FREQ);
         }
         else
         {
             m_fCurrentJetPackThrustVolume =
-                MAX(m_fCurrentJetPackThrustVolume - AE_THRUST_DEC, AE_JETPACK_THRUST_MIN_VOLUME);
-            m_fCurrentJetPackGasVolume = MIN(AE_GAS_INC + m_fCurrentJetPackGasVolume, AE_JETPACK_GAS_MAX_VOLUME);
-            m_fCurrentJetPackRoarVolume = MAX(m_fCurrentJetPackRoarVolume - AE_ROAR_DEC, AE_JETPACK_ROAR_MIN_VOLUME);
+                MAX(m_fCurrentJetPackThrustVolume - AE_PED_SOUND_STEP(AE_THRUST_DEC), AE_JETPACK_THRUST_MIN_VOLUME);
+            m_fCurrentJetPackGasVolume =
+                MIN(AE_PED_SOUND_STEP(AE_GAS_INC) + m_fCurrentJetPackGasVolume, AE_JETPACK_GAS_MAX_VOLUME);
+            m_fCurrentJetPackRoarVolume =
+                MAX(m_fCurrentJetPackRoarVolume - AE_PED_SOUND_STEP(AE_ROAR_DEC), AE_JETPACK_ROAR_MIN_VOLUME);
             m_fCurrentJetPackRoarFrequency =
-                MAX(m_fCurrentJetPackRoarFrequency - AE_ROAR_FREQ_DEC, AE_JETPACK_ROAR_MIN_FREQ);
+                MAX(m_fCurrentJetPackRoarFrequency - AE_PED_SOUND_STEP(AE_ROAR_FREQ_DEC), AE_JETPACK_ROAR_MIN_FREQ);
         }
 
         fThrustFrequency = ABS(CMaths::Sin(fAngle)) * AE_JETPACK_THRUST_FREQ_RANGE + AE_JETPACK_THRUST_MIN_FREQ;
@@ -213,18 +225,24 @@ void CAEPedAudioEntity::UpdateParameters(CAESound *pSound, Int16 PlayTime)
         case AUDIO_EVENT_PED_JACKED_CAR_KICK:
         case AUDIO_EVENT_PED_JACKED_BIKE:
         case AUDIO_EVENT_PED_JACKED_DOZER:
-            if (CTimer::GetTimeInMilliseconds() >= (UInt32)pSound->GetClientVariable())
+            // A fix of PC's own (#4427, wrapA): PC starts the sound once `now >= start`. The game clock is saved and
+            // wraps to 0 after 2^32 ms (49.7 days of play): a start set before the wrap stayed above the clock (the
+            // blow silent at frequency 0 until the sound went) and one past it came out small (at once). The time
+            // left is now the clock's signed difference from the start, PC's answer for these delays of a few seconds
+            if ((Int32)(CTimer::GetTimeInMilliseconds() - (UInt32)pSound->GetClientVariable()) >= 0)
                 pSound->SetRelativeFrequency(1.0f);
             break;
         case AUDIO_EVENT_PED_SWIM_WAKE:
             fEventVolume = m_pAudioEventVolumes[AUDIO_EVENT_PED_SWIM_WAKE];
-            if (CTimer::GetTimeInMilliseconds() > m_nLastSwimWakeTriggerTimeMs + 100)
+            // PC: `now > last + 100` (#4427, wrapA): across the clock's 2^32 wrap the wake faded at once; the time
+            // since the last stroke (unsigned) gives PC's answer and stays right across it
+            if (CTimer::GetTimeInMilliseconds() - m_nLastSwimWakeTriggerTimeMs > 100)
             {
                 fEventVolume -= 20.0f;
                 fOldEmittedVolume = pSound->GetEmittedVolume();
                 if (fOldEmittedVolume > fEventVolume)
                 {
-                    pSound->SetEmittedVolume(MAX(fOldEmittedVolume - 0.6f, fEventVolume));
+                    pSound->SetEmittedVolume(MAX(fOldEmittedVolume - AE_PED_SOUND_STEP(0.6f), fEventVolume));
                 }
                 else
                 {
@@ -237,7 +255,7 @@ void CAEPedAudioEntity::UpdateParameters(CAESound *pSound, Int16 PlayTime)
                 fOldEmittedVolume = pSound->GetEmittedVolume();
                 if (fOldEmittedVolume < fEventVolume)
                 {
-                    pSound->SetEmittedVolume(MIN(fOldEmittedVolume + 0.6f, fEventVolume));
+                    pSound->SetEmittedVolume(MIN(fOldEmittedVolume + AE_PED_SOUND_STEP(0.6f), fEventVolume));
                 }
             }
             break;
@@ -250,7 +268,8 @@ void CAEPedAudioEntity::UpdateParameters(CAESound *pSound, Int16 PlayTime)
         case AUDIO_EVENT_PED_HIT_LOW_UNARMED:
         case AUDIO_EVENT_PED_HIT_MARTIAL_PUNCH:
         case AUDIO_EVENT_PED_HIT_MARTIAL_KICK:
-            if (CTimer::GetTimeInMilliseconds() >= (UInt32)pSound->GetClientVariable())
+            // PC: `now >= start` (#4427, wrapA, as the jacked blows above)
+            if ((Int32)(CTimer::GetTimeInMilliseconds() - (UInt32)pSound->GetClientVariable()) >= 0)
                 pSound->SetRelativeFrequency(1.0f);
             break;
         }
@@ -1459,9 +1478,11 @@ void CAEPedAudioEntity::Service()
     fShirtFlapVolume += AE_SHIRT_FLAP_PARA_DECEL_VOLUME * fParaDecelRatio;
 
     if (fShirtFlapVolume > m_fCurrentShirtFlapVolume)
-        m_fCurrentShirtFlapVolume = MIN(m_fCurrentShirtFlapVolume + AE_SHIRT_FLAP_INC, fShirtFlapVolume);
+        m_fCurrentShirtFlapVolume =
+            MIN(m_fCurrentShirtFlapVolume + AE_PED_SOUND_STEP(AE_SHIRT_FLAP_INC), fShirtFlapVolume);
     else if (fShirtFlapVolume <= m_fCurrentShirtFlapVolume)
-        m_fCurrentShirtFlapVolume = MAX(m_fCurrentShirtFlapVolume - AE_SHIRT_FLAP_DEC, fShirtFlapVolume);
+        m_fCurrentShirtFlapVolume =
+            MAX(m_fCurrentShirtFlapVolume - AE_PED_SOUND_STEP(AE_SHIRT_FLAP_DEC), fShirtFlapVolume);
 
     if (fShirtFlapVolume < AE_WIND_SHIRT_MIN_SMOOTHED_VOLUME && m_fCurrentShirtFlapVolume < AE_WIND_SHIRT_MIN_SMOOTHED_VOLUME)
         m_fCurrentShirtFlapVolume = fShirtFlapVolume;

@@ -9,10 +9,13 @@ class CQuadTreeNode;
 class CRect;
 class CVector;
 
+// a collision slot's name (ColDef's name), the 0 included: IplStore.h's IPLDEF_NAME_LENGTH's 18 too
+#define COLDEF_NAME_LENGTH 18  // real name unknown
+
 typedef struct
 {
     CRect bb;
-    char name[18];
+    char name[COLDEF_NAME_LENGTH];
     int16 firstModel;
     int16 lastModel;
     int16 refCount;

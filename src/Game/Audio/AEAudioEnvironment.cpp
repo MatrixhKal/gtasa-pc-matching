@@ -24,6 +24,13 @@ static float AE_BOOM_MIKE_LENGTH = 0.5f;
 static float AE_MIN_MIKE_DIST_TO_PLAYER = 0.5f;
 static float AE_1ST_PERSON_PULLBACK_DIST = 2.0f;
 
+// The numbers left bare in this file (#4452) are Android's literals too: the doppler's 1000.0 turns its distance a
+// millisecond into metres a second; gAudioFreeSpacePathLoss's dB values (and its size, AE_PATH_LOSS_MAX_DISTANCE times
+// AE_PATH_LOSS_STEPS_PER_METRE); gAudioZoneToReverbEnvironmentMap's depths by zone (-12, -20, -30 and -100 for none),
+// which GetReverbEnvironmentAndDepth also gives under water (-12) and outside any zone on the main map (-100). Named
+// since: the doppler's speed of sound and limit, the path loss table's reach and steps (AEAudioEnvironment.h), and an
+// interior's zone (audiozones.h's AZ_ROOM)
+
 float CAEAudioEnvironment::GetDopplerRelativeFrequency(float fOldDistance, float fNewDistance,
                                                        UInt32 TimeOldDistanceUpdated, UInt32 TimeNewDistanceUpdated,
                                                        float fDopplerScale)
@@ -44,18 +51,18 @@ float CAEAudioEnvironment::GetDopplerRelativeFrequency(float fOldDistance, float
     fRelativeVelocityMpS = fDistanceChange * 1000.0 / (float)TimeStep * fDopplerScale;
 
     fAbsRelativeVelocityMpS = CMaths::Abs(fRelativeVelocityMpS);
-    if (fAbsRelativeVelocityMpS >= 340.0f)
+    if (fAbsRelativeVelocityMpS >= AE_SPEED_OF_SOUND)
         return 1.0f;
 
     if (fRelativeVelocityMpS >= 0.0f)
     {
-        fRelativeVelocityMpS = MIN(35.0f, fRelativeVelocityMpS);
-        return 340.0f / (fRelativeVelocityMpS + 340.0f);
+        fRelativeVelocityMpS = MIN(AE_MAX_DOPPLER_SPEED, fRelativeVelocityMpS);
+        return AE_SPEED_OF_SOUND / (fRelativeVelocityMpS + AE_SPEED_OF_SOUND);
     }
     else
     {
-        fRelativeVelocityMpS = MAX(-35.0f, fRelativeVelocityMpS);
-        return 340.0f / (fRelativeVelocityMpS + 340.0f);
+        fRelativeVelocityMpS = MAX(-AE_MAX_DOPPLER_SPEED, fRelativeVelocityMpS);
+        return AE_SPEED_OF_SOUND / (fRelativeVelocityMpS + AE_SPEED_OF_SOUND);
     }
 }
 
@@ -228,10 +235,17 @@ float CAEAudioEnvironment::GetDistanceAttenuation(float fDistance)
 {
     float fAttenuation;
 
-    if (fDistance >= 128.0f)
+    if (fDistance >= AE_PATH_LOSS_MAX_DISTANCE)
         fAttenuation = AE_VOLUME_SILENT;
+    // the ports (#4427): a NaN distance fails the test above and comes here. PC's __ftol2 turns NaN into the 64-bit
+    // integer 0x8000000000000000, and its low half is 0, so PC reads entry 0 (no attenuation). On i686, clang's
+    // conversion gives INT_MIN and the address wraps back to entry 0. On x86-64 it reads 8 GB before the table and
+    // crashes. arm64 converts NaN to 0. So a NaN reads entry 0 here as on PC. A negative distance (no stock roll-off
+    // makes one) reads PC's neighbouring globals there and entry 0 here
+    else if (!(fDistance >= 0.0f))
+        fAttenuation = gAudioFreeSpacePathLoss[0];
     else
-        fAttenuation = gAudioFreeSpacePathLoss[(Int32)CMaths::Floor(fDistance * 10.0f)];
+        fAttenuation = gAudioFreeSpacePathLoss[(Int32)CMaths::Floor(fDistance * AE_PATH_LOSS_STEPS_PER_METRE)];
 
     return fAttenuation;
 }
@@ -308,7 +322,7 @@ void CAEAudioEnvironment::GetReverbEnvironmentAndDepth(Int8 *pEnvironment, Int32
     if (AudioZoneSound == -1)
     {
         if (CGame::currArea != AREA_MAIN_MAP)
-            AudioZoneSound = 14;
+            AudioZoneSound = AZ_ROOM;
         else
         {
             *pEnvironment = AE_ENVIRONMENT_NOREVERB;

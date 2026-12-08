@@ -10,6 +10,11 @@ struct IDirectSoundBuffer;
 
 // real name unknown: named from its use in CAESmoothFadeThread (m_fadeRequests' size and the loops over it; was 64)
 #define MAX_SMOOTH_FADE_REQUESTS 64
+// RequestFade's fade times (ms) for a duration of -1 (a fade down) or -2 (up): a hardware buffer's either way, and a
+// software buffer's down and up. Real names unknown: PC only
+#define SMOOTH_FADE_HARDWARE_TIME 20  // real name unknown
+#define SMOOTH_FADE_DOWN_TIME 30  // real name unknown
+#define SMOOTH_FADE_UP_TIME 28  // real name unknown
 
 enum AE_FADE_STATE
 {

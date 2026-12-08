@@ -14,6 +14,9 @@
 #include "../Task/TaskPolice.h"
 #include "../Vehicles/Automobile.h"
 
+// The number left bare in this file (#4452): the set pieces' cars start off at 2/3 of a unit a time step, as Android
+// has it
+
 Int32 CSetPieces::NumSetPieces;
 bool CSetPieces::bDebug;
 CSetPiece CSetPieces::aSetPieces[NUM_SETPIECES];
@@ -39,6 +42,12 @@ void CSetPieces::AddOne(UInt8 Type, CVector2D ActivationAreaMin, CVector2D Activ
         aSetPieces[NumSetPieces].SetHelperPoint1(HelperPoint1);
         aSetPieces[NumSetPieces].SetGenerationCoors2(GenerationCoors2);
         aSetPieces[NumSetPieces].SetHelperPoint2(HelperPoint2);
+        // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). Only CSetPiece's constructor sets
+        // LastActivationTime to 0; Init (at a restart) resets only the count, and neither this nor Android's sets it.
+        // main.scm's start adds all 209 set pieces again at a New Game, whose clock starts at 0, so after a game of 27.6
+        // hours (fpsF's "Los Sepulcros" save) a New Game from the pause menu kept 67 of them waiting for that game's
+        // times, up to 27.4 hours of the new one. A new set piece is ready at once, as at the first start
+        aSetPieces[NumSetPieces].LastActivationTime = 0;
         NumSetPieces++;
     }
 }
@@ -62,7 +71,11 @@ void CSetPieces::Update()
 
 void CSetPiece::Update()
 {
-    if (LastActivationTime == 0 || CTimer::GetTimeInMilliseconds() > LastActivationTime + SETPIECE_REACTIVATE_TIME)
+    // A fix of PC's own (#4427, wrapA): PC tests only `now > LastActivationTime + SETPIECE_REACTIVATE_TIME`, so a set
+    // piece that went off before the clock wrapped past 2^32 ms (49.7 days) stayed off for 49.7 days. The clock's signed
+    // difference counts too; PC's own test still holds for a time far behind
+    if (LastActivationTime == 0 || CTimer::GetTimeInMilliseconds() > LastActivationTime + SETPIECE_REACTIVATE_TIME ||
+        (Int32)(CTimer::GetTimeInMilliseconds() - (LastActivationTime + SETPIECE_REACTIVATE_TIME)) > 0)
     {
         CAutomobile *pCar1, *pCar2;
         CCopPed *pCopPed1, *pCopPed2;

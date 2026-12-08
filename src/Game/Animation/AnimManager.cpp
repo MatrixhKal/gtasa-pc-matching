@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <string.h>
 
+// The numbers left bare in this file (#4452) are Android's literals too: the anim files' four-character chunk tags
+// (ANP2, ANP3, KRTS, KRT0, KR00) and the file name's 260 (Windows' MAX_PATH, which this file doesn't include)
+
 CAnimBlendHierarchy CAnimManager::ms_aAnimations[NUM_ANIMATIONS];
 CAnimBlock CAnimManager::ms_aAnimBlocks[NUM_ANIM_BLOCKS];
 CAnimBlendAssocGroup *CAnimManager::ms_aAnimAssocGroups;

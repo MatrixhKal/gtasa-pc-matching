@@ -69,7 +69,7 @@ public:
     static bool8 bNoMoreCollisionTorque;
     static bool8 bForceProcessControl;
     static bool8 bSecondShift;
-    static CColPoint m_aTempColPts[32];
+    static CColPoint m_aTempColPts[32];  // #4452: ColPoint.h's MAX_COLLISION_POINTS, which isn't included here
     static CVector SnookerTableMax;
     static CVector SnookerTableMin;
     static bool8 bIncludeDeadPeds;
@@ -286,4 +286,4 @@ public:
 };
 
 // World.cpp (C linkage, unmangled in the original)
-extern "C" CColPoint gaTempSphereColPoints[32];
+extern "C" CColPoint gaTempSphereColPoints[32];  // #4452: MAX_COLLISION_POINTS too

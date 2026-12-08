@@ -11,22 +11,15 @@
 # on the offscreen driver's headless surface (Ubuntu's SDL 2.30 has none: an Xvfb there). The aarch64 cross build
 # (#4719) is built and its machine checked only.
 #
-# Separate from verify.yml, whose `gates` stays the one required check: this runs on pull requests that touch the port
-# or src/ (which the port compiles), and by hand. It needs no secrets, and no game files: the SDK headers the port
-# compiles against (RenderWare, EAX, DirectX) come from the public toolchain zip (as in .github/actions/toolchain),
-# checked against tools/deps-zip.sha256.
+# verify.yml runs it on every pull request (workflow_call), as part of its `gates`, the required check; it runs by hand
+# too. It needs no secrets, no game files and no SDK: everything it compiles against is in the repository (RenderWare's
+# headers are src/RenderWare/include's, docs/renderware-headers.md) or the runner's packages.
 name: linux-port
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'port/**'
-      - 'src/**'
-      - 'thirdparty/**'
-      - 'nix/linux-port-shell.nix'
-      - '.github/workflows/linux-port.yml'
   workflow_dispatch:
+  # verify.yml's pull request check
+  workflow_call:
 
 permissions:
   contents: read
@@ -165,28 +158,6 @@ jobs:
           if [ "${{ matrix.vulkan }}" = true ]; then
             $PORT_RUN 'pkg-config --modversion vulkan shaderc; echo "VK_DRIVER_FILES=$VK_DRIVER_FILES"'
           fi
-
-      - name: Restore the toolchain zip
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/gtasa-deps/gtasa-buildtools.zip
-          key: gtasa-buildtools-${{ hashFiles('tools/deps-zip.sha256') }}
-
-      # only the SDK headers the port's units include are taken out of it: RenderWare's, EAX 4.0's eax.h (the audio
-      # device units) and the DirectX SDK's
-      - name: The SDK headers
-        run: |
-          zip=~/gtasa-deps/gtasa-buildtools.zip
-          mkdir -p ~/gtasa-deps
-          if [ ! -f "$zip" ]; then
-            curl -fsSL --retry 5 --retry-all-errors --retry-max-time 300 -o "$zip" "https://gtasa.alma.mu/gtasa-buildtools.zip?v=$(cut -c1-64 tools/deps-zip.sha256)"
-          fi
-          if ! echo "$(cat tools/deps-zip.sha256)  $zip" | sha256sum --check --status; then
-            echo "::error::gtasa-buildtools.zip doesn't match tools/deps-zip.sha256 (sha256 $(sha256sum "$zip" | cut -d' ' -f1))"
-            exit 1
-          fi
-          unzip -qo "$zip" 'deps/rw36/RW36/Graphics/rwsdk/*' 'deps/eax40/include/*' 'deps/dx90bsdk/sdk/Include/*'
-          ls deps/rw36/RW36/Graphics/rwsdk/include/d3d9/rwcore.h
 
       - name: Configure
         run: |

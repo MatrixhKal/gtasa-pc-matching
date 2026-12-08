@@ -81,15 +81,15 @@ UInt8 CTimeCycle::m_fCloudAlpha[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS];
 UInt8 CTimeCycle::m_nHighLightMinIntensity[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS];
 UInt8 CTimeCycle::m_nWaterFogAlpha[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS];
 UInt8 CTimeCycle::m_nDirectionalMult[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS];
-CTimeCycleBox CTimeCycle::m_aBoxes[32];
+CTimeCycleBox CTimeCycle::m_aBoxes[TIMECYCLE_MAX_BOXES];
 UInt32 CTimeCycle::m_CurrentStoredValue;
-CVector CTimeCycle::m_VectorToSun[16];
-float CTimeCycle::m_fShadowFrontX[16];
-float CTimeCycle::m_fShadowFrontY[16];
-float CTimeCycle::m_fShadowSideX[16];
-float CTimeCycle::m_fShadowSideY[16];
-float CTimeCycle::m_fShadowDisplacementX[16];
-float CTimeCycle::m_fShadowDisplacementY[16];
+CVector CTimeCycle::m_VectorToSun[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowFrontX[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowFrontY[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowSideX[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowSideY[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowDisplacementX[TIMECYCLE_NUM_STORED_VALUES];
+float CTimeCycle::m_fShadowDisplacementY[TIMECYCLE_NUM_STORED_VALUES];
 Int32 CTimeCycle::m_FogReduction;
 Int32 CTimeCycle::m_ExtraColour;
 Int32 CTimeCycle::m_ExtraColourWeatherType;
@@ -482,6 +482,9 @@ float CTimeCycle::GetAmbientBlue_BeforeBrightness()
     return m_CurrentColours.m_fAmbientBlue_BeforeBrightness * gfLaRiotsLightMult;
 }
 
+// CalcColoursForPoint steps m_FogReduction once a 25 fps frame (#4956): this many times a time step
+#define FOG_REDUCTION_FRAMES_PER_TIME_STEP 0.5f
+
 // cl only emits the inline copy of CClock::GetGameClockSeconds (55f460) for this function (2026-11-11-1551).
 // The underwater colours' sky and ambient members are multiplied by DarknessMult, a constant 1.0f that Android's text
 // declares and never uses: cl folds each product away and keeps the assignment, a member copied onto itself in memory,
@@ -625,7 +628,7 @@ void CTimeCycle::CalcColoursForPoint(CVector Coors, CColourSet *pResult)
     if (m_FogReduction)
         pResult->m_fFarClip = CMaths::Max(pResult->m_fFarClip, m_FogReduction * 10.15625f);
 
-    m_CurrentStoredValue = (m_CurrentStoredValue + 1) & 15;
+    m_CurrentStoredValue = (m_CurrentStoredValue + 1) & (TIMECYCLE_NUM_STORED_VALUES - 1);
     {
         const float Angle = CClock::GetMinutesSinceMidnight() * (6.2831855f / 1440.0f);
         m_VectorToSun[m_CurrentStoredValue] = CVector(0.7f + CMaths::Sin(Angle), -0.7f, 0.2f - CMaths::Cos(Angle));
@@ -807,15 +810,25 @@ void CTimeCycle::CalcColoursForPoint(CVector Coors, CColourSet *pResult)
                                   &m_fShadowSideY[m_CurrentStoredValue], &m_fShadowDisplacementX[m_CurrentStoredValue],
                                   &m_fShadowDisplacementY[m_CurrentStoredValue]);
 
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC steps m_FogReduction 1 a
+    // frame over its 0-64, so the faster the frame rate, the faster the far clip opened out (to 650 m) and the rain
+    // streaks faded on entering a no-rain zone (a tunnel) or looking down, and back on leaving: 2.6 s at 25 fps, 1.1
+    // at 60, 0.47 at 140, 0.22 at 300 and 0.03 uncapped. Here the step is taken FOG_REDUCTION_FRAMES_PER_TIME_STEP
+    // (0.5) times a time step, once a frame at PC's 25 fps, the fraction carried to the next frame. At 25 fps nothing
+    // changes
+    static float fogReductionFramesDue;
+    fogReductionFramesDue += FOG_REDUCTION_FRAMES_PER_TIME_STEP * CTimer::GetTimeStep();
+    Int32 fogReductionFrames = (Int32)fogReductionFramesDue;
+    fogReductionFramesDue -= fogReductionFrames;
     if (TheCamera.m_cameraMatrix.GetForward().z < -0.9f ||
         (!CWeather::bScriptsForceRain &&
          (CCullZones::PlayerNoRain() || CCullZones::CamNoRain() || CCutsceneMgr::IsCutsceneRunning())))
     {
-        m_FogReduction = MIN(m_FogReduction + 1, 64);
+        m_FogReduction = MIN(m_FogReduction + fogReductionFrames, 64);
     }
     else
     {
-        m_FogReduction = MAX(m_FogReduction - 1, 0);
+        m_FogReduction = MAX(m_FogReduction - fogReductionFrames, 0);
     }
 
     const float CamZ = TheCamera.GetPosition().z;

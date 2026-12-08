@@ -1,7 +1,7 @@
 // PC only: the D3D9 texture and index buffer pools. libGTASA has a TexturePool.cpp in RwStuff with no code, right
 // after RwCam.cpp, and the original has this code (72fe10-730e50, its own inline copies first) after RwCam.cpp's
 // CameraSize and CameraDestroy.
-#include "../../../deps/dx90bsdk/sdk/Include/d3d9.h"
+#include <d3d9.h>
 #include <rwcore.h>
 #include "TexturePool.h"
 // the Direct3D device: rwcore.h declares it only if d3d9.h came before it, which a precompiled rwcore.h hasn't seen
@@ -88,6 +88,8 @@ public:
 // than the one before (more go to gLargeIndexBufferPool); each pool starts with room for D3D_POOL_INITIAL_CAPACITY.
 // Real names unknown. Left bare: 4.0f / 3.0f, a full mip chain's size over its top level's, and 0x7FFFFFFF as a size
 // larger than any
+// The numbers left bare in this file (#4452): a full mip chain's 4/3 of the top level's size, D3DIndexBufferPool::Find's
+// largest-size start (0x7FFFFFFF) and the uncalled D3DPoolsReturn5000's 5000
 #define MAX_TEXTURE_POOLS 17  // real name unknown
 #define TEXTURE_POOL_MIN_SIZE 32  // real name unknown
 #define TEXTURE_POOL_MAX_SIZE 256  // real name unknown

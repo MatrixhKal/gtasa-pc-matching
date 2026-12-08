@@ -4,8 +4,8 @@
 
 #include <string.h>
 
-/* D3DX's matrix types, from the DirectX 9.0b SDK in deps, as d3d9device.h reaches d3d9.h */
-#include "../../../../deps/dx90bsdk/sdk/Include/d3dx9math.h"
+/* D3DX's matrix types (D3DX's NuGet package), as d3d9device.h reaches d3d9.h */
+#include <d3dx9math.h>
 
 /* The D3D9 vertex shader cache and the default vertex shader pipeline callbacks (the SDK's
    world/pipe/p2/d3d9/d3d9vertexshader.c, rpworld.lib's d3d9vertexshader.obj, which has the game's bytes but for
@@ -67,6 +67,13 @@ struct _rpD3D9VertexShaderCacheEntry
 
 /* The size of the text buffer the shaders are written into before they're assembled */
 #define D3D9VSTEXTSIZE 4096 /* real name unknown */
+
+/* The bare numbers left (#4452) are the shaders' own layout: the texture coordinates come in from v5 on (dcl_texcoord0
+   v5), so set i's register is v(i + 5) and the last one's v(numTexCoords + 4); a spot light's colour is its fourth
+   constant, after its group's constant of radii (offsetSpotLights + 1 + 3), and the cube map's three matrix rows follow
+   its camera position (offset + 1 to + 3). The caps' vertex shader version has the major version in its high byte and
+   the minor in its low one (0x300 is 3.0). Colours are scaled from 0-255 to 0-1, the three light lists are the
+   directional, point and spot lights, and D3DX's matrices are 16-byte aligned for its SSE code */
 
 /* The file's common, a global with no value, which the linker lays out after every file's .bss (c9b0c0) */
 RwV4d _rxD3D9VertexShaderConstants[D3D9VSCONSTANTSBUFFERSIZE];
@@ -294,18 +301,11 @@ _rpD3D9GetVertexShader(const _rpD3D9VertexShaderDescriptor *desc, _rpD3D9VertexS
     return shader;
 }
 
-/* D3DX's shader assembler */
-#include "../../../../deps/dx90bsdk/sdk/Include/d3dx9shader.h"
-#if defined(GTA_PORT) && defined(_WIN64)
-/* The 64-bit Windows builds' (#4835's IDE Normal x64 and the clang exe; x64c): DirectX 9.0b's D3DX is a static
-   library with no x64 build, so they link D3DX9_43.dll (Microsoft.DXSDK.D3DX), whose flag bits moved up one after
-   9.0b: its D3DXSHADER_SKIPVALIDATION is (1 << 1), and 9.0b's (1 << 2) is D3DXSHADER_SKIPOPTIMIZATION there, which
-   D3DXAssembleShader refuses with D3DERR_INVALIDCALL. Every vertex shader the driver wrote failed to assemble, and the
-   skinned atomics drawn with them (the peds, CJ and their real-time shadows) weren't drawn at all. The header stays
-   9.0b's, for the declarations; only the flag takes the DLL's value */
-#undef D3DXSHADER_SKIPVALIDATION
-#define D3DXSHADER_SKIPVALIDATION (1 << 1)
-#endif
+/* D3DX's shader assembler: D3DX9_43.dll's (the Microsoft.DXSDK.D3DX package's header, x86 and x64), whose flag bits
+   moved up one after the DirectX 9.0b SDK PC was built with: its D3DXSHADER_SKIPVALIDATION is (1 << 1), and 9.0b's
+   (1 << 2) is D3DXSHADER_SKIPOPTIMIZATION there, which D3DXAssembleShader refuses (x64c: with 9.0b's value no vertex
+   shader assembled, and the skinned atomics, the peds and CJ, weren't drawn) */
+#include <d3dx9shader.h>
 
 /* Writes a vertex shader for the descriptor in assembly, works out where its constants go (dispatch) and assembles
    it. rpworld.lib's d3d9vertexshader.obj (an older build, two fog range tests and the colouring apart) guides the

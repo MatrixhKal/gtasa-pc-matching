@@ -59,6 +59,7 @@ class CLoadingScreen
     static float m_PercentLoaded;
     static float m_TimeStartedLoading;
     static float m_TimeBarAppeared;
+    // #4452: the GXT messages' 80 and the pop-up's 16 characters, as Android has them
     static char m_LoadingGxtMsg1[80];
     static char m_LoadingGxtMsg2[80];
     static char m_PopUpMessage[16];

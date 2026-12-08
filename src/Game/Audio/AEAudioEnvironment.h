@@ -33,6 +33,15 @@ enum eReverbEnvironments
     AE_ENVIRONMENT_NOREVERB,
 };
 
+// CAEAudioEnvironment::GetDopplerRelativeFrequency: the speed of sound in metres a second, and the fastest relative
+// speed (either way) the shift is worked out for. Real names unknown: Android has the literals
+#define AE_SPEED_OF_SOUND 340.0f  // real name unknown
+#define AE_MAX_DOPPLER_SPEED 35.0f  // real name unknown
+// CAEAudioEnvironment::GetDistanceAttenuation: gAudioFreeSpacePathLoss's reach in metres (silent beyond it), and its
+// entries a metre (its 1280 entries are 128 metres' worth). Real names unknown: Android has the literals
+#define AE_PATH_LOSS_MAX_DISTANCE 128.0f  // real name unknown
+#define AE_PATH_LOSS_STEPS_PER_METRE 10.0f  // real name unknown
+
 class CAEAudioEnvironment
 {
 public:

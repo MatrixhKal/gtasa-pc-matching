@@ -8,6 +8,9 @@
 #include "../Maths/Maths.h"
 #include "../skeleton/skeleton.h"
 
+// The numbers left bare in this file (#4452) are the milliseconds a second (the performance counter's ticks a
+// millisecond, the frame rate, GTA_FIXES' elapsed milliseconds), as Android has them
+
 struct TimerDefinition
 {
     uint64 (*GetTime)();
@@ -37,8 +40,12 @@ static uint32 gSuspendDepth;
 static bool gTimerRunning;
 static uint64 oldTimerValue;
 static uint64 suspendTimerValue;
+// StartWindowAway's time, while the window is away (gWindowAway)
+static bool gWindowAway;
+static uint64 windowAwayTimerValue;
 TimerDefinition timerDef;
-#if defined(GTA_FIXES)
+// UpdateVariables' least time step, 0.01, in milliseconds (a step is 20 ms): 0.2 ms, 5,000 frames a second (#4956)
+static const double LEAST_TIME_STEP_MILLISECONDS = 0.01 * 20.0;
 // The fractions of a millisecond the clocks have still to add (#4937, UpdateVariables): m_snTimeInMilliseconds',
 // m_snTimeInMillisecondsNonClipped's and m_snTimeInMillisecondsPauseMode's
 static double gTimeFraction;
@@ -51,7 +58,6 @@ uint32 CTimer::ms_nTimeElapsedInMilliseconds;
 uint32 CTimer::ms_nTimeElapsedInMillisecondsNonClipped;
 float CTimer::ms_fTimeStepOfElapsed;
 float CTimer::ms_fTimeStepNonClippedOfElapsed;
-#endif
 
 uint64 GetPerformanceTime()
 {
@@ -92,12 +98,10 @@ void CTimer::Initialise()
     gSuspendDepth = 0;
     gTimerRunning = false;
     game_FPS = 0.0f;
-#if defined(GTA_FIXES)
     gTimeFraction = gTimeFractionNonClipped = gTimeFractionPauseMode = 0.0;
     gElapsedFraction = gElapsedFractionNonClipped = 0.0;
     ms_nTimeElapsedInMilliseconds = ms_nTimeElapsedInMillisecondsNonClipped = 0;
     ms_fTimeStepOfElapsed = ms_fTimeStepNonClippedOfElapsed = -1.0f;
-#endif
 
     if (QueryPerformanceFrequency(&frequency))
     {
@@ -135,6 +139,19 @@ void CTimer::Update()
 
     uint64 time = timerDef.GetTime();
 
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). UpdateVariables gives a frame
+    // shorter than its least time step (0.01) that step, so from about 5,000 fps on everything on the time step ran
+    // ahead of real time: a cutscene's clock, camera path and animations ran ahead of its audio (Sweet's Girl's first
+    // cutscene ended 2.3 s early at 5,300 fps headless, the intro 11 s), and so did the fades and the physics. A frame
+    // that short waits here for the rest of the step, as a frame limit of about 5,000 fps would. The pauses and the
+    // camera's snapshot, which have no least step, don't wait
+    if (!m_UserPause && !m_CodePause && !CSpecialFX::bSnapShotActive && ms_fTimeScale > 0.0f)
+    {
+        const double leastElapsed = LEAST_TIME_STEP_MILLISECONDS * timerDef.millisecondRatio / ms_fTimeScale;
+        while ((double)(time - oldTimerValue) < leastElapsed)
+            time = timerDef.GetTime();
+    }
+
     float timeElapsed;
 
     timeElapsed = (time - oldTimerValue);
@@ -143,7 +160,6 @@ void CTimer::Update()
         timeElapsed *= ms_fTimeScale;
 
     oldTimerValue = time;
-#if defined(GTA_FIXES)
     {
         // as UpdateVariables' clocks: the fraction carried to the next frame
         double pauseModeMilliseconds = timeElapsed / timerDef.millisecondRatio + gTimeFractionPauseMode;
@@ -151,9 +167,6 @@ void CTimer::Update()
         gTimeFractionPauseMode = pauseModeMilliseconds - wholeMilliseconds;
         m_snTimeInMillisecondsPauseMode += wholeMilliseconds;
     }
-#else
-    m_snTimeInMillisecondsPauseMode += (timeElapsed / timerDef.millisecondRatio);
-#endif
 
     if (m_UserPause || m_CodePause)
         timeElapsed = 0.0f;
@@ -176,7 +189,6 @@ void CTimer::UpdateVariables(float timeElapsed)
 {
     float millisecondsElapsed = (timeElapsed / timerDef.millisecondRatio);
 
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4937, GTA_FIXES: docs/decompiling.md). PC adds each frame's time to
     // the clocks as whole milliseconds and drops the fraction: m_snTimeInMilliseconds by the conversion before the
     // clamp, m_snTimeInMillisecondsNonClipped (and the pause-mode clock in Update) by the float sum's conversion back,
@@ -191,33 +203,26 @@ void CTimer::UpdateVariables(float timeElapsed)
         gTimeFractionNonClipped = nonClippedMilliseconds - wholeMilliseconds;
         m_snTimeInMillisecondsNonClipped += wholeMilliseconds;
     }
-    ms_fTimeStepNonClipped = millisecondsElapsed / 20.0f;
+    ms_fTimeStepNonClipped = millisecondsElapsed / TIMER_MS_PER_STEP;
 
     {
         double clippedMilliseconds = millisecondsElapsed + gTimeFraction;
         uint32 wholeMilliseconds = (uint32)clippedMilliseconds;
-        if (wholeMilliseconds > 300)
+        if (wholeMilliseconds > TIMER_MAX_FRAME_MS)
         {
-            wholeMilliseconds = 300;
+            wholeMilliseconds = TIMER_MAX_FRAME_MS;
             gTimeFraction = 0.0;
         }
         else
             gTimeFraction = clippedMilliseconds - wholeMilliseconds;
         m_snTimeInMilliseconds += wholeMilliseconds;
     }
-#else
-    m_snTimeInMillisecondsNonClipped += millisecondsElapsed;
-    ms_fTimeStepNonClipped = millisecondsElapsed / 20.0f;
 
-    m_snTimeInMilliseconds += MIN(300, (uint32)millisecondsElapsed);
-#endif
-
-    if (ms_fTimeStepNonClipped < 0.01f && !m_UserPause && !m_CodePause && !CSpecialFX::bSnapShotActive)
-        ms_fTimeStepNonClipped = 0.01f;
+    if (ms_fTimeStepNonClipped < TIMER_MIN_TIME_STEP && !m_UserPause && !m_CodePause && !CSpecialFX::bSnapShotActive)
+        ms_fTimeStepNonClipped = TIMER_MIN_TIME_STEP;
 
     ms_fOldTimeStep = ms_fTimeStep;
-    SetTimeStep(CMaths::Min(ms_fTimeStepNonClipped, 3.0f));
-#if defined(GTA_FIXES)
+    SetTimeStep(CMaths::Min(ms_fTimeStepNonClipped, TIMER_MAX_TIME_STEP));
     // GetTimeElapsedInMilliseconds' whole milliseconds for this frame (#4943): those of the time step (with its 60 ms
     // clamp, its minimum and the slow motion's scale, as the countdowns have always gone by it) and the fraction left
     // from the frames before; the new fraction is kept for the next. A pause (SetTimeStep's least step) gives 0
@@ -232,7 +237,6 @@ void CTimer::UpdateVariables(float timeElapsed)
         gElapsedFractionNonClipped = milliseconds - ms_nTimeElapsedInMillisecondsNonClipped;
         ms_fTimeStepNonClippedOfElapsed = ms_fTimeStepNonClipped;
     }
-#endif
 }
 
 void CTimer::Suspend()
@@ -263,6 +267,36 @@ void CTimer::Resume()
     oldTimerValue += time - suspendTimerValue;
 }
 
+// A fix of what a focus loss did to the game's clock (focA). The main loop plays no frames while the window is away
+// (PC's WinMain sleeps until ForegroundApp is back), and the audio pauses (PauseAllSounds), but the first frame back
+// measured its time from the last frame before: its non-clipped step held all the time away. A cutscene's clock and
+// its camera go by that step (CCutsceneMgr::Update_overlay, CCutsceneCamera), so the cutscene leapt on by the time
+// away while its track went on from where it had paused: back from 10 s away, the speech and music were 10 s behind
+// the picture until the end. PC skips the cutscene in that frame instead, by chance (isForegroundWindow is false until
+// a frame has played). Now the time away is left out, as CTimer::Suspend leaves a long load out: the game goes on from
+// the frame it stopped at, in step with the audio. A frame that ran while away (a load's) counts only up to then.
+void CTimer::StartWindowAway()
+{
+    if (gWindowAway || !timerDef.GetTime)
+        return;
+
+    gWindowAway = true;
+    windowAwayTimerValue = timerDef.GetTime();
+}
+
+void CTimer::EndWindowAway()
+{
+    if (!gWindowAway)
+        return;
+
+    gWindowAway = false;
+    uint64 time = timerDef.GetTime();
+    uint64 awaySince = oldTimerValue > windowAwayTimerValue ? oldTimerValue : windowAwayTimerValue;
+
+    if (time > awaySince)
+        oldTimerValue += time - awaySince;
+}
+
 uint32 CTimer::GetCyclesPerMillisecond()
 {
     return timerDef.millisecondRatio;
@@ -270,7 +304,7 @@ uint32 CTimer::GetCyclesPerMillisecond()
 
 uint32 CTimer::GetCyclesPerFrame()
 {
-    return timerDef.millisecondRatio * 20.0f;
+    return timerDef.millisecondRatio * TIMER_MS_PER_STEP;
 }
 
 uint32 CTimer::GetCurrentTimeInCycles()

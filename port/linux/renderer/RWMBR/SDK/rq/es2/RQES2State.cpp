@@ -172,6 +172,13 @@ void RQ_Command_rqStencilOp(char *&qData)
 
 void RQ_Command_rqStencilWriteMask(char *&qData) { glStencilMask(RQ_PopFromQueue<unsigned int>(qData)); }
 
+// PC: the channels draws write (RenderQueue.h's rqColorWriteMask: red 1, green 2, blue 4, alpha 8)
+void RQ_Command_rqColorWriteMask(char *&qData)
+{
+    const unsigned int mask = RQ_PopFromQueue<unsigned int>(qData);
+    glColorMask((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
+}
+
 bool cullEnabled;
 RQCullMode curMode;
 bool cullDisabled;

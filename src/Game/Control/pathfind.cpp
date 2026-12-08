@@ -16,7 +16,6 @@
 #include "../Vehicles/Heli.h"
 #include <stdio.h>
 #include <string.h>
-#if defined(GTA_PORT)
 #include "../Core/Arch64Serialize.h"
 
 // CPathNode as nodes*.dat stores it (#4421; Android's Arch64Serialize.h has it, the arm64 DWARF's): PC's 28 bytes, the
@@ -45,7 +44,6 @@ struct CPathNodeSerialize
     UInt8 SpecialFunction : 4;
 };
 static_assert(sizeof(CPathNodeSerialize) == 28, "nodes*.dat's nodes are 28 bytes");
-#endif
 
 // Maths.h's RADTODEG: libGTASA's rows 4284:20, 4388:10 and 5947:19 put every operation of the heading conversions in
 // FindNodePairClosestToCoors, FindNodeOrientationForCarPlacement and FindNodeCoorsForScript in one column (was written
@@ -56,6 +54,12 @@ static_assert(sizeof(CPathNodeSerialize) == 28, "nodes*.dat's nodes are 28 bytes
 #define MAX_NUM_INTERIOR_NODES 64
 #define MAX_NUM_INTERIOR_NODE_LINKS 6
 #define MAX_NUM_INTERIOR_EXTERIOR_LINKS 8
+
+// The numbers left bare in this file (#4452) are Android's literals too: a compass octant's eighth of a turn (`PI /
+// 4.0f`, the PF_DIR_* directions), FindNextNodeWandering's starting dot product, a random fraction of a link in 256ths
+// (`& 255) / 256.0f`), the wander seed's two nibbles centred on 0 (`& 15) - 7`), AddNodeToNewInterior's six links by
+// subscript, the adjacent nodes' distance capped at a byte's 255, nodes*.dat's 28-byte node and the bit-field widths,
+// and NodeList's 32 (a buffer no PC code reads)
 
 class CTempExternalNode;
 
@@ -126,8 +130,17 @@ void CPathFind::Init()
         pAdjacentNodes[C] = NULL;
         pAdjacentNodesDist[C] = NULL;
         pAdjacentNodesFlags[C] = NULL;
-        pAdjacentLinks[C] = NULL;
-        pTNodes[C] = NULL;
+        // A fix of PC's own writes (#4427, ubF; GTA_FIXES: the wiki's Fixes page): PC's pAdjacentLinks and pTNodes have
+        // 64 entries (Android's 72), so its last 8 rounds write past them, which is undefined and lets an optimiser end
+        // the loop at 64. On PC those writes clear pTNodes[0-7] (cleared already) and NumNodes[0-7], so they're
+        // cleared by name below
+        if (C < NUM_PATH_MAP_AREAS)
+        {
+            pAdjacentLinks[C] = NULL;
+            pTNodes[C] = NULL;
+        }
+        else
+            NumNodes[C - NUM_PATH_MAP_AREAS] = 0;
     }
 
     for (C = 0; C < NUM_PATH_INTERIOR_AREAS; C++)
@@ -166,18 +179,15 @@ void CPathFind::LoadPathFindData(RwStream *pStream, Int32 Region)
 {
     Int32 NodeSwitch;
 
-    RwStreamRead(pStream, &NumNodes[Region], 4);
-    RwStreamRead(pStream, &NumNodesCarNodes[Region], 4);
-    RwStreamRead(pStream, &NumNodesPedNodes[Region], 4);
-    RwStreamRead(pStream, &NumCarPathLinks[Region], 4);
-    RwStreamRead(pStream, &NumAdjNodesOnList[Region], 4);
+    RwStreamRead(pStream, &NumNodes[Region], sizeof(NumNodes[Region]));
+    RwStreamRead(pStream, &NumNodesCarNodes[Region], sizeof(NumNodesCarNodes[Region]));
+    RwStreamRead(pStream, &NumNodesPedNodes[Region], sizeof(NumNodesPedNodes[Region]));
+    RwStreamRead(pStream, &NumCarPathLinks[Region], sizeof(NumCarPathLinks[Region]));
+    RwStreamRead(pStream, &NumAdjNodesOnList[Region], sizeof(NumAdjNodesOnList[Region]));
 
     if (NumNodes[Region])
     {
         pNodes[Region] = (CPathNode *)CMemoryMgr::Malloc(NumNodes[Region] * sizeof(CPathNode), 0);
-#if !defined(GTA_PORT)
-        RwStreamRead(pStream, pNodes[Region], NumNodes[Region] * sizeof(CPathNode));
-#else
         // the ports' (#4421): the file's nodes are PC's 28 bytes, their list pointers 32-bit; read as such and widened
         // node by node, as Android's arm64 build does
         CPathNodeSerialize *pFileNodes =
@@ -190,7 +200,6 @@ void CPathFind::LoadPathFindData(RwStream *pStream, Int32 Region)
             pNodes[Region][i].SetPrevious((CPathNode *)(u_native)pFileNodes[i].pPrevious);
         }
         CMemoryMgr::Free(pFileNodes);
-#endif
     }
     else
     {
@@ -276,10 +285,10 @@ void CPathFind::ComputeRoute(const UInt8 GraphType, const CVector &StartCoors, c
 {
     Int16 iPathSize = 0;
 
-    CNodeAddress pathNodes[8];
+    CNodeAddress pathNodes[PF_ROUTE_MAX_NODES];
 
-    DoPathSearch(GraphType, StartCoors, StartNode, TargetCoors, pathNodes, &iPathSize, 8, NULL, PF_HUGE_DIST, NULL,
-                 PF_HUGE_DIST, false, EmptyNodeAddress, false, false);
+    DoPathSearch(GraphType, StartCoors, StartNode, TargetCoors, pathNodes, &iPathSize, PF_ROUTE_MAX_NODES, NULL,
+                 PF_HUGE_DIST, NULL, PF_HUGE_DIST, false, EmptyNodeAddress, false, false);
 
     int i;
     route.Clear();
@@ -887,13 +896,9 @@ UInt8 CPathFind::GeneratePedCreationCoors(float CentreX, float CentreY, float Mi
     {
         if (pNodes[Region] && NumNodesPedNodes[Region])
         {
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): PC's rand() >> 6 is 0 to 511, so a region's ped nodes past its
             // 512th were never picked and no peds were made there. The PS2's rand() went to 0x7fffffff
             Node1 = NumNodesCarNodes[Region] + (CGeneral::GetRandomNumber31() >> 6) % NumNodesPedNodes[Region];
-#else
-            Node1 = NumNodesCarNodes[Region] + (CGeneral::GetRandomNumber() >> 6) % NumNodesPedNodes[Region];
-#endif
             pNode1 = &pNodes[Region][Node1];
 
             DistNode1 = (pNode1->GetCoors().x - CentreX) * (pNode1->GetCoors().x - CentreX) +
@@ -1000,13 +1005,9 @@ bool CPathFind::GeneratePedCreationCoors_Interior(float CentreX, float CentreY, 
     {
         if (pNodes[Region] && NumNodesPedNodes[Region])
         {
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): PC's rand() >> 6 is 0 to 511, so a region's ped nodes past its
             // 512th were never picked and no peds were made there. The PS2's rand() went to 0x7fffffff
             Node1 = NumNodesCarNodes[Region] + (CGeneral::GetRandomNumber31() >> 6) % NumNodesPedNodes[Region];
-#else
-            Node1 = NumNodesCarNodes[Region] + (CGeneral::GetRandomNumber() >> 6) % NumNodesPedNodes[Region];
-#endif
             pNode1 = &pNodes[Region][Node1];
 
             DistNode1 = (pNode1->GetCoors().x - CentreX) * (pNode1->GetCoors().x - CentreX) +
@@ -2658,14 +2659,19 @@ void CPathFind::AddInteriorLink(Int32 Node1, Int32 Node2)
     Int32 FreeLink;
 
     FreeLink = 0;
-    while (ConnectsToGiven[Node1][FreeLink] >= 0 && FreeLink < MAX_NUM_INTERIOR_NODE_LINKS)
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). The entry is read before the bound is tested, so
+    // with all of a node's links in use the loop reads one past its row. That read is undefined behaviour, which newer
+    // compilers may take as proof that the loop ends before the bound. The bound first; a full row still writes at its
+    // end, as PC does
+    while (FreeLink < MAX_NUM_INTERIOR_NODE_LINKS && ConnectsToGiven[Node1][FreeLink] >= 0)
     {
         FreeLink++;
     }
     ConnectsToGiven[Node1][FreeLink] = Node2;
 
     FreeLink = 0;
-    while (ConnectsToGiven[Node2][FreeLink] >= 0 && FreeLink < MAX_NUM_INTERIOR_NODE_LINKS)
+    // The same fix for Node2 (#4427, GTA_FIXES)
+    while (FreeLink < MAX_NUM_INTERIOR_NODE_LINKS && ConnectsToGiven[Node2][FreeLink] >= 0)
     {
         FreeLink++;
     }

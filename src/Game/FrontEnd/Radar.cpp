@@ -44,6 +44,14 @@
 #include <stdio.h>
 #include "../Core/ModelIds.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: CRGBA colours and full alphas (255), the
+// shapes the comments at their functions explain (DrawRadarMask's corners, ShowRadarTraceWithHeight's arrows,
+// ClipRadarPoly's quads and the radar's corners as -1 to 1), CalculateBlipAlpha's fade (by 255 over 6 radar units, to
+// no lower than 70), ShowRadarMarker's 1.4f arms, the 3D marker cones' sizes and heights over a vehicle, a ped or an
+// object, the plane's horizon box (1000 to each side, its pitch in degrees), the north sprite's square root of 2 (past
+// the corner, so LimitRadarPoint brings it to the edge), the searchlight circle's 0.6f, the runway sprite's quarter
+// turn and FLASH_EVERY_N_FRAME's argument; airstrip_table is data
+
 // in the reverse of the original's .bss order (ba8300-ba86bb), as the precompiled header lays out the last defined
 // first
 UInt16 CRadar::MapLegendCounter;
@@ -748,7 +756,11 @@ int32 CRadar::SetCoordBlip(eBlipType BlpType, CVector vecPosition, UInt32 nColou
 {
     UInt32 Index = 0;
 
-    while (ms_RadarTrace[Index].bTrackingBlip && Index < NUM_RADAR_TRACES)
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). The trace is read before the bound is tested, so
+    // with every trace in use the loop reads ms_RadarTrace[NUM_RADAR_TRACES], past the table. That read is undefined
+    // behaviour, and clang 22 and 23 (-O2, -O3) take it as proof that a free trace is always found: they drop the bound
+    // and the test below, and write the new blip over whatever follows the table. The bound first
+    while (Index < NUM_RADAR_TRACES && ms_RadarTrace[Index].bTrackingBlip)
         Index++;
 
     if (Index < NUM_RADAR_TRACES)
@@ -792,7 +804,8 @@ int32 CRadar::SetEntityBlip(eBlipType BlpType, Int32 IndexInPool, UInt32 nColour
 {
     UInt32 Index = 0;
 
-    while (ms_RadarTrace[Index].bTrackingBlip && Index < NUM_RADAR_TRACES)
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page), as SetCoordBlip's: the bound first
+    while (Index < NUM_RADAR_TRACES && ms_RadarTrace[Index].bTrackingBlip)
         Index++;
 
     if (Index < NUM_RADAR_TRACES)
@@ -1477,7 +1490,13 @@ int32 CRadar::ClipRadarPoly(CVector2D *pClipVerts, const CVector2D *pVerts)
                         }
                     }
                     temp = pClipVerts[num];
-                    for (j = prevClip; j != afterClip; j = (j + 1) & 3)
+                    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). When the search above finds no
+                    // edge that leaves the radar (once in five minutes of driving with UBSan and ASan), prevClip
+                    // is still -1 and the loop's first corner is radarCorners[-1]: the 8 bytes of stack below
+                    // the array, a stray vertex in the tile's polygon. That read is undefined behaviour and its value is
+                    // whatever the build left there (clang 21's and clang 23's frames differ). The loop starts at the
+                    // first corner then, where PC's goes next; the other corners are PC's
+                    for (j = prevClip != -1 ? prevClip : 0; j != afterClip; j = (j + 1) & 3)
                         pClipVerts[num++] = radarCorners[j];
                     pClipVerts[num] = temp;
                 }
@@ -1572,8 +1591,8 @@ void CRadar::SetMapCentreToPlayerCoords()
     TransformRealWorldPointToRadarSpace(radarPt, CVector2D(playerPosn));
     LimitRadarPoint(radarPt);
 
-    x = 320.0f - radarPt.x * FrontEndMenuManager.NEW_MAP_SCALE;
-    y = radarPt.y * FrontEndMenuManager.NEW_MAP_SCALE + 224.0f;
+    x = DEFAULT_HUD_WIDTH / 2.0f - radarPt.x * FrontEndMenuManager.NEW_MAP_SCALE;
+    y = radarPt.y * FrontEndMenuManager.NEW_MAP_SCALE + DEFAULT_HUD_HEIGHT / 2.0f;
 
     FrontEndMenuManager.m_field70 = playerPosn.x;
     FrontEndMenuManager.m_field74 = playerPosn.y;
@@ -1877,13 +1896,13 @@ void CRadar::DrawRadarGangOverlay(bool bFullMap)
                     if (!FrontEndMenuManager.DisplayingMap)
                     {
                         FlashingAlpha =
-                            CTheZones::ZoneInfoArray[ZoneInfoI].RadarAlpha * ((CMaths::Sin((CTimer::m_snTimeInMilliseconds & 1023) * (TWOPI / 1024.0f)) + 1.0f) * 0.5f);
+                            CTheZones::ZoneInfoArray[ZoneInfoI].RadarAlpha * ((CMaths::Sin((CTimer::m_snTimeInMilliseconds & (RADAR_ZONE_FLASH_PERIOD - 1)) * (TWOPI / RADAR_ZONE_FLASH_PERIOD)) + 1.0f) * 0.5f);
                     }
                     else
                     {
                         FlashingAlpha =
                             CTheZones::ZoneInfoArray[ZoneInfoI].RadarAlpha *
-                            ((CMaths::Sin((CTimer::m_snTimeInMillisecondsPauseMode & 1023) * (TWOPI / 1024.0f)) + 1.0f) * 0.5f);
+                            ((CMaths::Sin((CTimer::m_snTimeInMillisecondsPauseMode & (RADAR_ZONE_FLASH_PERIOD - 1)) * (TWOPI / RADAR_ZONE_FLASH_PERIOD)) + 1.0f) * 0.5f);
                     }
                     DrawAreaOnRadar(rect,
                                     CRGBA(CTheZones::ZoneInfoArray[ZoneInfoI].RadarRed,
@@ -1903,8 +1922,8 @@ void CRadar::DrawRadarMap()
     DrawRadarMask();
 
     CVector2D posn;
-    posn.x = vec2DRadarOrigin.x + 3000.0f;
-    posn.y = vec2DRadarOrigin.y + 3000.0f;
+    posn.x = vec2DRadarOrigin.x + RADAR_MAP_HALF_WIDTH;
+    posn.y = vec2DRadarOrigin.y + RADAR_MAP_HALF_WIDTH;
 
     int32 tileX = CMaths::Floor(posn.x / RADAR_TILE_SIZE);
     int32 tileY = CMaths::Ceil((RADAR_NUM_TILES - 1) - posn.y / RADAR_TILE_SIZE);
@@ -1971,7 +1990,7 @@ void CRadar::DrawMap()
         if (FindPlayerVehicle() && FindPlayerVehicle()->GetVehicleType() == VEHICLE_TYPE_PLANE &&
             FindPlayerVehicle()->GetModelIndex() != MODEL_VORTEX)
         {
-            speed = FindPlayerVehicle()->GetPosition().z / 200.0f;
+            speed = FindPlayerVehicle()->GetPosition().z / RADAR_PLANE_HEIGHT_FOR_ZOOM;
             if (speed < RADAR_ZOOM_OUT_START)
                 m_radarRange = RADAR_PLANE_MIN_RANGE;
             else if (speed < RADAR_ZOOM_OUT_END)
@@ -2047,9 +2066,9 @@ void CRadar::DrawCoordBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
         if (CTheScripts::DbgFlag)
         {
             ShowRadarMarker(p_RadarTrace->position, BlipColour, p_RadarTrace->fBlipMarkerScale);
-            p_RadarTrace->fBlipMarkerScale -= 0.1f;
+            p_RadarTrace->fBlipMarkerScale -= BLIP_MARKER_SCALE_STEP;
             if (p_RadarTrace->fBlipMarkerScale < 1.0f)
-                p_RadarTrace->fBlipMarkerScale = 5.0f;
+                p_RadarTrace->fBlipMarkerScale = BLIP_MARKER_SCALE_MAX;
         }
     }
 
@@ -2092,9 +2111,9 @@ void CRadar::DrawCoordBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
             CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
             float ph = vec2Pheight.z;
 
-            if (ph < bh - 2.0f)
+            if (ph < bh - BLIP_HIGHER_MARGIN)
                 newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
-            else if (ph > bh + 4.0f)
+            else if (ph > bh + BLIP_LOWER_MARGIN)
                 newBlipHeight = BLIP_LOWER_THAN_PLAYER;
             else
                 newBlipHeight = BLIP_LEVEL_TO_PLAYER;
@@ -2209,8 +2228,16 @@ void CRadar::DrawEntityBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
                 WorldPosition.y -= CMaths::Sin(DEGTORAD(airstrip_table[airstrip_location].direction)) * offset_pos;
                 TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
 
-                if (radarPt.Magnitude() >= RADAR_BLIP_EDGE ||
-                    GETTIMEINMILLISECONDS() - RunwayLightCounter > RUNWAY_LIGHT_TIME)
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The light moves
+                // RUNWAY_LIGHT_STEP along the runway in a call more than RUNWAY_LIGHT_TIME (3) ms after its last step,
+                // and in every call while it's off the radar (DrawBlips calls this twice a frame), so up to about
+                // 300 fps it moved in every frame and a run down the runway took 0.52 s at 25 fps, 0.09 s at 140 and
+                // 0.06 s at 300. Here it moves only in a frame that starts a new RUNWAY_LIGHT_FRAME_MS of the
+                // game clock, one of PC's 25 fps frames, and then as PC's, so at 25 fps nothing changes
+                if (CTimer::GetTimeInMilliseconds() / RUNWAY_LIGHT_FRAME_MS !=
+                        CTimer::GetPreviousTimeInMilliseconds() / RUNWAY_LIGHT_FRAME_MS &&
+                    (radarPt.Magnitude() >= RADAR_BLIP_EDGE ||
+                     GETTIMEINMILLISECONDS() - RunwayLightCounter > RUNWAY_LIGHT_TIME))
                 {
                     offset_pos += RUNWAY_LIGHT_STEP;
                     if (offset_pos > airstrip_table[airstrip_location].length)
@@ -2247,9 +2274,9 @@ void CRadar::DrawEntityBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
             if (CTheScripts::DbgFlag)
             {
                 ShowRadarMarker(WorldPosition, nEntColour, ms_RadarTrace[BlipIndex].fBlipMarkerScale);
-                ms_RadarTrace[BlipIndex].fBlipMarkerScale -= 0.1f;
+                ms_RadarTrace[BlipIndex].fBlipMarkerScale -= BLIP_MARKER_SCALE_STEP;
                 if (ms_RadarTrace[BlipIndex].fBlipMarkerScale < 1.0f)
-                    ms_RadarTrace[BlipIndex].fBlipMarkerScale = 5.0f;
+                    ms_RadarTrace[BlipIndex].fBlipMarkerScale = BLIP_MARKER_SCALE_MAX;
             }
         }
 
@@ -2287,13 +2314,13 @@ void CRadar::DrawEntityBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
                     CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
                     float ph = vec2Pheight.z;
 
-                    if (ph < bh - 2.0f)
+                    if (ph < bh - BLIP_HIGHER_MARGIN)
                     {
                         if (CTheScripts::RadarShowBlipOnAllLevels)
                             ShowRadarTraceWithHeight(screenPt.x, screenPt.y, ms_RadarTrace[BlipIndex].nBlipScale,
                                                      nEntColour >> 24, nEntColour >> 16, nEntColour >> 8, nEntColour, BLIP_HEIGHER_THAN_PLAYER);
                     }
-                    else if (ph > bh + 4.0f)
+                    else if (ph > bh + BLIP_LOWER_MARGIN)
                     {
                         if (CTheScripts::RadarShowBlipOnAllLevels)
                             ShowRadarTraceWithHeight(screenPt.x, screenPt.y, ms_RadarTrace[BlipIndex].nBlipScale,
@@ -2386,9 +2413,9 @@ void CRadar::DrawEntityBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
                         CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
                         float ph = vec2Pheight.z;
 
-                        if (ph < bh - 2.0f)
+                        if (ph < bh - BLIP_HIGHER_MARGIN)
                             newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
-                        else if (ph > bh + 4.0f)
+                        else if (ph > bh + BLIP_LOWER_MARGIN)
                             newBlipHeight = BLIP_LOWER_THAN_PLAYER;
                         else
                             newBlipHeight = BLIP_LEVEL_TO_PLAYER;
@@ -2542,10 +2569,10 @@ void CRadar::DrawBlips()
     float PlayerHeading;
     int32 nTrace;
 
-    Int32 top = SCALE_HUD_Y(60.0f);
-    Int32 bottom = HUD_BOTTOM_Y(60.0f);
-    Int32 left = SCALE_HUD_X(60.0f);
-    Int32 right = HUD_RIGHT_X(60.0f);
+    Int32 top = SCALE_HUD_Y(MAP_CURSOR_MOUSE_MARGIN);
+    Int32 bottom = HUD_BOTTOM_Y(MAP_CURSOR_MOUSE_MARGIN);
+    Int32 left = SCALE_HUD_X(MAP_CURSOR_MOUSE_MARGIN);
+    Int32 right = HUD_RIGHT_X(MAP_CURSOR_MOUSE_MARGIN);
 
     SetupAirstripBlips();
 
@@ -2579,7 +2606,6 @@ void CRadar::DrawBlips()
                 radarPt, CVector2D(CVector(FrontEndMenuManager.m_field70, FrontEndMenuManager.m_field74, 0.0f)));
             LimitRadarPoint(radarPt);
             TransformRadarPointToScreenSpace(screenPt, radarPt);
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): the map screen's cursor is clamped to the map and scales to the
             // resolution. screenPt is on the 640 x 448 screen here, but LimitToMap clamps a point on this one (its
             // other callers scale theirs first), so at any other resolution the bounds were the wrong size for the
@@ -2593,15 +2619,6 @@ void CRadar::DrawBlips()
             CSprite2d::DrawRect(
                 CRect(0.0f, screenPt.y - SCALE_HUD_Y(1.0f), RsGlobal.screenWidth, screenPt.y + SCALE_HUD_Y(1.0f)),
                 HudColour.GetRGBA(HUD_COLOUR_YELLOW));
-#else
-            LimitToMap(&screenPt.x, &screenPt.y);
-            CSprite2d::DrawRect(
-                CRect(SCALE_HUD_X(screenPt.x) - 1.0f, 0.0f, SCALE_HUD_X(screenPt.x) + 1.0f, RsGlobal.screenHeight),
-                HudColour.GetRGBA(HUD_COLOUR_YELLOW));
-            CSprite2d::DrawRect(
-                CRect(0.0f, SCALE_HUD_Y(screenPt.y) - 1.0f, RsGlobal.screenWidth, SCALE_HUD_Y(screenPt.y) + 1.0f),
-                HudColour.GetRGBA(HUD_COLOUR_YELLOW));
-#endif
         }
     }
 
@@ -2684,14 +2701,9 @@ void CRadar::DrawBlips()
                     FindPlayerVehicle(Player)->GetVehicleType() != VEHICLE_TYPE_PLANE ||
                     FindPlayerVehicle(Player)->GetModelIndex() == MODEL_VORTEX)
                 {
-#if defined(GTA_FIXES)
                     // Fix from SilentPatch (MIT, by Silent): PC drew every player's arrow at player 0's position (0
                     // here, not Player), so in two player mode both arrows sat on the first player
                     CVector PlayerCoors = FindPlayerCentreOfWorldForMap(Player);
-#else
-                    // original bug: every player's arrow is drawn at player 0's position (0 here, not Player)
-                    CVector PlayerCoors = FindPlayerCentreOfWorldForMap(0);
-#endif
                     TransformRealWorldPointToRadarSpace(radarPt, CVector2D(PlayerCoors));
                     LimitRadarPoint(radarPt);
                     TransformRadarPointToScreenSpace(screenPt, radarPt);

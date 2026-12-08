@@ -32,32 +32,20 @@
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <!-- Matching: the compiler of this project's units (tools/project.py): vc7 is VS.NET 2002's cl 13,
-       vc6 VC6 SP5 with the Processor Pack, RenderWare's -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">
-    <MatchingToolchain>vc7</MatchingToolchain>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'">
     <OutDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\</OutDir>
     <IntDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\libjpeg\</IntDir>
-    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include</IncludePath>
+    <IncludePath>$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Normal|x64'">
     <OutDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\</OutDir>
     <IntDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\libjpeg\</IntDir>
-    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include</IncludePath>
+    <IncludePath>$(IncludePath)</IncludePath>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">
-    <!-- Matching: libjpeg 6b as the game has it among its own objects: cl 13 with the game's switches, as C++ (/TP: its names are decorated), from thirdparty\prepared\. Its objects are where link/'s response files name them (libsource.py) -->
-    <ClCompile>
-      <AdditionalOptions>/O2 /Gy /GX /MT /J /TP</AdditionalOptions>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'">
     <ClCompile>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;GTASA_PORT_AUDIO_OPENAL;NONMATCHING;GTA_PORT;GTA_FIXES;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;GTASA_PORT_AUDIO_OPENAL;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level1</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -73,7 +61,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Normal|x64'">
     <ClCompile>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_WINDOWS;NOASM;RWINT32FROMFLOAT;GTASA_PORT_AUDIO_OPENAL;GTASA_PORT_USERTRACKS_FFMPEG;NONMATCHING;GTA_PORT;GTA_FIXES;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;NOASM;RWINT32FROMFLOAT;GTASA_PORT_AUDIO_OPENAL;GTASA_PORT_USERTRACKS_FFMPEG;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level1</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>

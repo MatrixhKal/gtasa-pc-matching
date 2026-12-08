@@ -74,6 +74,11 @@ enum eMovementChoices
     GETIN_ROT_STILL,
 };
 
+// The numbers left bare in this file (#4452) are Android's literals too: the 4.0f, 8.0f and 16.0f blend deltas (tuning,
+// as in every task), the look at's 350 ms blend, random rolls (`& 1023) > 512` an even chance, percentages out of 100,
+// the smoke's pick of 15 and the bops' out of 1000), a beat's length from beats a minute (60 s, 1000 ms) and the tuning
+// floats of each task
+
 CTaskComplexEnterCar::CTaskComplexEnterCar(CVehicle *pTargetVehicle, const bool bAsDriver,
                                            const bool bQuitAfterOpeningDoor, const bool bQuitAfterDraggingPedOut,
                                            const bool bCarryOnAfterFallingOff)
@@ -731,10 +736,11 @@ CTask *CTaskComplexEnterCar::CreateNextSubTask(CPed *pPed)
                         else
                             pNextSubTask = CreateSubTask(CTaskTypes::TASK_FINISHED, pPed);
                     }
+                    // A fix of PC's own read (#4427, ubF): a door with no passenger seat gives index -1, and PC reads
+                    // pPassengers[-1], its pDriver
                     else if (m_pDraggedPed && !m_bAsDriver &&
                              m_pDraggedPed ==
-                                 m_pTargetVehicle->pPassengers[CCarEnterExit::ComputePassengerIndexFromCarDoor(
-                                     *m_pTargetVehicle, m_iTargetDoor)])
+                                 CCarEnterExit::ComputePassengerFromCarDoor(*m_pTargetVehicle, m_iTargetDoor))
                     {
                         if (CCarEnterExit::CarHasDoorToClose(*m_pTargetVehicle, m_iTargetDoor))
                             pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_CAR_CLOSE_DOOR_FROM_OUTSIDE, pPed);
@@ -842,15 +848,11 @@ CTask *CTaskComplexEnterCar::CreateNextSubTask(CPed *pPed)
                     {
                         CEventDraggedOutCar event(m_pTargetVehicle, pPed, true);
                         m_pTargetVehicle->pDriver->GetPedIntelligence()->AddEvent(event, true);
-#if defined(GTA_FIXES)
                         // Fix from SilentPatch (MIT, by Silent): the leave-and-die task is for a dead driver, as the
                         // door-closing case below has it. PC's test is the wrong way round, so a ped entering from the
                         // front passenger side with the door left open (the player holding throttle or brake) made a
                         // live driver get out and die, and a dead one get out and walk off
                         if (!m_pTargetVehicle->pDriver->IsAlive())
-#else
-                        if (m_pTargetVehicle->pDriver->IsAlive())
-#endif
                             m_pTargetVehicle->pDriver->GetPedIntelligence()->AddTaskPrimaryMaybeInGroup(
                                 new CTaskComplexLeaveCarAndDie(m_pTargetVehicle,
                                                                CCarEnterExit::ComputeTargetDoorToExit(
@@ -1194,9 +1196,10 @@ CTask *CTaskComplexEnterCar::CreateNextSubTask_AfterSimpleCarAlign(CPed *pPed)
                 else
                     pNextSubTask = CreateSubTask(CTaskTypes::TASK_FINISHED, pPed);
             }
+            // A fix of PC's own read (#4427, ubF): a door with no passenger seat gives index -1, and PC reads
+            // pPassengers[-1], its pDriver
             else if (m_pDraggedPed && !m_bAsDriver &&
-                     m_pDraggedPed == m_pTargetVehicle->pPassengers[CCarEnterExit::ComputePassengerIndexFromCarDoor(
-                                          *m_pTargetVehicle, m_iTargetDoor)])
+                     m_pDraggedPed == CCarEnterExit::ComputePassengerFromCarDoor(*m_pTargetVehicle, m_iTargetDoor))
             {
                 if (CCarEnterExit::CarHasDoorToClose(*m_pTargetVehicle, m_iTargetDoor))
                     pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_CAR_CLOSE_DOOR_FROM_OUTSIDE, pPed);
@@ -1545,10 +1548,10 @@ CTask *CTaskComplexEnterCarAsPassengerTimed::ControlSubTask(CPed *pPed)
     if (m_timer.IsOutOfTime() && m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL) &&
         !pPed->m_nPedFlags.bInVehicle)
     {
+        // A fix of PC's own read (#4427, ubF): seat 0 ("any") gives index -1, and with no seat free PC reads
+        // pPassengers[-1], its pDriver
         if ((m_iTargetSeat == 0 && m_pTargetVehicle->m_nNumPassengers < m_pTargetVehicle->m_nMaxPassengers) ||
-            m_pTargetVehicle
-                    ->pPassengers[CCarEnterExit::ComputePassengerIndexFromCarDoor(*m_pTargetVehicle, m_iTargetSeat)] ==
-                NULL)
+            CCarEnterExit::ComputePassengerFromCarDoor(*m_pTargetVehicle, m_iTargetSeat) == NULL)
         {
             CTaskSimpleCarSetPedInAsPassenger *p =
                 new CTaskSimpleCarSetPedInAsPassenger(m_pTargetVehicle, m_iTargetSeat, NULL);
@@ -2416,7 +2419,7 @@ CTask *CTaskComplexLeaveCar::CreateNextSubTask(CPed *pPed)
         if (m_bDie)
         {
             m_dieAnim = ANIM_STD_KO_FRONT;
-            m_fDieAnimBlendDelta = 1000.0f;
+            m_fDieAnimBlendDelta = ANIM_INSTANT_BLEND_DELTA;
             m_fDieAnimSpeed = 0.5f;
             pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_DIE, pPed);
         }
@@ -2453,7 +2456,7 @@ CTask *CTaskComplexLeaveCar::CreateNextSubTask(CPed *pPed)
         break;
     case CTaskTypes::TASK_COMPLEX_CAR_SLOW_BE_DRAGGED_OUT:
         m_dieAnim = ANIM_STD_HIT_FLOOR;
-        m_fDieAnimBlendDelta = 1000.0f;
+        m_fDieAnimBlendDelta = ANIM_INSTANT_BLEND_DELTA;
         m_fDieAnimSpeed = 0.5f;
         if (m_pTargetVehicle && m_pTargetVehicle->m_eDoorLockState == CARLOCK_LOCKED_INITIALLY)
             m_pTargetVehicle->m_eDoorLockState = CARLOCK_UNLOCKED;
@@ -3251,7 +3254,12 @@ bool CTaskSimpleCarDrive::ProcessPed(CPed *pPed)
     }
 
     // a passenger of the player's remarks on the driving, every 16384 frames (staggered by ped)
-    if ((CTimer::m_FrameCounter + pPed->RandomSeed) % CAR_DRIVE_PASSENGER_REMARK_FRAMES == 0)
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC counts the 16384 in
+    // frames, so a passenger remarked every 11 minutes at 25 fps and every 55 s at 300 fps. Here they're 40 ms of the
+    // game clock (PC's 25 fps frame), tested on a frame that starts one, so at 25 fps the rate is PC's
+    if (CTimer::GetTimeInMilliseconds() / SPEECH_FRAME_MS !=
+            CTimer::GetPreviousTimeInMilliseconds() / SPEECH_FRAME_MS &&
+        (CTimer::GetTimeInMilliseconds() / SPEECH_FRAME_MS + pPed->RandomSeed) % CAR_DRIVE_PASSENGER_REMARK_FRAMES == 0)
     {
         if (m_pTargetVehicle->pDriver && m_pTargetVehicle->pDriver != pPed && m_pTargetVehicle->pDriver->IsPlayer())
         {
@@ -4282,9 +4290,9 @@ CTask *CTaskComplexShuffleSeats::CreateNextSubTask(CPed *pPed)
             }
             else
             {
-                const int index =
-                    CCarEnterExit::ComputePassengerIndexFromCarDoor(*m_pTargetVehicle, m_iDestinationDoor);
-                if (m_pTargetVehicle->pPassengers[index] == NULL)
+                // A fix of PC's own read (#4427, ubF): a door with no passenger seat gives index -1, and PC reads
+                // pPassengers[-1], its pDriver
+                if (CCarEnterExit::ComputePassengerFromCarDoor(*m_pTargetVehicle, m_iDestinationDoor) == NULL)
                     pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_CAR_SET_PED_IN_AS_PASSENGER, pPed);
                 else
                     pNextSubTask = CreateSubTask(CTaskTypes::TASK_FINISHED, pPed);

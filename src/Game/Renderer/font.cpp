@@ -26,6 +26,12 @@
 
 #include "Sprite.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too (the font buffer's 52 is twice Android's 26),
+// most explained where they're used: PrintChar's texture insets, the 3-character tokens, the text buffers, the font
+// buffer's room kept free and its 4-byte alignment (& 3), the subscripts of fonts.dat's widths (num[0] to num[7], a
+// line's FONT_PROP_WIDTHS_PER_LINE), FindSubFontCharacter's character map, foreign_table and
+// RemapCharacterWithoutGraphic; 255 is a colour's or the alpha fade's full value
+
 bool8 CFont::NewLine;
 uint8 CFont::PS2Symbol;
 CFontDetails CFont::Details;
@@ -293,6 +299,10 @@ void CFont::Shutdown()
 // parentheses are what RenderFontBuffer needs (#1766)
 // real name unknown: named from its use in CFont::PrintChar and RenderFontBuffer (was UNK_MACRO_719840)
 #define BUTTON_SPRITE_WIDTH() (RenderState.ScaleY * 17.0f)
+// a button symbol's top and bottom below the text's y, at the current scale (PrintChar). Real names unknown: Android
+// has the literals
+#define BUTTON_SPRITE_TOP 2.0f  // real name unknown
+#define BUTTON_SPRITE_BOTTOM 19.0f  // real name unknown
 
 void CFont::InitPerFrame()
 {
@@ -312,7 +322,8 @@ void CFont::PrintChar(float x, float y, uint8 Character)
 
     if (PS2Symbol)
     {
-        CRect rect(x, y + RenderState.ScaleY * 2.0f, x + BUTTON_SPRITE_WIDTH(), y + RenderState.ScaleY * 19.0f);
+        CRect rect(x, y + RenderState.ScaleY * BUTTON_SPRITE_TOP, x + BUTTON_SPRITE_WIDTH(),
+                   y + RenderState.ScaleY * BUTTON_SPRITE_BOTTOM);
         PS2Sprite[PS2Symbol].Draw(rect, CRGBA(255, 255, 255, RenderState.Colour.alpha));
         return;
     }
@@ -864,7 +875,6 @@ void CFont::GetTextRect(CRect *pRect, float x, float y, char *pCharacters)
 {
     UInt8 NumberLines = GetNumberLines(x, y, pCharacters);
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent; found there by Wesser): a text box's padding scales to the resolution.
     // PC's is 4 pixels at every resolution (FONT_TEXT_RECT_MARGIN), where the text and its box are laid out on the
     // 640 x 448 screen and scaled, so at a higher resolution a text's background box hugged its text
@@ -891,29 +901,6 @@ void CFont::GetTextRect(CRect *pRect, float x, float y, char *pCharacters)
     pRect->bottom =
         y + (HALF_GLYPH_HEIGHT(Details.ScaleY, FONT_GLYPH_SIZE) + Details.ScaleY * FONT_LINE_SPACING) * NumberLines +
         MarginY;
-#else
-    if (Details.Centre)
-    {
-        pRect->left = x - (Details.Centrex * 0.5f + FONT_TEXT_RECT_MARGIN);
-        pRect->right = x + (Details.Centrex * 0.5f + FONT_TEXT_RECT_MARGIN);
-    }
-    else if (Details.RightJustify)
-    {
-        pRect->left = Details.RightJustifyWrap - FONT_TEXT_RECT_MARGIN;
-        pRect->right = x + FONT_TEXT_RECT_MARGIN;
-    }
-    else
-    {
-        pRect->left = x - FONT_TEXT_RECT_MARGIN;
-        pRect->right = Details.WrapEnd + FONT_TEXT_RECT_MARGIN;
-    }
-
-    pRect->top = y - FONT_TEXT_RECT_MARGIN;
-    // the line's height written out, where Android's calls GetHeight: the original has no copy of font.h's inline (#3901)
-    pRect->bottom =
-        y + (HALF_GLYPH_HEIGHT(Details.ScaleY, FONT_GLYPH_SIZE) + Details.ScaleY * FONT_LINE_SPACING) * NumberLines +
-        FONT_TEXT_RECT_MARGIN;
-#endif
 }
 
 float CFont::GetStringWidth(char *pInCharacters, bool8 bIncludeSpaces, bool8 bUsingWithScriptValues)

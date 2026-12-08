@@ -137,6 +137,8 @@ typedef struct _RTL_CRITICAL_SECTION { void *DebugInfo; LONG LockCount, Recursio
 #define FILE_CURRENT 1
 #define FILE_END 2
 #define FILE_ATTRIBUTE_NORMAL 0x80
+#define MOVEFILE_REPLACE_EXISTING 1
+#define MOVEFILE_WRITE_THROUGH 8
 #define CREATE_SUSPENDED 4
 #define THREAD_PRIORITY_NORMAL 0
 #define THREAD_PRIORITY_ABOVE_NORMAL 1
@@ -185,6 +187,9 @@ BOOL WINAPI WriteFile(HANDLE file, LPCVOID buffer, DWORD size, LPDWORD written, 
 DWORD WINAPI SetFilePointer(HANDLE file, LONG distance, LONG *distanceHigh, DWORD method);
 DWORD WINAPI GetFileSize(HANDLE file, LPDWORD sizeHigh);
 BOOL WINAPI DeleteFileA(LPCSTR name);
+/* rename(): the file at the new name replaced at once (MOVEFILE_REPLACE_EXISTING), and with MOVEFILE_WRITE_THROUGH the
+   file's data on the disk first; the paths are resolved as CreateFileA's are */
+BOOL WINAPI MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
 BOOL WINAPI CloseHandle(HANDLE object);
 /* a folder's entries in the order NTFS gives them (by name, without case); the pattern's folder is resolved as
    CreateFileA's paths are */

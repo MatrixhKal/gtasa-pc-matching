@@ -22,6 +22,9 @@ enum
 #define CARPLATE_CHAR_WIDTH 8  // real name unknown
 #define CARPLATE_CHAR_HEIGHT 16  // real name unknown
 #define CARPLATE_CHAR_BYTES 32  // real name unknown
+// platecharset's characters to a row of its grid (128 bytes, so a row of the grid is CARPLATE_CHAR_HEIGHT times this
+// many characters' bytes). Real name unknown: Android has the literal
+#define CARPLATE_CHARSET_COLUMNS 4  // real name unknown
 
 class CCustomCarPlateMgr
 {

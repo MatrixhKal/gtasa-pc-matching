@@ -19,6 +19,10 @@
 
 #include "../RwStuff/handy.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: rand() % 10000 * 0.0001f, a random fraction
+// to four places, the particles' roll out of 100 (FX_LOW_QUALITY_SKIP_PERCENT in it) and a culled system's 0.25f
+// catch up
+
 FxSphere_c::FxSphere_c()
 {
     m_lastPlaneRejected = 0;

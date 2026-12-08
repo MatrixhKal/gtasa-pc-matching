@@ -131,6 +131,9 @@ float STEALTH_KILL_RANGE = 2.5f;
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's PedIntelligence.cpp has 54 of their 55 values as literals too, and no
 // name is known for them, so they stay numbers (#4452).
+// Named since: the sector conversions (World.h's WORLD_TO_SECTOR), the speeds per second and the stuck test's one
+// second (Timer.h's TIMER_STEPS_PER_SECOND), the stuck test's no-ground heights and the near entities' arrays
+// (PedIntelligence.h).
 
 // libGTASA defines this here (PedIntelligence.cpp:71, ahead of TestPedStuck), as Android does (:78), as a strong
 // symbol, so a plain definition; the original's copy is 5ff980, ahead of CEntityScanner's constructor
@@ -190,10 +193,10 @@ bool CPedStuckChecker::TestPedStuck(CPed *pPed, CEventGroup *pEventGroup)
             m_nStuckCounter++;
         }
 
-        if ((m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 4.0f) &&
+        if ((m_nStuckCounter > TIMER_STEPS_PER_SECOND / (MAX(0.01f, CTimer::GetTimeStep()) * 4.0f) &&
              vecMoveDelta.MagnitudeSqr() < m_nStuckCounter * 0.01f) ||
             (pPed->m_nNoOfCollisionRecords > 1 &&
-             m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) &&
+             m_nStuckCounter > TIMER_STEPS_PER_SECOND / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) &&
              CMaths::Abs(vecMoveDelta.z) < m_nStuckCounter * 0.004f))
         {
             if (!((3 + pPed->RandomSeed + CTimer::m_FrameCounter) & 7))
@@ -237,7 +240,7 @@ bool CPedStuckChecker::TestPedStuck(CPed *pPed, CEventGroup *pEventGroup)
         }
         else if (pPed->m_nNoOfCollisionRecords == 1 && pPed->m_aCollisionRecordPtrs[0] &&
                  pPed->m_aCollisionRecordPtrs[0]->GetIsTypeBuilding() &&
-                 m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) &&
+                 m_nStuckCounter > TIMER_STEPS_PER_SECOND / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) &&
                  CMaths::Abs(vecMoveDelta.z) < m_nStuckCounter * 0.004f)
         {
             vecCheckDelta.x = -vecMoveDelta.y;
@@ -251,7 +254,7 @@ bool CPedStuckChecker::TestPedStuck(CPed *pPed, CEventGroup *pEventGroup)
                                               false, true, false, false, false))
                 fZ1 = cCol1.GetPosition().z;
             else
-                fZ1 = 5001.0f;
+                fZ1 = STUCK_NO_GROUND_Z1;
 
             if (CWorld::ProcessVerticalLine(pPed->GetPosition() - vecCheckDelta, -20.0f, cCol2, pEntity, true, false,
                                             false, false, false, false, NULL) &&
@@ -259,14 +262,15 @@ bool CPedStuckChecker::TestPedStuck(CPed *pPed, CEventGroup *pEventGroup)
                                               false, true, false, false, false))
                 fZ2 = cCol2.GetPosition().z;
             else
-                fZ2 = 5002.0f;
+                fZ2 = STUCK_NO_GROUND_Z2;
 
             int16 nPlaceOnGround = 0;
-            if (fZ1 > 5000.0f && fZ2 > 5000.0f)
+            if (fZ1 > STUCK_NO_GROUND_MIN_Z && fZ2 > STUCK_NO_GROUND_MIN_Z)
                 nPlaceOnGround = -1;
-            else if (fZ1 > pPed->GetPosition().z - 1.0f && fZ1 < 5000.0f && (fZ2 < 5001.0f || fZ1 < fZ2))
+            else if (fZ1 > pPed->GetPosition().z - 1.0f && fZ1 < STUCK_NO_GROUND_MIN_Z &&
+                     (fZ2 < STUCK_NO_GROUND_Z1 || fZ1 < fZ2))
                 nPlaceOnGround = 1;
-            else if (fZ2 > pPed->GetPosition().z - 1.0f && fZ2 < 5001.0f)
+            else if (fZ2 > pPed->GetPosition().z - 1.0f && fZ2 < STUCK_NO_GROUND_Z1)
                 nPlaceOnGround = 2;
 
             if (nPlaceOnGround > 0 && !pPed->m_nPedFlags.bHeadStuckInCollision &&
@@ -389,10 +393,10 @@ void CEntityScanner::ScanForEntitiesInRange(const int iScanType, const CPed &ped
         fDistanceSqr[i] = FLT_MAX;
     }
 
-    const int iLeft = MAX((int32)CMaths::Floor((vCentre.x - fRadius) / 50.0f + 60.0f), 0);
-    const int iBottom = MAX((int32)CMaths::Floor((vCentre.y - fRadius) / 50.0f + 60.0f), 0);
-    const int iRight = MIN((int32)CMaths::Floor((vCentre.x + fRadius) / 50.0f + 60.0f), NUM_SECTORS_X - 1);
-    const int iTop = MIN((int32)CMaths::Floor((vCentre.y + fRadius) / 50.0f + 60.0f), NUM_SECTORS_Y - 1);
+    const int iLeft = MAX((int32)CMaths::Floor(WORLD_TO_SECTOR(vCentre.x - fRadius)), 0);
+    const int iBottom = MAX((int32)CMaths::Floor(WORLD_TO_SECTOR(vCentre.y - fRadius)), 0);
+    const int iRight = MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(vCentre.x + fRadius)), NUM_SECTORS_X - 1);
+    const int iTop = MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(vCentre.y + fRadius)), NUM_SECTORS_Y - 1);
 
     CWorld::AdvanceCurrentScanCode();
     ((CPed &)ped).SetScanCode(CWorld::GetCurrentScanCode());
@@ -588,14 +592,14 @@ void CAttractorScanner::ScanForAttractorsInRange(const CPed &ped)
         Clear();
 
         const int32 nLeft = MAX(
-            (int32)CMaths::Floor((ped.GetPosition().x - CPedAttractorManager::ms_fSearchDistance) / 50.0f + 60.0f), 0);
+            (int32)CMaths::Floor(WORLD_TO_SECTOR(ped.GetPosition().x - CPedAttractorManager::ms_fSearchDistance)), 0);
         const int32 nBottom = MAX(
-            (int32)CMaths::Floor((ped.GetPosition().y - CPedAttractorManager::ms_fSearchDistance) / 50.0f + 60.0f), 0);
+            (int32)CMaths::Floor(WORLD_TO_SECTOR(ped.GetPosition().y - CPedAttractorManager::ms_fSearchDistance)), 0);
         const int32 nRight =
-            MIN((int32)CMaths::Floor((ped.GetPosition().x + CPedAttractorManager::ms_fSearchDistance) / 50.0f + 60.0f),
+            MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(ped.GetPosition().x + CPedAttractorManager::ms_fSearchDistance)),
                 NUM_SECTORS_X - 1);
         const int32 nTop =
-            MIN((int32)CMaths::Floor((ped.GetPosition().y + CPedAttractorManager::ms_fSearchDistance) / 50.0f + 60.0f),
+            MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(ped.GetPosition().y + CPedAttractorManager::ms_fSearchDistance)),
                 NUM_SECTORS_Y - 1);
 
         for (int32 y = nBottom; y <= nTop; y++)
@@ -814,9 +818,9 @@ bool CAttractorScanner::GetClosestAttractorOfType(const CVector &pos, const floa
     float closestDistSq = 100000000.0f;
 
     int16 numNearEntities = -1;
-    CEntity *pNearEntities[1024];
-    CWorld::FindObjectsInRange(pos, radius, false, &numNearEntities, 1024, pNearEntities, true, false, false, true,
-                               false);
+    CEntity *pNearEntities[PED_AI_MAX_NEAR_ENTITIES];
+    CWorld::FindObjectsInRange(pos, radius, false, &numNearEntities, PED_AI_MAX_NEAR_ENTITIES, pNearEntities, true,
+                               false, false, true, false);
 
     for (int32 i = 0; i < numNearEntities; i++)
     {
@@ -930,8 +934,8 @@ void CPedPotentialCollisionScanner::ScanForPedPotentialCollisionEvents(const CPe
             float fDot = DotProduct(ped.GetMatrix().GetForward(), pClosestBlockingPed->GetMatrix().GetForward());
             if (fDot >= 0.923f)
             {
-                CVector vPedVel = ped.m_vecMoveSpeed * 50.0f;
-                CVector vOtherPedVel = pClosestBlockingPed->m_vecMoveSpeed * 50.0f;
+                CVector vPedVel = ped.m_vecMoveSpeed * TIMER_STEPS_PER_SECOND;
+                CVector vOtherPedVel = pClosestBlockingPed->m_vecMoveSpeed * TIMER_STEPS_PER_SECOND;
                 vPedVel.z = 0.0f;
                 vOtherPedVel.z = 0.0f;
                 float fPedVel = vPedVel.MagnitudeSqr();
@@ -1597,7 +1601,7 @@ void CDecision::SetDefault()
     int i;
     for (i = 0; i < MAX_NUM_CHOICES; i++)
     {
-        m_tasks[i] = (CTaskTypes::eTaskType)-1;
+        m_tasks[i] = -1;
 
         int j;
         for (j = 0; j < CEventSource::MAX_NUM_EVENT_SOURCES; j++)
@@ -1614,11 +1618,14 @@ void CDecision::Set(int *pTasks, float (*probs)[4], int (*bools)[2], float (*fac
     int i;
     for (i = 0; i < MAX_NUM_CHOICES; i++)
     {
-        m_tasks[i] = (CTaskTypes::eTaskType)pTasks[i];
+        m_tasks[i] = pTasks[i];
 
         int j;
         for (j = 0; j < CEventSource::MAX_NUM_EVENT_SOURCES; j++)
-            m_probs[i][j] = (uint8)probs[i][j];
+            // the ports (#4427, ubG): the decision files' chances go up to 1000, which PC's __ftol2 wraps into the
+            // byte (500 is 244, 1000 is 232; dma.h's ClFtol). Clang 21-23 vectorise this loop in
+            // LoadDecisionMaker with saturating packs (packssdw, packuswb), on i386 and x86-64, which made them 255
+            m_probs[i][j] = (uint8)ClFtol(probs[i][j]);
 
         for (j = 0; j < 2; j++)
             m_bools[i][j] = bools[i][j] != 0;
@@ -1669,10 +1676,11 @@ void CDecision::Add(const int iTaskType, float *pProbs, int *pBools)
 
     if (iEmptySlot != -1)
     {
-        m_tasks[iEmptySlot] = (CTaskTypes::eTaskType)iTaskType;
+        m_tasks[iEmptySlot] = iTaskType;
         int j;
         for (j = 0; j < CEventSource::MAX_NUM_EVENT_SOURCES; j++)
-            m_probs[iEmptySlot][j] = (uint8)pProbs[j];
+            // the ports (#4427, ubG): PC's bits, as Set
+            m_probs[iEmptySlot][j] = (uint8)ClFtol(pProbs[j]);
         for (j = 0; j < 2; j++)
             m_bools[iEmptySlot][j] = pBools[j];
     }
@@ -1948,6 +1956,13 @@ bool CDecisionMakerTypes::HasResponse(const CPed &ped, const int *pEventTypes, c
     return bHasResponse;
 }
 
+// -1 when the slots are taken: the five missions' (DECISION_MAKER_MISSION5-9), or the five other scripts' (MISSION0-4)
+// after the ten the game loads at start-up. A fix of PC's own out-of-bounds write (#4427, the wiki's Fixes page): the
+// five script commands that load or copy one (LOAD_CHAR/LOAD_GROUP/COPY_CHAR/COPY_GROUP/COPY_SHARED_CHAR_DECISION_MAKER)
+// passed the -1 on to CTheScripts::GetNewUniqueScriptThingIndex, as Android's do, which added 1 to
+// ScriptReferenceIndex[-1]: in PC's .bss that's m_types[18] and [19], so decision maker 18's ped/group type went from 0
+// to 1 (or 1 to 2) and removing it reset the wrong kind of user (a ped one's peds kept the freed slot). The script got
+// -1 all the same (the reference index ORed with -1); now the commands give it -1 without the add
 int CDecisionMakerTypes::AddDecisionMaker(const CDecisionMaker &decisionMaker, const uint8 iType,
                                           const bool8 bDecisionMakerForMission)
 {
@@ -2211,10 +2226,12 @@ void CDecisionMakerTypesFileLoader::UnloadDecisionMaker(const int iDecisionMaker
 // PC keeps the healths in bytes, so the car health tests against 600 never pass
 void CMentalState::Process(const CPed &ped)
 {
-    m_iHealth = (uint8)ped.m_nHealth;
+    // the ports (#4427, ubG): healths of 256 and more wrap into the bytes on PC (a car's 1000 is 232; dma.h's
+    // ClFtol), where arm64 saturates them
+    m_iHealth = (uint8)ClFtol(ped.m_nHealth);
 
     if (ped.m_nPedFlags.bInVehicle && ped.m_pMyVehicle)
-        m_iCarHealth = (uint8)ped.m_pMyVehicle->m_nHealth;
+        m_iCarHealth = (uint8)ClFtol(ped.m_pMyVehicle->m_nHealth);
 
     if (!ped.m_nPedFlags.bInVehicle)
     {
@@ -2553,8 +2570,12 @@ void CCollisionEventScanner::ScanForCollisionEvents(CPed &ped, CEventGroup *pEve
             if (ped.GetDamageEntity()->GetIsPhysical() &&
                 ((CPhysical *)ped.GetDamageEntity())->m_nPhysicalFlags.bDoorPhysics)
             {
+                // A fix of PC's own (#4427, wrapA): PC's tests here and below are `now > last + 2000` (and + 1000), so
+                // once the game clock wraps to 0 after 2^32 ms (49.7 days; it is saved with the game) a time from
+                // before the wrap stays ahead of it and the player's door and bump noises stopped for 49.7 days. The
+                // time since is the clock's unsigned difference, PC's answer wherever PC's is right
                 if (CMaths::Abs(((CPhysical *)ped.GetDamageEntity())->m_vecTurnSpeed.z) > PLAYER_DOOR_SOUND_THRESHOLD &&
-                    CTimer::GetTimeInMilliseconds() > nLastDoorSoundEvent + 2000)
+                    CTimer::GetTimeInMilliseconds() - nLastDoorSoundEvent > 2000)
                 {
                     // vol first, where Android has it second: libGTASA's only row in this block is the time's store at
                     // 3667 (column 26, `nLastDoorSoundEvent = `), the second of the two lines between the braces
@@ -2565,7 +2586,7 @@ void CCollisionEventScanner::ScanForCollisionEvents(CPed &ped, CEventGroup *pEve
                 }
             }
             else if (ped.GetDamageImpulseMagnitude() > PLAYER_BUMP_SOUND_THRESHOLD_LOW &&
-                     CTimer::GetTimeInMilliseconds() > nLastBumpSoundEvent + 1000)
+                     CTimer::GetTimeInMilliseconds() - nLastBumpSoundEvent > 1000)  // PC: now > last + 1000 (#4427)
             {
                 if (ped.GetDamageImpulseMagnitude() > PLAYER_BUMP_SOUND_THRESHOLD_MED)
                     vol = 40.0f;
@@ -2607,9 +2628,16 @@ void CEventScanner::ScanForEventsNow(const CPed &ped, const int iScanType)
 }
 
 
+// the step a burning ped whose task won't abort is dealt its fire damage in (#4956): PC's 25 fps frame, 40 ms
+#define ON_FIRE_DAMAGE_FRAME_MS 40
+
 void CEventScanner::ScanForEvents(CPed &ped)
 {
-    if (CTimer::GetTimeInMilliseconds() > (uint32)m_startTime)
+    // A fix of PC's own (#4427, wrapA): PC tests `now > (uint32)m_startTime`, the ped's creation plus up to 3 s, for
+    // the ped's whole life. Once the game clock (saved with the game) wrapped to 0 after 2^32 ms (49.7 days), every ped
+    // made before the wrap, the player too, stopped scanning for events for 49.7 days. CTimer::HasPassed takes the
+    // clock's signed difference
+    if (CTimer::HasPassed((uint32)m_startTime))
     {
         CPedIntelligence &pedIntelligence = *ped.GetPedIntelligence();
 
@@ -2654,8 +2682,16 @@ void CEventScanner::ScanForEvents(CPed &ped)
             if (!ped.IsPlayer() && (pCurrentTask = pedIntelligence.GetTaskActiveSimplest()) != NULL &&
                 !pCurrentTask->MakeAbortable(&ped, CTask::ABORT_PRIORITY_URGENT, &event))
             {
-                CWeapon::GenerateDamageEvent(&ped, ped.m_pFire->m_pEntityStartedFire, WEAPONTYPE_FLAMETHROWER, 5,
-                                             PED_SPHERE_CHEST, 0);
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC deals 5 a frame
+                // to a burning ped whose task won't abort (a fall, a get-up), so the faster the frame rate the faster
+                // it burns: knocked down and set alight, a 1000-health ped lost 282 while down at 25 fps, 661 at 60 and
+                // was dead in 1.9 s at 140, 1.2 s at 300. Here the 5 is dealt once for every 40 ms of the game clock
+                // the frame passed, PC's frame at its 25 fps
+                Int32 nSteps = (Int32)(CTimer::GetTimeInMilliseconds() / ON_FIRE_DAMAGE_FRAME_MS -
+                                       CTimer::GetPreviousTimeInMilliseconds() / ON_FIRE_DAMAGE_FRAME_MS);
+                if (nSteps > 0)
+                    CWeapon::GenerateDamageEvent(&ped, ped.m_pFire->m_pEntityStartedFire, WEAPONTYPE_FLAMETHROWER,
+                                                 nSteps * 5, PED_SPHERE_CHEST, 0);
             }
             else
             {
@@ -2702,7 +2738,9 @@ void CEventScanner::ScanForEvents(CPed &ped)
 
         if (ped.m_nHealth <= 0.0f && ped.IsAlive())
         {
-            if (CTimer::GetTimeInMilliseconds() > m_sDeadPedWalkingTimer)
+            // PC: now > m_sDeadPedWalkingTimer (#4427, wrapA), so a time set before the clock's wrap past 2^32 ms
+            // kept every dead ped standing for 49.7 days
+            if (CTimer::HasPassed(m_sDeadPedWalkingTimer))
             {
                 CEventDamage testEventDam(NULL, 0, WEAPONTYPE_UNIDENTIFIED, PED_SPHERE_CHEST, 0, false, false);
                 if (!ped.GetPedIntelligence()->HasEventOfType(&testEventDam))
@@ -3388,9 +3426,20 @@ bool8 CPedIntelligence::AreFriends(const CPed &ped1, const CPed &ped2)
                : FALSE;
 }
 
+// the step the static counter and the frames without a collision are counted in (#4956): PC's 25 fps frame, 40 ms
+#define STATIC_COUNTER_FRAME_MS 40
+
 // Counts the frames a ped going somewhere stays near the place it last collided at.
 void CPedIntelligence::ProcessStaticCounter()
 {
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC counts both counters below in
+    // frames: a ped walking into a wall is "stuck" (ms_iStaticCounterStuckCount, 30; 8 for gang followers) 2.3 s after
+    // the contact at 25 fps but 0.11 s at 300, and gives up its walk and plays its hit-wall anim each time (twice in
+    // 20 s at 25 fps, 16 times at 300), and a contact holds for 4 frames, 160 ms at 25 fps but 13 ms at 300. Here they go
+    // up once for every 40 ms of the game clock the frame passed, PC's frame at its 25 fps
+    // (across the clock's wrap past 2^32 ms too, #4427, wrapA: the plain difference came out about 4.19e9 on the one
+    // frame, and the counters jumped)
+    const uint32 nSteps = CTimer::GetStepsElapsed(STATIC_COUNTER_FRAME_MS);
     CTask *pTaskSimplest = GetTaskActiveSimplest();
     if (pTaskSimplest && CTask::IsGoToTask(pTaskSimplest))
     {
@@ -3406,7 +3455,7 @@ void CPedIntelligence::ProcessStaticCounter()
             }
             else
             {
-                m_iNumFramesWithoutCollision++;
+                m_iNumFramesWithoutCollision += nSteps;
                 if (m_iNumFramesWithoutCollision == 0xffffffff)
                     m_iNumFramesWithoutCollision = ms_iNumCollisionFramesTolerance;
             }
@@ -3422,7 +3471,7 @@ void CPedIntelligence::ProcessStaticCounter()
                 float fMagSqr = vDiff.MagnitudeSqr();
                 if (fMagSqr < ms_iStaticCountColPosToleranceSqr)
                 {
-                    m_iStaticCounter++;
+                    m_iStaticCounter += nSteps;
                 }
                 else
                 {
@@ -3433,7 +3482,7 @@ void CPedIntelligence::ProcessStaticCounter()
         }
         else
         {
-            m_iNumFramesWithoutCollision++;
+            m_iNumFramesWithoutCollision += nSteps;
             if (m_iNumFramesWithoutCollision == 0xffffffff)
                 m_iNumFramesWithoutCollision = ms_iNumCollisionFramesTolerance;
             m_iStaticCounter = 0;
@@ -3441,7 +3490,7 @@ void CPedIntelligence::ProcessStaticCounter()
     }
     else
     {
-        m_iNumFramesWithoutCollision++;
+        m_iNumFramesWithoutCollision += nSteps;
         if (m_iNumFramesWithoutCollision == 0xffffffff)
             m_iNumFramesWithoutCollision = ms_iNumCollisionFramesTolerance;
         m_iStaticCounter = 0;
@@ -3576,13 +3625,13 @@ void CPedIntelligence::LookAtInterestingEntities()
         if (CGeneral::GetRandomNumberInRange(0, 100) == 50)
         {
             int16 numNearEntities = -1;
-            CEntity *pNearEntities[1024];
+            CEntity *pNearEntities[PED_AI_MAX_NEAR_ENTITIES];
 
             int32 numValidEntities = 0;
             CEntity *validEntities[NUM_INTERESTING_ENTITIES];
 
-            CWorld::FindObjectsInRange(m_pPed->GetPosition(), 15.0f, false, &numNearEntities, 1024, pNearEntities,
-                                       false, true, true, true, false);
+            CWorld::FindObjectsInRange(m_pPed->GetPosition(), 15.0f, false, &numNearEntities, PED_AI_MAX_NEAR_ENTITIES,
+                                       pNearEntities, false, true, true, true, false);
 
             for (int32 i = 0; i < numNearEntities; i++)
             {
@@ -3859,10 +3908,10 @@ void CInterestingEvents::ScanForNearbyEntities()
         m_ScanOrigin = pPlayerPed->GetPosition() + m_ViewVec * m_fEventRadius;
     }
 
-    const int iLeft = MAX((int32)CMaths::Floor(((m_ScanOrigin.x - m_fEventRadius) / 50.0f + 60.0f)), 0);
-    const int iBottom = MAX((int32)CMaths::Floor((m_ScanOrigin.y - m_fEventRadius) / 50.0f + 60.0f), 0);
-    const int iRight = MIN((int32)CMaths::Floor((m_ScanOrigin.x + m_fEventRadius) / 50.0f + 60.0f), NUM_SECTORS_X - 1);
-    const int iTop = MIN((int32)CMaths::Floor((m_ScanOrigin.y + m_fEventRadius) / 50.0f + 60.0f), NUM_SECTORS_Y - 1);
+    const int iLeft = MAX((int32)CMaths::Floor(WORLD_TO_SECTOR(m_ScanOrigin.x - m_fEventRadius)), 0);
+    const int iBottom = MAX((int32)CMaths::Floor(WORLD_TO_SECTOR(m_ScanOrigin.y - m_fEventRadius)), 0);
+    const int iRight = MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(m_ScanOrigin.x + m_fEventRadius)), NUM_SECTORS_X - 1);
+    const int iTop = MIN((int32)CMaths::Floor(WORLD_TO_SECTOR(m_ScanOrigin.y + m_fEventRadius)), NUM_SECTORS_Y - 1);
 
     CWorld::AdvanceCurrentScanCode();
     pPlayerPed->SetScanCode(CWorld::GetCurrentScanCode());
@@ -3988,7 +4037,11 @@ void CInterestingEvents::Add(CInterestingEvents::EType eType, CEntity *pEntity)
 
     uint32 iTimeMs = CTimer::GetTimeInMilliseconds();
     int iPriority = m_EventPriorities[eType];
-    bool bCanAddNewEventOfType = iTimeMs > m_NextTimeToAcceptEvents[eType];
+    // A fix of PC's own (#4427, wrapA): PC tests `iTimeMs > m_NextTimeToAcceptEvents[eType]` and, below, `iTimeMs >
+    // start + duration`, so once the game clock (saved with the game) wrapped to 0 after 2^32 ms (49.7 days) times from
+    // before it stayed ahead: no new interesting event of a type seen before the wrap for 49.7 days, and the old events
+    // never ended. The next time goes by CTimer::HasPassed, the durations by the time since the start
+    bool bCanAddNewEventOfType = CTimer::HasPassed(m_NextTimeToAcceptEvents[eType]);
 
     for (int e = 0; e < NUM_INTERESTING_EVENTS; e++)
     {
@@ -3996,7 +4049,7 @@ void CInterestingEvents::Add(CInterestingEvents::EType eType, CEntity *pEntity)
 
         bool bLookingAtThisEvent = (m_iLookingAtEvent == e);
 
-        bool bDurationExpired = iTimeMs > pEvent.m_iStartTime + m_EventDurations[pEvent.m_eType];
+        bool bDurationExpired = iTimeMs - pEvent.m_iStartTime > m_EventDurations[pEvent.m_eType];
 
         if (!pEvent.m_pEntity)
         {
@@ -4035,7 +4088,7 @@ const TInterestingEvent *CInterestingEvents::GetInterestingEvent()
     {
         TInterestingEvent *pLookingAtEvent = &m_Events[m_iLookingAtEvent];
         if (pLookingAtEvent->m_pEntity &&
-            iTimeMs < pLookingAtEvent->m_iStartTime + m_EventDurations[pLookingAtEvent->m_eType])
+            iTimeMs - pLookingAtEvent->m_iStartTime < m_EventDurations[pLookingAtEvent->m_eType])  // PC: < start + dur
             return pLookingAtEvent;
     }
 
@@ -4044,7 +4097,7 @@ const TInterestingEvent *CInterestingEvents::GetInterestingEvent()
     for (int e = 0; e < NUM_INTERESTING_EVENTS; e++)
     {
         TInterestingEvent *pEvent = &m_Events[e];
-        if (pEvent->m_pEntity && iTimeMs < pEvent->m_iStartTime + m_EventDurations[pEvent->m_eType])
+        if (pEvent->m_pEntity && iTimeMs - pEvent->m_iStartTime < m_EventDurations[pEvent->m_eType])  // as above
         {
             if (m_EventPriorities[pEvent->m_eType] > iBestEventPriority || (CGeneral::GetRandomNumber() & 0xffff) < 128)
             {

@@ -10,6 +10,11 @@ class CTrain;
 class CTrainNode;
 class CVector;
 
+// CTrainNode's fixed point: a node's coordinates are kept in eighths of a metre and its length from the track's start
+// in thirds. Real names unknown: Android has the literals
+#define TRAIN_NODE_COORS_SCALE 8.0f  // real name unknown
+#define TRAIN_NODE_LENGTH_SCALE 3.0f  // real name unknown
+
 class CTrainNode
 {
     Int16 CoorX;
@@ -23,15 +28,15 @@ public:
     CTrainNode() { bLightingHasBeenCalculated = false; }
     // No casts in the setters: libGTASA's train.h:44-46 (:57/:63/:65/:70) and :51 (:103/:105/:112) put the member, `=`,
     // the operand and the `*` where `CoorX = Coor * 8.0f;` has them, at one offset per line
-    void SetCoorsX(float Coor) { CoorX = Coor * 8.0f; }
-    void SetCoorsY(float Coor) { CoorY = Coor * 8.0f; }
-    void SetCoorsZ(float Coor) { CoorZ = Coor * 8.0f; }
-    float GetCoorsX() { return (CoorX / 8.0f); }
-    float GetCoorsY() { return (CoorY / 8.0f); }
-    float GetCoorsZ() { return (CoorZ / 8.0f); }
+    void SetCoorsX(float Coor) { CoorX = Coor * TRAIN_NODE_COORS_SCALE; }
+    void SetCoorsY(float Coor) { CoorY = Coor * TRAIN_NODE_COORS_SCALE; }
+    void SetCoorsZ(float Coor) { CoorZ = Coor * TRAIN_NODE_COORS_SCALE; }
+    float GetCoorsX() { return (CoorX / TRAIN_NODE_COORS_SCALE); }
+    float GetCoorsY() { return (CoorY / TRAIN_NODE_COORS_SCALE); }
+    float GetCoorsZ() { return (CoorZ / TRAIN_NODE_COORS_SCALE); }
     CVector GetCoors() { return CVector(GetCoorsX(), GetCoorsY(), GetCoorsZ()); }
-    void SetLengthFromStart(float Length) { LengthFromStart = Length * 3.0f; }
-    float GetLengthFromStart() { return (LengthFromStart / 3.0f); }
+    void SetLengthFromStart(float Length) { LengthFromStart = Length * TRAIN_NODE_LENGTH_SCALE; }
+    float GetLengthFromStart() { return (LengthFromStart / TRAIN_NODE_LENGTH_SCALE); }
     uint8 GetLightingFromCollision();
 };
 
@@ -147,6 +152,7 @@ public:
     CTrain *pLinkedToForward;  // 0x5d0
     CTrain *pLinkedToBackward;  // 0x5d4
     CDoor Door[MAX_DOORS];  // 0x5d8
+    // HierarchyIds.h's MAX_TRAIN_NODES, which this header doesn't include (#4452)
     RwFrame *m_aTrainNodes[17];  // 0x668
 
     static CVector aStationCoors[NUM_TRAIN_STATIONS];

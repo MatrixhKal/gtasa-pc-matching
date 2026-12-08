@@ -8,10 +8,15 @@ static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/driver/comm
    PC's comes from the asm, with the SDK header's structures and the SDK object's names, following Android's where the
    two agree.
 
-   The bare 3s and 4s are the 4 channels: a box's corners and origins (col0, col1, origin, suborigin) and the cut
-   arrays are indexed 0-3 for red, green, blue and alpha. 255.99f takes a channel mean in [0, 1] to 0-255 without
+   The bare 3s are the channels (#4452): a box's corners and origins (col0, col1, origin, suborigin) and the cut arrays
+   are indexed 0-3 for red, green, blue and alpha, written out a channel a line as the original's are, and
+   FindBestCut's channel argument counts the same way. 255.99f takes a channel mean in [0, 1] to 0-255 without
    reaching 256, 255 clamps it, image depths (4, 8, 32) are bits a pixel, and 0xf0 keeps the first of a byte's two
    packed 4-bit pixels */
+
+/* The channels a colour box and an origin have: red, green, blue and alpha (rwcore.h's _rwPalQuantRGBABox has col0[4]
+   and col1[4]) (#4452) */
+#define RWPALQUANT_NUMCHANNELS 4 /* real name unknown */
 
 typedef RwUInt32 OctantMap;
 
@@ -216,7 +221,7 @@ static void assignindex(_rwPalQuantOctNode *root, RwInt32 *origin, RwInt32 depth
     depth--;
     for (i = 0; i < RWPALQUANT_NUMBRANCHES; i++)
     {
-        RwInt32 suborigin[4];
+        RwInt32 suborigin[RWPALQUANT_NUMCHANNELS];
 
         suborigin[0] = origin[0] + (((i >> 3) & 1) << depth);
         suborigin[1] = origin[1] + (((i >> 2) & 1) << depth);
@@ -284,7 +289,7 @@ static void addvolume(_rwPalQuantOctNode *root, RwInt32 *origin, RwInt32 depth, 
         depth--;
         for (i = 0; i < RWPALQUANT_NUMBRANCHES; i++)
         {
-            RwInt32 suborigin[4];
+            RwInt32 suborigin[RWPALQUANT_NUMCHANNELS];
 
             suborigin[0] = origin[0] + (((i >> 3) & 1) << depth);
             suborigin[1] = origin[1] + (((i >> 2) & 1) << depth);
@@ -365,7 +370,7 @@ static RwReal FindBestCut(_rwPalQuantOctNode *root, _rwPalQuantRGBABox *cube, Rw
 
     while (hi - lo > 1)
     {
-        RwInt32 origin[4] = {0, 0, 0, 0};
+        RwInt32 origin[RWPALQUANT_NUMCHANNELS] = {0, 0, 0, 0};
         _rwPalQuantLeafNode left, right;
         RwInt32 mid;
 
@@ -598,7 +603,7 @@ static RwInt32 ExtractNodes(_rwPalQuantOctNode *root, RwRGBA *palette, RwInt32 n
 static __inline void
 nVol(_rwPalQuantLeafNode *volume, _rwPalQuantOctNode *root, _rwPalQuantRGBABox *cube)
 {
-    RwInt32 origin[4] = {0, 0, 0, 0};
+    RwInt32 origin[RWPALQUANT_NUMCHANNELS] = {0, 0, 0, 0};
 
     InitLeaf(volume);
     addvolume(root, origin, QuantDepth, cube, volume);
@@ -610,8 +615,8 @@ nVol(_rwPalQuantLeafNode *volume, _rwPalQuantOctNode *root, _rwPalQuantRGBABox *
 static __inline RwBool
 nCut(_rwPalQuantOctNode *root, _rwPalQuantLeafNode *whole, _rwPalQuantRGBABox *set1, _rwPalQuantRGBABox *set2)
 {
-    RwReal cutvar[4];
-    RwInt32 cut[4];
+    RwReal cutvar[RWPALQUANT_NUMCHANNELS];
+    RwInt32 cut[RWPALQUANT_NUMCHANNELS];
     RwInt32 dir, k;
 
     cutvar[0] = FindBestCut(root, set1, 0, cut, whole);
@@ -620,7 +625,7 @@ nCut(_rwPalQuantOctNode *root, _rwPalQuantLeafNode *whole, _rwPalQuantRGBABox *s
     cutvar[3] = FindBestCut(root, set1, 3, cut, whole);
 
     dir = 0;
-    for (k = 0; k < 4; k++)
+    for (k = 0; k < RWPALQUANT_NUMCHANNELS; k++)
     {
         if (cutvar[k] < cutvar[dir])
         {
@@ -731,7 +736,7 @@ RwInt32 RwPalQuantResolvePalette(RwRGBA *palette, RwInt32 maxcols, RwPalQuant *p
 
         for (i = 0; i < maxcols; i++)
         {
-            RwInt32 origin[4] = {0, 0, 0, 0};
+            RwInt32 origin[RWPALQUANT_NUMCHANNELS] = {0, 0, 0, 0};
 
             assignindex(pq->root, origin, QuantDepth, &pq->Mcube[i], i);
             RepresentativeColor(&palette[i], &pq->Mvol[i]);

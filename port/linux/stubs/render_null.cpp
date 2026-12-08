@@ -12,7 +12,7 @@
 //  - video modes are the window layer's (PortWindowGetVideoModes; setting one is PortWindowSetVideoMode), and
 //    RwCameraShowRaster ends a frame there;
 //  - rasters get memory of their own, so locking one works, and native textures are read past, each giving a texture
-//    of its name on a 1x1 raster;
+//    of its name on a 32-bit raster of its size, whose (zeroed) memory is made at its first lock;
 //  - pipelines and nodes are empty, immediate mode renders nothing.
 // The game's pipelines' plugin data (the night vertex colours, the env map's) aren't registered: their stream chunks
 // are skipped as unknown plugins' are, and GetExtraVertColourPtr has nothing to give.
@@ -115,7 +115,14 @@ PortVideoMode modes[MAX_MODES];
 int numModes = -1;
 int currentMode;
 
-std::map<RwRaster *, RwUInt8 *> rasterMemory;
+// each raster's pixels. Made on first use and never destroyed: when the game ends by exit() with RenderWare still open
+// (Xlib's exit(1) when the X server goes), static destructors that run after this unit's destroy rasters through here
+// (CRealTimeShadowManager's cameras), and a destroyed map crashed them (#4427)
+std::map<RwRaster *, RwUInt8 *> &RasterMemory()
+{
+    static std::map<RwRaster *, RwUInt8 *> *memory = new std::map<RwRaster *, RwUInt8 *>;
+    return *memory;
+}
 
 void ListModes()
 {
@@ -158,17 +165,18 @@ RwBool RasterCreate(void *, void *rasterIn, RwInt32 flags)
     }
     raster->stride = raster->width * (raster->depth / 8);
     if (!(flags & rwRASTERDONTALLOCATE) && raster->width > 0 && raster->height > 0)
-        rasterMemory[raster] = (RwUInt8 *)calloc((size_t)raster->stride * raster->height, 1);
+        RasterMemory()[raster] = (RwUInt8 *)calloc((size_t)raster->stride * raster->height, 1);
     return TRUE;
 }
 
 RwBool RasterDestroy(void *, void *rasterIn, RwInt32)
 {
     RwRaster *raster = (RwRaster *)rasterIn;
-    std::map<RwRaster *, RwUInt8 *>::iterator found = rasterMemory.find(raster);
-    if (found != rasterMemory.end()) {
+    std::map<RwRaster *, RwUInt8 *> &memory = RasterMemory();
+    std::map<RwRaster *, RwUInt8 *>::iterator found = memory.find(raster);
+    if (found != memory.end()) {
         free(found->second);
-        rasterMemory.erase(found);
+        memory.erase(found);
     }
     return TRUE;
 }
@@ -176,7 +184,7 @@ RwBool RasterDestroy(void *, void *rasterIn, RwInt32)
 RwBool RasterLock(void *pixelsOut, void *rasterIn, RwInt32)
 {
     RwRaster *raster = (RwRaster *)rasterIn;
-    RwUInt8 *&memory = rasterMemory[raster];
+    RwUInt8 *&memory = RasterMemory()[raster];
     if (!memory) {
         size_t stride = raster->stride ? raster->stride : 4;
         memory = (RwUInt8 *)calloc(stride * (raster->height ? raster->height : 1), 1);
@@ -249,7 +257,10 @@ RwBool SubRaster(void *subIn, void *parentIn, RwInt32)
 }
 
 // PC's native textures (d3d9texdic.c's format): the struct chunk starts with the platform id, the filter and
-// addressing, then the name and the mask's name; the rest (format, size, levels, pixels) is skipped
+// addressing, then the name and the mask's name, and the raster's format and size; the rest (levels, pixels) is
+// skipped. The raster has the texture's size, as code that locks a texture reads it by its width and stride
+// (CustomCarPlateMgr.cpp's drawPlateTextEE copies letters out of the plate charset's rows), at 32 bits, the depth
+// RasterCreate and RasterLock give every raster here; rwRASTERDONTALLOCATE leaves its memory to its first lock
 RwBool NativeTextureRead(void *streamIn, void *textureOut, RwInt32)
 {
     RwStream *stream = (RwStream *)streamIn;
@@ -259,6 +270,14 @@ RwBool NativeTextureRead(void *streamIn, void *textureOut, RwInt32)
         RwUInt32 filterAndAddress;
         RwChar name[32];
         RwChar mask[32];
+        RwInt32 format;
+        RwUInt32 d3dFormat;
+        RwUInt16 width;
+        RwUInt16 height;
+        RwUInt8 depth;
+        RwUInt8 numMipLevels;
+        RwUInt8 type;
+        RwUInt8 flags;
     } header;
     if (!RwStreamFindChunk(stream, rwID_STRUCT, &length, &version) || length < sizeof(header))
         return FALSE;
@@ -266,7 +285,8 @@ RwBool NativeTextureRead(void *streamIn, void *textureOut, RwInt32)
         return FALSE;
     if (!RwStreamSkip(stream, length - sizeof(header)))
         return FALSE;
-    RwRaster *raster = RwRasterCreate(1, 1, 32, rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+    RwRaster *raster = RwRasterCreate(header.width ? header.width : 1, header.height ? header.height : 1, 32,
+                                      rwRASTERTYPETEXTURE | rwRASTERFORMAT8888 | rwRASTERDONTALLOCATE);
     if (!raster)
         return FALSE;
     RwTexture *texture = RwTextureCreate(raster);
@@ -397,9 +417,15 @@ RwBool System(RwInt32 request, void *out, void *inOut, RwInt32 in)
 
 #ifndef GTASA_PORT_GLES2
 RwBool SetRenderState(RwRenderState, void *) { return TRUE; }
-RwBool GetRenderState(RwRenderState, void *value)
+RwBool GetRenderState(RwRenderState state, void *value)
 {
-    *(RwUInt32 *)value = 0;
+    // No state is kept: every state reads 0. The texture raster is a pointer, 8 bytes on a 64-bit target, the others 4
+    // (#4427, ubE: a 4-byte write left the top half of the caller's raster pointer as its stack had it, so
+    // fxEmitter.cpp's RenderBegin set the raster or not by the build's stack layout)
+    if (state == rwRENDERSTATETEXTURERASTER)
+        *(void **)value = NULL;
+    else
+        *(RwUInt32 *)value = 0;
     return TRUE;
 }
 RwBool Im2DLine(RwIm2DVertex *, RwInt32, RwInt32, RwInt32) { return TRUE; }
@@ -734,4 +760,19 @@ void RwOpenGLSetStencilClear(RwUInt32 stencilValue);  // RWMBR's barstate.cpp
 void RwD3D9SetStencilClear(RwUInt32 stencilClear) { RwOpenGLSetStencilClear(stencilClear); }
 #else
 void RwD3D9SetStencilClear(RwUInt32) {}
+#endif
+
+// D3D9's own render states, which the game sets in one place: clouds.cpp's moon phases (GTA_FIXES) write only alpha,
+// with D3DRS_COLORWRITEENABLE (d3d9types.h's 168, whose bits are the render queue's: red 1, green 2, blue 4, alpha 8).
+// RWMBR's pipelines are its own, so nothing else comes here
+#ifdef GTASA_PORT_GLES2
+void RwOpenGLSetColorWriteMask(RwUInt32 mask);  // RWMBR's barstate.cpp
+void RwD3D9SetRenderState(RwUInt32 state, RwUInt32 value)
+{
+    static const RwUInt32 colorWriteEnable = 168;  // D3DRS_COLORWRITEENABLE
+    if (state == colorWriteEnable)
+        RwOpenGLSetColorWriteMask(value);
+}
+#else
+void RwD3D9SetRenderState(RwUInt32, RwUInt32) {}
 #endif

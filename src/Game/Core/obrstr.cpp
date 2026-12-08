@@ -4,6 +4,8 @@
 #include "Debug.h"
 #include <string.h>
 
+// The numbers left bare in this file (#4452), Android's literals too: the two 128-byte strings and the decimal digits'
+// base 10
 char obrstr[128];
 char obrstr2[128];
 

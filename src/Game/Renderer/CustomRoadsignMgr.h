@@ -12,6 +12,10 @@ class CVector;
 #define ROADSIGN_PAL_BLACK 1  // real name unknown
 #define ROADSIGN_PAL_GREY 2  // real name unknown
 #define ROADSIGN_PAL_RED 3  // real name unknown
+// a sign's lines of text (CreateRoadsignAtomicA's four texts, one material each), each line a quad of two triangles.
+// Real names unknown: Android has the literals
+#define ROADSIGN_MAX_LINES 4  // real name unknown
+#define ROADSIGN_LINE_TRIANGLES 2  // real name unknown
 // RenderRoadsignAtomic: a sign isn't drawn beyond the first distance (500, squared), is opaque within the second (40,
 // squared), and fades over their difference, up to the alpha below; the opaque one is drawn with this alpha test
 // reference. Real names unknown

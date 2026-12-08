@@ -32,14 +32,22 @@ typedef Char16 GxtChar;
 // Android's arch64define.h's u_native and s_native, which the 64-bit port needs (#4421). The matching builds see
 // macros, not typedefs: a typedef is one more symbol for cl 13 to number, and would move the count-fragile functions
 // (docs/decompiling.md#count-fragile-functions). The macros give cl the types the game had, so the same bytes and names
-#if defined(GTA_PORT)
 #include <stdint.h>
 typedef uintptr_t u_native;
 typedef intptr_t s_native;
-#else
-#define u_native UInt32
-#define s_native Int32
-#endif
+
+// cl converts a float to an integer through __ftol2: the x87's fistp to a 64-bit integer, of which a narrower type
+// keeps the low bits (so 500 makes a byte of 244, and -64 one of 192). NaN, the infinities and values past 2^63 give
+// 0x8000000000000000. C++ leaves every conversion out of the type's range undefined: x86 makes a 32-bit one
+// 0x80000000, arm64 saturates, and clang's vectorised conversions saturate too (packssdw, packuswb), on i386 and
+// x86-64 alike. The ports convert through this where PC's values leave the type's range (#4427, ubG), so each target
+// keeps PC's bits: `(UInt8)ClFtol(f)`. Not in a matching build, which sees cl's own conversion
+inline Int64 ClFtol(float f)
+{
+    if (f >= -9223372036854775808.0f && f < 9223372036854775808.0f)
+        return (Int64)f;
+    return (Int64)-9223372036854775808.0f;  // 0x8000000000000000, cl's "integer indefinite"
+}
 
 // ---- Shared helpers ----
 // Named forms for code the game writes out at many sites: entity references, screen and HUD scaling, frame timing and
@@ -100,16 +108,12 @@ typedef intptr_t s_native;
 // EVERY_N_FRAMES spells `% n == 0`, with a 0 that `!(m_FrameCounter & 7)` doesn't have, so PC's count-fragile units
 // keep their written-out tests.
 #define EVERY_N_FRAMES(n) ((CTimer::m_FrameCounter % (n)) == 0)
-#if defined(GTA_FIXES)
 // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC's flashes count frames, so the
 // faster the frame rate, the faster the HUD flashes: the wanted stars flashed 3 times a second at 25 fps, 17 at
 // 140 fps and hundreds uncapped. Here the frames are PC's 25 fps ones, 40 ms of the pause-mode clock (which runs in
 // the menus too), so every rate flashes as 25 fps does
 #define FLASH_FRAME_MS 40  // a flash's frame: PC's frame at its 25 fps
 #define FLASH_EVERY_N_FRAME(n) ((CTimer::GetCurrentTimeInPauseMode() / FLASH_FRAME_MS) & (n))
-#else
-#define FLASH_EVERY_N_FRAME(n) (CTimer::m_FrameCounter & (n))
-#endif
 #define SHOULD_FLASH(on, off) (CTimer::GetTimeInMilliseconds() % ((on) + (off)) > (off))
 // EACH_FRAME: a per-frame amount times 16, the report's definition (the flight-time stats add GetTimeStep() * 16)
 #define EACH_FRAME(value) ((value) * 16)

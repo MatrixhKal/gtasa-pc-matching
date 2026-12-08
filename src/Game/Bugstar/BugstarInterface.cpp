@@ -186,7 +186,7 @@ int CBugstarInterface::SendMsg(unsigned int msg_id, void *data, unsigned int dat
 void CBugstarInterface::CreateBug(float x, float y, float z, char *grid, char *owner, void *screen,
                                   unsigned int screen_size)
 {
-    char tmp[64];
+    char tmp[64];  // #4452: room for a coordinate printed with %f
 
     CBug bug;
 

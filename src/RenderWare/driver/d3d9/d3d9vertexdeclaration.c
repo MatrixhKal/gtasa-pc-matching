@@ -19,7 +19,7 @@ static const char rcsid[] = "@@@@(#)$Id: //RenderWare/RW36Active/rwsdk/world/pip
    fields (masked with 0x3ff, packed at bits 0, 10 and 20). A weights instancer writes the last weight as the largest
    value minus the others, so the weights still sum to one after rounding (`0xff - ...`, `32767 - ...`). Subscripts 0-3
    are the components (x, y, z, w; D3DCOLOR's bytes are b, g, r, a); an RwRGBA source is 4 bytes and a triangle list
-   takes 3 indices a triangle. The readers undo the same packing (10-bit fields: 0x3ff, >> 10, >> 20) */
+   takes 3 indices a triangle. The readers undo the same packing (10-bit fields: 0x3ff, >> 10, >> 20) (#4452) */
 
 /* The size of each D3DDECLTYPE, in bytes */
 static const RwUInt32 D3D9VertexTypeSize[D3DDECLTYPE_UNUSED] = {

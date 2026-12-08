@@ -3,9 +3,7 @@
 #include "AEAudioUtility.h"
 #include "AESmoothFadeThread.h"
 #include <string.h>
-#if defined(GTA_PORT)
 #include <stdint.h>
-#endif
 
 // The numbers left bare in this file (#4452): the wave format's (48000 Hz, 16-bit stereo, 4 bytes a frame, 192000
 // bytes a second), the silence buffer's 0x8000 bytes, the 0x10001 that keeps both channels' samples off zero, the
@@ -24,6 +22,37 @@ DSFXParamEq aBassEqParams[3][2] = {
     {{80.0f, 30.0f, 4.0f}, {180.0f, 30.0f, 1.5f}},
     {{80.0f, 36.0f, -15.0f}, {80.0f, 36.0f, -15.0f}},
 };
+
+// A fix of PC's own race (#4427, tsanA). The play time is reckoned on two threads with no lock: the stream thread's
+// pass (UpdatePlayTime, then the refills that move m_lStreamTime and m_lastWrittenSlot) and the game's thread, whose
+// GetTrackPlayTime comes here every frame and, a second after the last reckoning, reckons it again itself. A reader
+// could take the new m_lPlayTime with the old m_timeLastUpdate, a second ahead, or one of the reckoning's unfinished
+// values: PC's stores the unreduced time first, a slot (2.2 to 3 s) ahead, at 4f1961, before the reduced one at 4f1981
+// and the clamp at 4f19b3. A reckoning on the game's thread during a refill took the new stream time with the old slot,
+// a slot out. Each lasted one frame; the dance and lowrider minigames' beats and the radio's place in a station are
+// read from it. The reckoning, its two results and the refill's two inputs now change under this lock, held for
+// microseconds (never across a decode)
+static CRITICAL_SECTION PlayTimeLock;
+
+// A fix of the ports' (#4427, armB). The stream thread (CAEStreamThread::Service) hands a new track to the game's
+// thread with no lock: PrepareStream stores the decoder in m_pCurrentStream and fills the buffer, SetReady finds one
+// there, and both then store STREAM_STATUS_READY in m_trackStatus; the game's thread reads it (GetTrackPlayTime, each
+// frame) and only then calls Play, which reads the decoder (its vptr, its rate) and starts the buffer the mixer reads.
+// x86 makes stores visible to another core in program order and doesn't reorder loads with loads, so PC's game thread
+// never meets a READY before the stream it announces. arm64 (Apple Silicon: the macOS port, the aarch64 Linux port)
+// does both unless told not to: Play could read the deleted decoder's pointer or a decoder not yet set up, and the
+// mixer the buffer's old bytes. These fences give the stores and loads PC's order, as AESmoothFadeThread.cpp's do for
+// the fade requests. The other hand-overs between these threads are ordered already: PlayTrack's request crosses
+// under the stream thread's critical section, the play time under PlayTimeLock, a refill's bytes reach the mixer after
+// the stream thread's next GetCurrentPosition (the port's buffer lock), and what Play hands back (the loop flag, the
+// rate) is what the stream thread already has
+#if defined(__GNUC__)
+#define AE_STREAM_RELEASE() __atomic_thread_fence(__ATOMIC_RELEASE)
+#define AE_STREAM_ACQUIRE() __atomic_thread_fence(__ATOMIC_ACQUIRE)
+#else
+#define AE_STREAM_RELEASE()
+#define AE_STREAM_ACQUIRE()
+#endif
 
 // Android's, with PC's DirectSound and no numBuffered
 CAEStreamingChannel::CAEStreamingChannel(IDirectSound *pDirectSound, UInt16 channelID)
@@ -44,6 +73,7 @@ CAEStreamingChannel::CAEStreamingChannel(IDirectSound *pDirectSound, UInt16 chan
       m_lStoppingFrameCount(0),
       m_lastWrittenSlot(0)
 {
+    InitializeCriticalSection(&PlayTimeLock);
 }
 
 CAEStreamingChannel::~CAEStreamingChannel()
@@ -83,14 +113,21 @@ long CAEStreamingChannel::GetLength()
 
 long CAEStreamingChannel::UpdatePlayTime()
 {
+    EnterCriticalSection(&PlayTimeLock);
     if (m_trackStatus != STREAM_STATUS_PLAYING && m_trackStatus != STREAM_STATUS_STARTING)
     {
         m_lPlayTime = m_trackStatus;
-        return m_lPlayTime;
+        long Status = m_lPlayTime;
+        LeaveCriticalSection(&PlayTimeLock);
+        return Status;
     }
 
     if (CAEAudioUtility::GetCurrentTimeInMilliseconds() - m_timeLastUpdate < 1000)
-        return GetPlayTime();
+    {
+        long PlayTime = GetPlayTime();
+        LeaveCriticalSection(&PlayTimeLock);
+        return PlayTime;
+    }
 
     DWORD playPos;
     m_pDirectSoundBuffer->GetCurrentPosition(&playPos, NULL);
@@ -122,7 +159,9 @@ long CAEStreamingChannel::UpdatePlayTime()
 
     m_lPlayTime = m_lPlayTime > 0 ? m_lPlayTime : 0;
     m_timeLastUpdate = CAEAudioUtility::GetCurrentTimeInMilliseconds();
-    return m_lPlayTime < 0 ? 0 : m_lPlayTime;
+    long PlayTime = m_lPlayTime < 0 ? 0 : m_lPlayTime;
+    LeaveCriticalSection(&PlayTimeLock);
+    return PlayTime;
 }
 
 // PC's: within a second of the last update, the play time moves on by the clock rather than being read again
@@ -130,9 +169,14 @@ long CAEStreamingChannel::GetPlayTime()
 {
     if (m_trackStatus == STREAM_STATUS_STARTING || m_trackStatus == STREAM_STATUS_PLAYING)
     {
+        EnterCriticalSection(&PlayTimeLock);
+        long PlayTime;
         if (CAEAudioUtility::GetCurrentTimeInMilliseconds() - m_timeLastUpdate < 1000)
-            return m_lPlayTime + (long)(CAEAudioUtility::GetCurrentTimeInMilliseconds() - m_timeLastUpdate);
-        return UpdatePlayTime();
+            PlayTime = m_lPlayTime + (long)(CAEAudioUtility::GetCurrentTimeInMilliseconds() - m_timeLastUpdate);
+        else
+            PlayTime = UpdatePlayTime();
+        LeaveCriticalSection(&PlayTimeLock);
+        return PlayTime;
     }
     return m_trackStatus;
 }
@@ -316,6 +360,13 @@ int CAEStreamingChannel::PrepareStream(CAEStreamingDecoder *stream, Int8 SoundFl
     if (m_pDirectSoundBuffer->Lock(0, 0, &pAudio, &dwBytes, NULL, NULL, DSBLOCK_ENTIREBUFFER) >= 0)
     {
         unsigned long read = FillBuffer(pAudio, dwBytes);
+        // the stream time FillBuffer leaves and the slot it was written from (0: the whole buffer from its start)
+        // change together for UpdatePlayTime (PlayTimeLock)
+        EnterCriticalSection(&PlayTimeLock);
+        if (m_pCurrentStream)
+            m_lStreamTime = m_pCurrentStream->GetStreamPlayTimeMs();
+        m_lastWrittenSlot = 0;
+        LeaveCriticalSection(&PlayTimeLock);
         if (read != dwBytes)
         {
             memset((char *)pAudio + read, 0, dwBytes - read);
@@ -330,11 +381,16 @@ int CAEStreamingChannel::PrepareStream(CAEStreamingDecoder *stream, Int8 SoundFl
         m_pDirectSoundBuffer->Unlock(pAudio, dwBytes, NULL, 0);
     }
 
-    if (m_trackStatus != STREAM_STATUS_PLAYING && m_trackStatus != STREAM_STATUS_STARTING &&
-        m_trackStatus != STREAM_STATUS_PAUSED)
-        m_trackStatus = STREAM_STATUS_READY;
-
     m_lastSlot = 0;
+    // A fix of PC's own bug (#4956): UpdatePlayTime reckons the play time from the slot the cursor was in at the last
+    // refill (m_lastWrittenSlot), but a new stream kept the track before's. The whole buffer was filled above with the
+    // cursor at the start of slot 0, which is what 0 stands for. A 1 left by the track before (the radio's or a
+    // cutscene's, about half the time) put the play time a slot ahead (3072 ms on a 32 kHz track) until the cursor had
+    // reached slot 1 and the next once-a-second read. The lowrider and dance minigames' beats are read from that play
+    // time: their first arrows ran past early, were judged missed, and came round again when the time jumped back
+    EnterCriticalSection(&PlayTimeLock);
+    m_lastWrittenSlot = 0;
+    LeaveCriticalSection(&PlayTimeLock);
 
     SetOriginalFrequency(m_pCurrentStream->GetSampleRate());
 
@@ -344,11 +400,24 @@ int CAEStreamingChannel::PrepareStream(CAEStreamingDecoder *stream, Int8 SoundFl
 
     m_pDirectSoundBuffer->SetCurrentPosition(0);
 
+    // A fix of PC's own race (#4427, armB): PC stores READY before the rate is set and the cursor goes back to the
+    // start (above), so a Play the game's thread made in between started the buffer at the last track's place until
+    // the SetCurrentPosition landed. READY is stored last, after the release fence that publishes all of it with the
+    // decoder and the buffer (see AE_STREAM_RELEASE)
+    if (m_trackStatus != STREAM_STATUS_PLAYING && m_trackStatus != STREAM_STATUS_STARTING &&
+        m_trackStatus != STREAM_STATUS_PAUSED)
+    {
+        AE_STREAM_RELEASE();  // the decoder, the buffer, the rate and the cursor before the READY
+        m_trackStatus = STREAM_STATUS_READY;
+    }
+
     return 0;
 }
 
 void CAEStreamingChannel::Play(Int16 StartOffsetMs, Int8 SoundFlags, float freqFac)
 {
+    AE_STREAM_ACQUIRE();  // the READY the game's thread read (GetTrackPlayTime), before the stream it announces
+
     if (m_pCurrentStream && m_pDirectSoundBuffer)
     {
         SetOriginalFrequency(m_pCurrentStream->GetSampleRate());
@@ -392,12 +461,8 @@ unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
             while (read < dwSize)
             {
                 m_pCurrentStream->SetCursor(1);
-#if !defined(GTA_PORT)
-                read += m_pCurrentStream->FillBuffer((void *)((unsigned long)pBuf + read), dwSize - read);
-#else
                 // the ports' (#4835): the address in a pointer-sized integer (Windows' 64-bit unsigned long is 32 bits)
                 read += m_pCurrentStream->FillBuffer((void *)((uintptr_t)pBuf + read), dwSize - read);
-#endif
             }
         }
         else if (m_pNextStream)
@@ -408,21 +473,13 @@ unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
                     delete m_pCurrentStream;
                 m_pCurrentStream = m_pNextStream;
                 m_pNextStream = NULL;
-#if !defined(GTA_PORT)
-                read += m_pCurrentStream->FillBuffer((void *)((unsigned long)pBuf + read), dwSize - read);
-#else
                 // the ports' (#4835): the address in a pointer-sized integer (Windows' 64-bit unsigned long is 32 bits)
                 read += m_pCurrentStream->FillBuffer((void *)((uintptr_t)pBuf + read), dwSize - read);
-#endif
             }
             else
             {
-#if !defined(GTA_PORT)
-                memset((void *)((unsigned long)pBuf + read), 0, dwSize - read);
-#else
                 // the ports' (#4835): the address in a pointer-sized integer (Windows' 64-bit unsigned long is 32 bits)
                 memset((void *)((uintptr_t)pBuf + read), 0, dwSize - read);
-#endif
                 read = dwSize;
                 m_bSilenced = true;
             }
@@ -431,9 +488,7 @@ unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
             m_trackStatus = STREAM_STATUS_STARVED;
     }
 
-    if (m_pCurrentStream)
-        m_lStreamTime = m_pCurrentStream->GetStreamPlayTimeMs();
-
+    // PC stored m_lStreamTime here; its callers now store it with the slot it was written from (PlayTimeLock)
     return read;
 }
 
@@ -472,7 +527,10 @@ void CAEStreamingChannel::SetReady()
         m_trackStatus = STREAM_STATUS_STOPPED;
     }
     if (m_trackStatus == STREAM_STATUS_STOPPED && m_pCurrentStream)
+    {
+        AE_STREAM_RELEASE();  // the decoder (a stream switch's, FillBuffer) before the READY
         m_trackStatus = STREAM_STATUS_READY;
+    }
 }
 
 // PC's has no test for STREAM_STATUS_PAUSED
@@ -599,7 +657,6 @@ void CAEStreamingChannel::Service()
             CAEStreamingDecoder *tempStream = m_pNextStream;
             m_pNextStream = NULL;
             m_trackStatus = STREAM_STATUS_PAUSED;
-#if defined(GTA_FIXES)
             // A fix of PC's own bug (#4696): PC's (4f2550) calls Stop(false) here, which asks the smooth fade thread
             // to fade the buffer out over 35 ms and stop it at the end. The Play below doesn't cancel that fade (it
             // only does for STREAM_STATUS_STOPPING, and the status is PAUSED), so the fade stops the buffer after it
@@ -608,9 +665,6 @@ void CAEStreamingChannel::Service()
             // at once, with any fade on it cancelled, as Play and SetReady stop a stopping buffer
             AESmoothFadeThread.CancelFade(m_pDirectSoundBuffer);
             m_pDirectSoundBuffer->Stop();
-#else
-            Stop(false);
-#endif
             PrepareStream(tempStream, 0, false);
             Play(0, 0, 1.0f);
             return;
@@ -618,7 +672,11 @@ void CAEStreamingChannel::Service()
         else if (!m_bNeedToFinish)
         {
             read = FillBuffer(m_pReadBuffer, STREAM_SLOT_SIZE);
+            EnterCriticalSection(&PlayTimeLock);
+            if (m_pCurrentStream)
+                m_lStreamTime = m_pCurrentStream->GetStreamPlayTimeMs();
             m_lastWrittenSlot = playSlot;
+            LeaveCriticalSection(&PlayTimeLock);
         }
         else
         {

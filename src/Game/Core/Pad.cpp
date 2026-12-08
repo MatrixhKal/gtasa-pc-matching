@@ -402,7 +402,10 @@ void CPad::StartShake(Int16 Duration, UInt8 Frequency, UInt32 DelayAfterThisOne)
         return;
     }
 
-    if (CTimer::GetTimeInMilliseconds() < NoShakeBeforeThis && Frequency <= NoShakeFreq)
+    // PC: `GetTimeInMilliseconds() < NoShakeBeforeThis`, so after the clock wrapped at 2^32 ms (49.7 days, which a save
+    // carries on) the pad dropped every shake no stronger than the last one before it until the clock came back round
+    // (#4427, wrapA): the signed difference
+    if ((Int32)(NoShakeBeforeThis - CTimer::GetTimeInMilliseconds()) > 0 && Frequency <= NoShakeFreq)
         return;
 
     if (Duration > ShakeDur)
@@ -1933,7 +1936,6 @@ void CPad::Update(Int16 PadNum)
     if (NewState.CheckForInput())
         LastTimeTouched = CTimer::GetTimeInMilliseconds();
 
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The horn history is a frame a
     // slot, and CVehicle::ProcessSirenAndHorn switches a siren on a tap of 1 to 3 slots, so at PC's 25-30 fps a tap of
     // up to 100 ms or so switched it, at 140 fps only one of 20 ms, and uncapped none (every tap gave the fast siren
@@ -1949,16 +1951,17 @@ void CPad::Update(Int16 PadNum)
     }
     else if (GetHorn())
         field_111[field_116] = true;
-#else
-    field_116++;
-    if (field_116 >= PAD_HORN_HISTORY_SIZE)
-        field_116 = 0;
 
-    field_111[field_116] = GetHorn();
-#endif
-
-    for (Int32 C = PAD_DRUNK_BUFFER_SIZE - 1; C > 0; C--)
-        SteeringLeftRightBuffer[C] = SteeringLeftRightBuffer[C - 1];
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The steering history moves on
+    // a slot a frame, and SET_DRUNK_INPUT_DELAY's delay is a count of its slots, so the stoned driving in TRUTH2 (a
+    // delay of up to 4) lagged the steering 160 ms at 25 fps, 29 ms at 140 and 13 ms at 300. Here a slot is PC's
+    // 25 fps frame, 40 ms of the game clock, as the horn history's above, so the lag is 25 fps's at every rate
+    if (CTimer::GetTimeInMilliseconds() / PAD_DRUNK_BUFFER_SLOT_MS !=
+        CTimer::GetPreviousTimeInMilliseconds() / PAD_DRUNK_BUFFER_SLOT_MS)
+    {
+        for (Int32 C = PAD_DRUNK_BUFFER_SIZE - 1; C > 0; C--)
+            SteeringLeftRightBuffer[C] = SteeringLeftRightBuffer[C - 1];
+    }
 
     if (JustOutOfFrontEnd)
         JustOutOfFrontEnd--;
@@ -1993,13 +1996,11 @@ void CPad::UpdatePads()
     Pads[0].UpdateMouse();
     CapturePad(0);
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the keyboard's new state is taken before the pads read it. PC took it
     // after them (#else below), so AffectPadFromKeyBoard saw the keys of the frame before and every key press reached
     // the game one frame late
     OldKeyState = NewKeyState;
     NewKeyState = TempKeyState;
-#endif
 
     ControlsManager.ClearSimButtonPressCheckers();
     ControlsManager.AffectPadFromKeyBoard();
@@ -2008,10 +2009,6 @@ void CPad::UpdatePads()
     Pads[0].Update(0);
     Pads[1].Update(1);
 
-#if !defined(GTA_FIXES)
-    OldKeyState = NewKeyState;
-    NewKeyState = TempKeyState;
-#endif
 }
 
 void CPad::FixPadsAfterSave()

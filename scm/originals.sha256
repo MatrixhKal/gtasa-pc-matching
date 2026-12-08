@@ -1,0 +1,8 @@
+# The PC 1.0 data/script files (tools/build-scm.py, #5055): "original" is the game's own file, "zeroed" the same with
+# the bytes after each fixed-size string argument's terminating zero set to zero, which is what the base compiles to
+# (Rockstar's compiler left its stack's contents there). `build-scm.py --originals <data/script>` checks the first
+# and prints the second; `build-scm.py --check` holds the base to the second, with no game file.
+601def3baae766ce6a23e2f0b9b48f6b33c9a64e2fc32eb4f22ddea8b868b0fa  main.scm    original
+582b2ad47aafa9867238aff2d2b07cce5cc85496612157e759a4f25aa9e83187  script.img  original
+57acc1fa61ae4b53a5253e191becdf57a5bb59f23074a4b2e37e8cede44cd8d5  main.scm    zeroed
+39f9f9fbc14149f9e37eeed50ba7870a5419d02b386203e9f4d2c33ea1557dda  script.img  zeroed

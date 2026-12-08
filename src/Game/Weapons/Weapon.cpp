@@ -171,11 +171,9 @@ void CWeapon::Shutdown()
     m_nTimer = 0;
 }
 
-#if defined(GTA_FIXES)
 // the flamethrower's, spray can's and extinguisher's shortest interval between shots (Fire and FireAreaEffect, #4956):
 // PC fires them once a frame, and at PC's 25 fps a frame is 40 ms
 #define AREA_WEAPON_SHOT_INTERVAL_MS 40
-#endif
 
 // PC's differs from Android's where the asm shows it: no haptics, a test for a weapon that's reloading, bUseTimer set
 // again after the shotgun and FireM16_1stPerson, and bWeaponFired set by the detonator and not before the switch (the
@@ -336,7 +334,6 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
 
             ((CPed *)pEntity)->m_PedWeaponAudioEntity.AddAudioEvent(AUDIO_EVENT_WEAPON_FIRE);
 
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): CJ's shooting lines play on mouse and keyboard too. They need a
             // ped as the target, and only the gamepad's lock-on gives Fire one: aiming with the mouse is free aim, so
             // pTargetEnt is NULL and CJ never said them. With no target, the ped under the mouse crosshair
@@ -345,9 +342,6 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
             if (bPlayerFired && pShotAt == NULL)
                 pShotAt = ((CPlayerPed *)pEntity)->m_pMouseLockOnRecruitPed;
             if (bPlayerFired && pShotAt && pShotAt->GetIsTypePed() && m_eWeaponType != WEAPONTYPE_PISTOL_SILENCED)
-#else
-            if (bPlayerFired && pTargetEnt && pTargetEnt->GetIsTypePed() && m_eWeaponType != WEAPONTYPE_PISTOL_SILENCED)
-#endif
                 ((CPed *)pEntity)->Say(CONTEXT_GLOBAL_SHOOT, 200, 1.0f, false, false, false);
         }
 
@@ -398,7 +392,6 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
             }
         }
 
-#if defined(GTA_FIXES)
         // the flamethrower's, spray can's and extinguisher's round only with their shot, on a frame that starts a new
         // AREA_WEAPON_SHOT_INTERVAL_MS of the game clock: 25 a second (FireAreaEffect)
         if (!CCheat::IsCheatActive(CCheat::AMMO_CHEAT) &&
@@ -406,9 +399,6 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
               m_eWeaponType != WEAPONTYPE_EXTINGUISHER) ||
              CTimer::GetTimeInMilliseconds() / AREA_WEAPON_SHOT_INTERVAL_MS !=
                  CTimer::GetPreviousTimeInMilliseconds() / AREA_WEAPON_SHOT_INTERVAL_MS))
-#else
-        if (!CCheat::IsCheatActive(CCheat::AMMO_CHEAT))
-#endif
         {
             if (m_nAmmoInClip > 0)
                 m_nAmmoInClip--;
@@ -501,7 +491,11 @@ bool CWeapon::FireInstantHit(CEntity *pEntity, CVector *pStartPosn, CVector *pBa
     CVector vecShotVector(0.0f, 0.0f, 0.0f);
     CVector vecShotOrigin;
     CVector vecShotGunBarrel = *pBarrelPosn;
-    CVector fxShotVector;
+    // A fix of PC's own bug (#4427): fxShotVector, the gun's direction for its shell, starts as the shooter's forward,
+    // as the untargeted shot's below. A ped firing at a target before its arm has reached it (no
+    // PEDIK_GUN_REACHED_TARGET and not a crosshair gun) sets nothing and fires no bullet, but the gun's flash and shell
+    // are still made, and PC placed the shell back along whatever the stack slot held (Android's is unset too)
+    CVector fxShotVector = pEntity->GetMatrix().GetForward();
     CColPoint colPoint;
     CEntity *pHitEntity = NULL;
 
@@ -605,8 +599,12 @@ bool CWeapon::FireInstantHit(CEntity *pEntity, CVector *pStartPosn, CVector *pBa
                     vecUp.Normalise();
                 }
 
-                vecShotVector += fAccuracy * vecRight * CMaths::Sin(CTimer::GetTimeInMilliseconds() * fPlayerAimRotRate);
-                vecShotVector += fAccuracy * vecUp * CMaths::Cos(CTimer::GetTimeInMilliseconds() * fPlayerAimRotRate);
+                // the clock's low 24 bits (#4956, CTimer::GetTimeInMillisecondsForPhase): the shots' circle around the
+                // aim held one place for up to 256 ms late in the game
+                vecShotVector +=
+                    fAccuracy * vecRight * CMaths::Sin(CTimer::GetTimeInMillisecondsForPhase() * fPlayerAimRotRate);
+                vecShotVector +=
+                    fAccuracy * vecUp * CMaths::Cos(CTimer::GetTimeInMillisecondsForPhase() * fPlayerAimRotRate);
 
                 pThisPed->GetPlayerData()->m_fAttackButtonCounter += pWeaponInfo->GetWeaponDamage() / 25.0f;
             }
@@ -679,8 +677,10 @@ bool CWeapon::FireInstantHit(CEntity *pEntity, CVector *pStartPosn, CVector *pBa
                 vecUp.Normalise();
             }
 
-            vecShotVector += fAccuracy * vecRight * CMaths::Sin(CTimer::GetTimeInMilliseconds() * fPlayerAimRotRate);
-            vecShotVector += fAccuracy * vecUp * CMaths::Cos(CTimer::GetTimeInMilliseconds() * fPlayerAimRotRate);
+            vecShotVector +=
+                fAccuracy * vecRight * CMaths::Sin(CTimer::GetTimeInMillisecondsForPhase() * fPlayerAimRotRate);
+            vecShotVector +=
+                fAccuracy * vecUp * CMaths::Cos(CTimer::GetTimeInMillisecondsForPhase() * fPlayerAimRotRate);
 
             pThisPed->GetPlayerData()->m_fAttackButtonCounter += pWeaponInfo->GetWeaponDamage() / 25.0f;
         }
@@ -1647,7 +1647,6 @@ bool CWeapon::FireAreaEffect(CEntity *pEntity, CVector *pPosn, CEntity *pTargetE
         vecShotDestination = vecShotOrigin + vecShotVector;
     }
 
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The flamethrower, the spray
     // can and the extinguisher fire every frame they're held (CWeapon::Fire sets no timer for them), each frame a
     // shot (its damage to peds, a tag's paint, a fire put out) and a round of ammo, so the faster the frame rate, the
@@ -1663,13 +1662,6 @@ bool CWeapon::FireAreaEffect(CEntity *pEntity, CVector *pPosn, CEntity *pTargetE
     DoWeaponEffect(vecShotOrigin, vecShotVector);
 
     if (bShotThisFrame && m_eWeaponType == WEAPONTYPE_FLAMETHROWER && (CGeneral::GetRandomNumber() & 3) == 2)
-#else
-    CShotInfo::AddShot(pEntity, m_eWeaponType, vecShotOrigin, vecShotDestination);
-
-    DoWeaponEffect(vecShotOrigin, vecShotVector);
-
-    if (m_eWeaponType == WEAPONTYPE_FLAMETHROWER && (CGeneral::GetRandomNumber() & 3) == 2)
-#endif
     {
         if (CCreepingFire::TryToStartFireAtCoors(vecShotVector * CGeneral::GetRandomNumberInRange(3.5f, 6.0f) +
                                                      vecShotOrigin + CVector(0.0f, 0.0f, 0.5f),
@@ -2478,7 +2470,12 @@ void CWeapon::Update(CPed *pOwnerPed)
             }
         }
 
-        if (CTimer::GetTimeInMilliseconds() > m_nTimer)
+        // A fix of PC's own (#4427, wrapA). PC tests `GetTimeInMilliseconds() > m_nTimer` here and in RELOADING, the
+        // shot's or reload's end as a time on the clock, which wraps to 0 after 2^32 ms (49.7 days, which a save
+        // carries on): a weapon firing or reloading when it wrapped stayed so (no more shots) until the clock came back
+        // round, and one whose end passed 2^32 was ready at once. The time left is now the signed difference, PC's
+        // answer for any end within 24.8 days (m_nTimer is always set as the state starts)
+        if ((Int32)(CTimer::GetTimeInMilliseconds() - m_nTimer) > 0)
         {
             if (pWeaponInfo->GetWeaponFireType() != FIRETYPE_MELEE && m_nAmmoTotal == 0)
                 m_eState = WEAPONSTATE_OUT_OF_AMMO;
@@ -2522,7 +2519,8 @@ void CWeapon::Update(CPed *pOwnerPed)
                     pOwnerPed->m_PedWeaponAudioEntity.AddAudioEvent(AUDIO_EVENT_WEAPON_RELOAD_B);
                 }
 
-                if (CTimer::GetTimeInMilliseconds() > m_nTimer &&
+                // PC: `GetTimeInMilliseconds() > m_nTimer` (FIRING's note, #4427)
+                if ((Int32)(CTimer::GetTimeInMilliseconds() - m_nTimer) > 0 &&
                     pReloadAnim->GetCurrentTime() / pReloadAnim->GetTotalTime() < 0.9f)
                 {
                     m_nTimer = CTimer::GetTimeInMilliseconds();
@@ -2530,7 +2528,8 @@ void CWeapon::Update(CPed *pOwnerPed)
             }
             else if (bForceUseAnim)
             {
-                if (CTimer::GetTimeInMilliseconds() > m_nTimer)
+                // PC: `GetTimeInMilliseconds() > m_nTimer` (FIRING's note, #4427)
+                if ((Int32)(CTimer::GetTimeInMilliseconds() - m_nTimer) > 0)
                     m_nTimer = CTimer::GetTimeInMilliseconds();
             }
             else
@@ -2554,7 +2553,8 @@ void CWeapon::Update(CPed *pOwnerPed)
             }
         }
 
-        if (CTimer::GetTimeInMilliseconds() > m_nTimer)
+        // PC: `GetTimeInMilliseconds() > m_nTimer` (FIRING's note, #4427)
+        if ((Int32)(CTimer::GetTimeInMilliseconds() - m_nTimer) > 0)
         {
             Reload(pOwnerPed);
             m_eState = WEAPONSTATE_READY;
@@ -2803,7 +2803,11 @@ void CVehicle::DoDriveByShootings()
         {
             if (bFireWeapon)
             {
-                if (CTimer::GetTimeInMilliseconds() > pWeapon->m_nTimer)
+                // A fix of PC's own (#4427, wrapA): PC tests `GetTimeInMilliseconds() > m_nTimer`, so a drive-by fired
+                // in the second before the clock wrapped at 2^32 ms (49.7 days) left no more drive-by shots until it
+                // came back round. Now the signed difference; 0, a weapon's start, keeps PC's own test
+                if (pWeapon->m_nTimer == 0 ? CTimer::GetTimeInMilliseconds() > 0
+                                           : (Int32)(CTimer::GetTimeInMilliseconds() - pWeapon->m_nTimer) > 0)
                 {
                     pWeapon->FireFromCar(this, bLookLeft, bLookRight);
                     pWeapon->m_nTimer = CTimer::GetTimeInMilliseconds() + DRIVEBY_FIRE_TIME;
@@ -2847,7 +2851,14 @@ void CVehicle::DoFixedMachineGuns()
     }
     else
     {
-        if (CTimer::GetTimeInMilliseconds() > TimeOfLastShotFired + FIXED_MACHINE_GUN_RELOAD_TIME)
+        // A fix of PC's own (#4427, wrapA). PC tests `GetTimeInMilliseconds() > TimeOfLastShotFired + ...` here and in
+        // FireFixedMachineGuns, so after the clock wrapped at 2^32 ms (49.7 days, which a save carries on) a vehicle
+        // that fired before it couldn't fire or reload its fixed guns until the clock came back round. The time since
+        // is now the signed difference (the reload stores a time ahead of the clock); 0, a new vehicle's, keeps PC's
+        // own test, which is right past 2^31 too
+        if (TimeOfLastShotFired == 0
+                ? CTimer::GetTimeInMilliseconds() > FIXED_MACHINE_GUN_RELOAD_TIME
+                : (Int32)(CTimer::GetTimeInMilliseconds() - TimeOfLastShotFired) > FIXED_MACHINE_GUN_RELOAD_TIME)
         {
             AmmoInClip = FIXED_MACHINE_GUN_CLIP;
         }
@@ -2858,7 +2869,10 @@ void CVehicle::FireFixedMachineGuns()
 {
     CVector Temp, StartCoors, EndCoors;
 
-    if (CTimer::GetTimeInMilliseconds() > TimeOfLastShotFired + FIXED_MACHINE_GUN_FIRE_TIME)
+    // PC: `GetTimeInMilliseconds() > TimeOfLastShotFired + FIXED_MACHINE_GUN_FIRE_TIME` (DoFixedMachineGuns' note)
+    if (TimeOfLastShotFired == 0
+            ? CTimer::GetTimeInMilliseconds() > FIXED_MACHINE_GUN_FIRE_TIME
+            : (Int32)(CTimer::GetTimeInMilliseconds() - TimeOfLastShotFired) > FIXED_MACHINE_GUN_FIRE_TIME)
     {
         float ForwardX, ForwardY, Length;
 
@@ -3275,14 +3289,10 @@ float CWeapon::TargetWeaponRangeMultiplier(CEntity *pTarget, CEntity *pOwner)
         if (pTarget->GetType() == ENTITY_TYPE_PED)
         {
             CPed *pPed = (CPed *)pTarget;
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): enemies became too accurate after the player had been in a car.
             // m_pMyVehicle stays set after the ped gets out (it's the last car), so a ped on foot still counted as in
             // a car and the shooter's range was tripled; only a ped who is in the car counts now
             if (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle)
-#else
-            if (pPed->m_pMyVehicle)
-#endif
             {
                 if (pPed->m_pMyVehicle->GetBaseVehicleType() != VEHICLE_TYPE_BIKE)
                     return 3.0f;

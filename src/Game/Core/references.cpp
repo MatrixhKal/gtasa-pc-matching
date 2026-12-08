@@ -9,7 +9,7 @@
 #include "../Vehicles/Heli.h"
 
 CReference *CReferences::pEmptyList;
-CReference CReferences::aRefs[3000];
+CReference CReferences::aRefs[NUM_REFERENCES];
 
 void CReferences::Init()
 {
@@ -17,13 +17,13 @@ void CReferences::Init()
 
     pEmptyList = &aRefs[0];
 
-    for (C = 0; C < 3000; C++)
+    for (C = 0; C < NUM_REFERENCES; C++)
     {
         aRefs[C].pNext = &aRefs[C] + 1;
         aRefs[C].ppReferenceAddress = NULL;
     }
 
-    aRefs[3000 - 1].pNext = NULL;
+    aRefs[NUM_REFERENCES - 1].pNext = NULL;
 }
 
 Int32 CReferences::ListSize(CReference *pListHead)

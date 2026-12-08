@@ -71,6 +71,11 @@ extern "C" bool gAllowScriptedFixedCameraCollision;
 #include "../skeleton/skeleton.h"
 
 
+// The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
+// used once with no meaning beyond it. Android's script13.cpp has 3 of their 3 values as literals too, and no name is
+// known for them, so they stay numbers (#4452).
+// Its ints left are the local text buffers' sizes and the custom plate's 8 characters (commented where they're read).
+
 Int8 CRunningScript::ProcessCommands2600To2699(Int32 CurrCommand)
 {
     Bool8 LatestCmpFlagResult;
@@ -121,7 +126,7 @@ Int8 CRunningScript::ProcessCommands2600To2699(Int32 CurrCommand)
         LatestCmpFlagResult = FALSE;
         if (CHud::HelpMessageShown())
         {
-            CMessages::GxtStringCopy(TestMessage, pString, 400);
+            CMessages::GxtStringCopy(TestMessage, pString, sizeof(TestMessage));
             CMessages::InsertPlayerControlKeysInString(TestMessage);
             LatestCmpFlagResult = CMessages::GxtStringCompare(TestMessage, CHud::m_HelpMessageToPrint,
                                                               CMessages::GetGxtStringLength(TestMessage));
@@ -172,7 +177,7 @@ Int8 CRunningScript::ProcessCommands2600To2699(Int32 CurrCommand)
         pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
 
         pVehicle->Fix();
-        pVehicle->m_nHealth = 1000.0f;
+        pVehicle->m_nHealth = VEHICLE_HEALTH_FULL;
         return 0;
     case COMMAND_SET_PLAYER_GROUP_TO_FOLLOW_NEVER:
         CollectParameters(2);
@@ -533,9 +538,11 @@ Int8 CRunningScript::ProcessCommands2500To2599(Int32 CurrCommand)
         pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
 
         LatestCmpFlagResult = FALSE;
-        if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE && ((CBike *)pVehicle)->nNoOfContactWheels == 4)
+        if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE &&
+            ((CBike *)pVehicle)->nNoOfContactWheels == NUM_BIKE_WHEEL_LINES)
             LatestCmpFlagResult = TRUE;
-        if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR && ((CAutomobile *)pVehicle)->nNoOfContactWheels == 4)
+        if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR &&
+            ((CAutomobile *)pVehicle)->nNoOfContactWheels == MAX_WHEELS)
             LatestCmpFlagResult = TRUE;
         UpdateCompareFlag(LatestCmpFlagResult);
         return 0;
@@ -708,7 +715,9 @@ Int8 CRunningScript::ProcessCommands2500To2599(Int32 CurrCommand)
             }
             CustomPlateString[8] = 0;
 
-            CTheCarGenerators::AddSpecialPlate(CarGeneratorIndex, CustomPlateString);
+            // none for a generator that wasn't made: PC kept one of the 15 plates for index -1 (#4427)
+            if (CarGeneratorIndex >= 0)
+                CTheCarGenerators::AddSpecialPlate(CarGeneratorIndex, CustomPlateString);
 
             ScriptParams[0] = CarGeneratorIndex;
         }
@@ -832,11 +841,11 @@ Int8 CRunningScript::ProcessCommands2500To2599(Int32 CurrCommand)
 
             float fPitch = *(float *)&ScriptParams[3];
 
-            TheCamera.m_VehicleTweaks[4].Set(nModelId, fLen, fHeight, fPitch);
+            TheCamera.m_VehicleTweaks[SCRIPT_VEHICLE_CAM_TWEAK].Set(nModelId, fLen, fHeight, fPitch);
         }
         return 0;
     case COMMAND_RESET_VEHICLE_CAMERA_TWEAK:
-        TheCamera.m_VehicleTweaks[4].Reset();
+        TheCamera.m_VehicleTweaks[SCRIPT_VEHICLE_CAM_TWEAK].Reset();
         return 0;
     case COMMAND_REPORT_MISSION_AUDIO_EVENT_AT_CHAR:
         CollectParameters(2);
@@ -849,7 +858,7 @@ Int8 CRunningScript::ProcessCommands2500To2599(Int32 CurrCommand)
     case COMMAND_DOES_DECISION_MAKER_EXIST:
         CollectParameters(1);
         LatestCmpFlagResult = FALSE;
-        iDecisionMakerIndex = CTheScripts::GetActualScriptThingIndex(ScriptParams[0], 7);
+        iDecisionMakerIndex = CTheScripts::GetActualScriptThingIndex(ScriptParams[0], SCRIPT_THING_DECISION_MAKER);
         if (iDecisionMakerIndex >= 0 && iDecisionMakerIndex < CDecisionMakerTypes::MAX_NUM_DECISION_MAKER_TYPES &&
             CDecisionMakerTypes::GetDecisionMakerTypes()->m_bIsActive[iDecisionMakerIndex])
             LatestCmpFlagResult = TRUE;
@@ -1112,9 +1121,13 @@ Int8 CRunningScript::ProcessCommands2500To2599(Int32 CurrCommand)
     case COMMAND_SET_HAS_BEEN_OWNED_FOR_CAR_GENERATOR:
         CollectParameters(2);
         {
-            CCarGenerator *CurrCarGen = CTheCarGenerators::GetCarGenerator(ScriptParams[0]);
+            // -1 from a CREATE_CAR_GENERATOR that failed: PC set generator 65535 (#4427, see CreateCarGenerator)
+            if (ScriptParams[0] >= 0)
+            {
+                CCarGenerator *CurrCarGen = CTheCarGenerators::GetCarGenerator(ScriptParams[0]);
 
-            CurrCarGen->SetPlayerHasAlreadyOwnedCar(ScriptParams[1]);
+                CurrCarGen->SetPlayerHasAlreadyOwnedCar(ScriptParams[1]);
+            }
         }
         return 0;
     case COMMAND_SET_UP_CONVERSATION_NODE_WITH_SCRIPTED_SPEECH:

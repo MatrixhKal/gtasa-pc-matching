@@ -7,6 +7,8 @@
 // the original's file works out Camera.h's constants at startup (855630, #383)
 #include "../Core/Camera.h"
 
+// The numbers left bare in this file (#4452): the heap dump's 16-byte number buffer and its 8-character columns
+
 extern "C" uint32 memMoved;
 
 void ScratchPadMemcpy(void *dest, void *src, size_t size);

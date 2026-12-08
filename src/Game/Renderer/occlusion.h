@@ -7,7 +7,12 @@
 class CActiveOccluder;
 class CMatrix;
 
-// 0x12 bytes (AddOne's index * 18)
+// COccluder's packing: the centre and sizes are kept in quarter metres, the rotations in 256ths of a turn. Real names
+// unknown: Android has the literals
+#define OCCLUDER_UNITS_PER_METRE 4.0f  // real name unknown
+#define OCCLUDER_ROTATION_STEPS 256.0f  // real name unknown
+
+// 0x12 bytes (AddOne's index * 18). The number left bare here (#4452): NextInList's 15-bit field width
 class COccluder
 {
     Int16 iCenterX;  // 0x0
@@ -28,26 +33,26 @@ public:
     bool ProcessLineSegment(Int32 Pnt1, Int32 Pnt2, CActiveOccluder *pActive);
     bool NearCamera();
 
-    float GetCenterX() { return iCenterX / 4.0f; }
-    float GetCenterY() { return iCenterY / 4.0f; }
-    float GetCenterZ() { return iCenterZ / 4.0f; }
-    void SetCenterX(float Val) { iCenterX = Val * 4.0f; }
-    void SetCenterY(float Val) { iCenterY = Val * 4.0f; }
-    void SetCenterZ(float Val) { iCenterZ = Val * 4.0f; }
+    float GetCenterX() { return iCenterX / OCCLUDER_UNITS_PER_METRE; }
+    float GetCenterY() { return iCenterY / OCCLUDER_UNITS_PER_METRE; }
+    float GetCenterZ() { return iCenterZ / OCCLUDER_UNITS_PER_METRE; }
+    void SetCenterX(float Val) { iCenterX = Val * OCCLUDER_UNITS_PER_METRE; }
+    void SetCenterY(float Val) { iCenterY = Val * OCCLUDER_UNITS_PER_METRE; }
+    void SetCenterZ(float Val) { iCenterZ = Val * OCCLUDER_UNITS_PER_METRE; }
 
-    float GetLength() { return iLength / 4.0f; }
-    float GetWidth() { return iWidth / 4.0f; }
-    float GetHeight() { return iHeight / 4.0f; }
-    void SetLength(float Val) { iLength = Val * 4.0f; }
-    void SetWidth(float Val) { iWidth = Val * 4.0f; }
-    void SetHeight(float Val) { iHeight = Val * 4.0f; }
+    float GetLength() { return iLength / OCCLUDER_UNITS_PER_METRE; }
+    float GetWidth() { return iWidth / OCCLUDER_UNITS_PER_METRE; }
+    float GetHeight() { return iHeight / OCCLUDER_UNITS_PER_METRE; }
+    void SetLength(float Val) { iLength = Val * OCCLUDER_UNITS_PER_METRE; }
+    void SetWidth(float Val) { iWidth = Val * OCCLUDER_UNITS_PER_METRE; }
+    void SetHeight(float Val) { iHeight = Val * OCCLUDER_UNITS_PER_METRE; }
 
-    float GetRotX() { return iRotX * (TWOPI / 256.0f); }
-    float GetRotY() { return iRotY * (TWOPI / 256.0f); }
-    float GetRotZ() { return iRotZ * (TWOPI / 256.0f); }
-    void SetRotX(float Val) { iRotX = Val * (256.0f / TWOPI); }
-    void SetRotY(float Val) { iRotY = Val * (256.0f / TWOPI); }
-    void SetRotZ(float Val) { iRotZ = Val * (256.0f / TWOPI); }
+    float GetRotX() { return iRotX * (TWOPI / OCCLUDER_ROTATION_STEPS); }
+    float GetRotY() { return iRotY * (TWOPI / OCCLUDER_ROTATION_STEPS); }
+    float GetRotZ() { return iRotZ * (TWOPI / OCCLUDER_ROTATION_STEPS); }
+    void SetRotX(float Val) { iRotX = Val * (OCCLUDER_ROTATION_STEPS / TWOPI); }
+    void SetRotY(float Val) { iRotY = Val * (OCCLUDER_ROTATION_STEPS / TWOPI); }
+    void SetRotZ(float Val) { iRotZ = Val * (OCCLUDER_ROTATION_STEPS / TWOPI); }
 };
 
 struct COcclusionLine

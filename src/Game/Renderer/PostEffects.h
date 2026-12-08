@@ -12,6 +12,9 @@ class CRGBA;
 #define NUM_HEAT_HAZE_PARTICLES 180  // real name unknown
 // the grain texture's width and height (Initialise fills it with random bytes). Real name unknown
 #define GRAIN_RASTER_SIZE 256  // real name unknown
+// its pixels: 32-bit (rwRASTERFORMAT8888), 4 bytes each, all four set to one random byte. Real names unknown
+#define GRAIN_RASTER_DEPTH 32  // real name unknown
+#define GRAIN_PIXEL_BYTES 4  // real name unknown
 // infrared vision: a dead ped's heat goes from red to blue over this many ms. Real name unknown
 #define INFRARED_DEATH_FADE_TIME 10000.0f  // real name unknown
 

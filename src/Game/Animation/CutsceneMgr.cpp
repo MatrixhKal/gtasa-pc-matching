@@ -113,6 +113,7 @@ void CCutsceneMgr::RemoveEverythingBecauseCutsceneDoesntFitInMemory()
     CStreaming::SetModelTxdIsDeletable(MODEL_MISSILE);
 
     CPed *pPlayer = FindPlayerPed();
+    // -1000.0f: an instant blend out (AnimBlendAssociation.h's ANIM_INSTANT_BLEND_DELTA, not included here) (#4452)
     pPlayer->RemoveWeaponAnims(0, -1000.0f);
     gNumPlayerWeapons = 0;
     for (int32 i = 0; i < NUM_WEAPON_SLOTS; i++)

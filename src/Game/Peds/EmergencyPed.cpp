@@ -63,7 +63,7 @@ bool CEmergencyPed::InRange(CPed *pInjuredPed)
     if (m_pMyVehicle)
     {
         vecToAmbulance = m_pMyVehicle->GetPosition() - pInjuredPed->GetPosition();
-        if (vecToAmbulance.Magnitude() > 30.0f)
+        if (vecToAmbulance.Magnitude() > 30.0f)  // #4452: Android's range
             return false;
     }
     return true;

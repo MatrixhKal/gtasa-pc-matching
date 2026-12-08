@@ -44,6 +44,9 @@
 #include "TaskCarUtils.h"
 #include "../ModelInfo/ModelInfo.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the 4.0f and 8.0f blend deltas (tuning, as in
+// every task), the pad jolt's speed scale (100 * 2000 over the car's mass), the walk-round routes' side steps (2 or 3
+// a try), the near-zero 1.0e-8f move test, and the tuning floats of each task
 const float CTaskComplexHitPedWithCar::ms_iDownTime = 1000.0f;
 const float CTaskComplexHitPedWithCar::ms_fMinDamageImpulse = 6.0f;
 const float CTaskComplexHitPedWithCar::ms_fMinDieImpulse = 12.0f;
@@ -281,7 +284,7 @@ bool CTaskSimpleEvasiveDive::MakeAbortable(CPed *pPed, const int iPriority, cons
     if (iPriority == ABORT_PRIORITY_IMMEDIATE)
     {
         if (m_pAnim)
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         return true;
     }
     if (pEvent && pEvent->GetEventType() == CEventTypes::EVENT_DAMAGE)
@@ -352,7 +355,7 @@ bool CTaskComplexEvasiveDiveAndGetUp::MakeAbortable(CPed *pPed, const int iPrior
         CAnimBlendAssociation *pAnim =
             RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, ANIM_STD_EVADE_DIVE);
         if (pAnim)
-            pAnim->SetBlendDelta(-1000.0f);
+            pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
     }
     return b;
 }
@@ -511,16 +514,16 @@ CTask *CTaskComplexHitPedWithCar::CreateSubTask(const int iSubTaskType)
         AnimationId animID;
         switch (m_iPedHitSide)
         {
-        case 0:
+        case ENTITY_SIDE_FRONT:
             animID = ANIM_STD_HIGHIMPACT_BACK;
             break;
-        case 2:
+        case ENTITY_SIDE_BACK:
             animID = ANIM_STD_HIGHIMPACT_FRONT;
             break;
-        case 1:
+        case ENTITY_SIDE_LEFT:
             animID = ANIM_STD_HIGHIMPACT_LEFT;
             break;
-        case 3:
+        case ENTITY_SIDE_RIGHT:
             animID = ANIM_STD_HIGHIMPACT_RIGHT;
             break;
         }
@@ -581,18 +584,18 @@ CVector CTaskComplexHitPedWithCar::ComputeEvasiveStepMoveDir(const CPed &ped, CV
     CVector vecMoveDirn;
     switch (CPedGeometryAnalyser::ComputeEntityHitSide(ped, *pVehicle))
     {
-    case 1:
+    case ENTITY_SIDE_LEFT:
         vecMoveDirn = pVehicle->GetMatrix().GetRight();
         vecMoveDirn *= -1.0f;
         break;
-    case 2:
+    case ENTITY_SIDE_BACK:
         vecMoveDirn = pVehicle->GetMatrix().GetForward();
         vecMoveDirn *= -1.0f;
         break;
-    case 3:
+    case ENTITY_SIDE_RIGHT:
         vecMoveDirn = pVehicle->GetMatrix().GetRight();
         break;
-    case 0:
+    case ENTITY_SIDE_FRONT:
         vecMoveDirn = pVehicle->GetMatrix().GetForward();
         break;
     }
@@ -669,8 +672,8 @@ bool CTaskSimpleKillPedWithCar::ProcessPed(CPed *pPed)
             eHitType = WEAPONTYPE_RUNOVERBYCAR;
             if (CLocalisation::KnockDownPeds())
                 m_pVehicle->m_VehicleAudioEntity.AddAudioEvent(AUDIO_EVENT_PED_CRUNCH, 0.0f);
-            if (iPedHitSide == 1 || iPedHitSide == 3)
-                iPedHitSide = 0;
+            if (iPedHitSide == ENTITY_SIDE_LEFT || iPedHitSide == ENTITY_SIDE_RIGHT)
+                iPedHitSide = ENTITY_SIDE_FRONT;
         }
     }
     else if (fDistVert > KILL_PED_WITH_CAR_KNOCK_UP_MIN_HEIGHT)
@@ -735,8 +738,8 @@ bool CTaskSimpleKillPedWithCar::ProcessPed(CPed *pPed)
         eHitType = WEAPONTYPE_RUNOVERBYCAR;
         pPed->m_vecMoveSpeed = m_pVehicle->m_vecMoveSpeed * KILL_PED_WITH_CAR_RUN_OVER_SPEED_FRACTION;
         pPed->m_vecMoveSpeed.z = 0.0f;
-        if (iPedHitSide == 1 || iPedHitSide == 3)
-            iPedHitSide = 0;
+        if (iPedHitSide == ENTITY_SIDE_LEFT || iPedHitSide == ENTITY_SIDE_RIGHT)
+            iPedHitSide = ENTITY_SIDE_FRONT;
         if (CLocalisation::KnockDownPeds())
             m_pVehicle->m_VehicleAudioEntity.AddAudioEvent(AUDIO_EVENT_PED_CRUNCH, 0.0f);
     }
@@ -1856,26 +1859,27 @@ CTask *CTaskComplexDiveFromAttachedEntityAndGetUp::CreateFirstSubTask(CPed *pPed
     if (pPed->m_pAttachToEntity)
     {
         const int iEntitySide = CPedGeometryAnalyser::ComputeEntityHitSide(*pPed, *pPed->m_pAttachToEntity);
-        CVector dirs[4];
+        CVector dirs[WALK_ROUND_NUM_BOX_SIDES];
         CPedGeometryAnalyser::ComputeEntityDirs(*pPed->m_pAttachToEntity, dirs);
         m_vDiveDir = dirs[iEntitySide];
-        if (pPed->m_pAttachToEntity->GetType() == ENTITY_TYPE_VEHICLE && (iEntitySide == 2 || iEntitySide == 0))
+        if (pPed->m_pAttachToEntity->GetType() == ENTITY_TYPE_VEHICLE &&
+            (iEntitySide == ENTITY_SIDE_BACK || iEntitySide == ENTITY_SIDE_FRONT))
         {
             CVehicle *pVehicle = (CVehicle *)pPed->m_pAttachToEntity;
             if (DotProduct(pVehicle->m_vecMoveSpeed, m_vDiveDir) > 0.0f)
             {
-                CVector normals[4];
-                float ds[4];
+                CVector normals[WALK_ROUND_NUM_BOX_SIDES];
+                float ds[WALK_ROUND_NUM_BOX_SIDES];
                 CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanes(pPed->GetPosition().z, *pPed->m_pAttachToEntity,
                                                                      normals, ds);
                 // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #3818).
                 // DWARF locals fDistLeft and fDistRight at lines 2686 and 2687 (`const float
                 // fDistLeft = ABS(...);`, the if's row 2688:11); declared there they are 151 bytes off at +1a
-                if (CMaths::Abs(DotProduct(normals[1], pPed->GetPosition()) + ds[1]) <
-                    CMaths::Abs(DotProduct(normals[3], pPed->GetPosition()) + ds[3]))
-                    m_vDiveDir = dirs[1];
+                if (CMaths::Abs(DotProduct(normals[ENTITY_SIDE_LEFT], pPed->GetPosition()) + ds[ENTITY_SIDE_LEFT]) <
+                    CMaths::Abs(DotProduct(normals[ENTITY_SIDE_RIGHT], pPed->GetPosition()) + ds[ENTITY_SIDE_RIGHT]))
+                    m_vDiveDir = dirs[ENTITY_SIDE_LEFT];
                 else
-                    m_vDiveDir = dirs[3];
+                    m_vDiveDir = dirs[ENTITY_SIDE_RIGHT];
             }
         }
     }

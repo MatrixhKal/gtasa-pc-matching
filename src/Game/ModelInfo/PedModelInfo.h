@@ -80,7 +80,10 @@ public:
     ePedStats GetDefaultPedStats() { return m_defaultPedStats; }
     void AddXtraAtomics(RpClump *pClump);
     void SetCanDriveCars(uint32 drives) { m_drivesWhichCars = drives; }
-    bool CanPedDriveCars(uint32 type) { return (m_drivesWhichCars & (1 << type)) ? true : false; }
+    // A fix of PC's own shift (#4427, ubF; GTA_FIXES: the wiki's Fixes page): ChooseCivilianOccupationForVehicle passes
+    // a vehicle's list -1 (a model in no car group) here, and `1 << -1` is undefined. x86's shl takes the count mod 32,
+    // so PC tests bit 31, which is what this tests
+    bool CanPedDriveCars(uint32 type) { return (m_drivesWhichCars & (1U << (type & 31))) ? true : false; }
     void SetRace(UInt8 Race) { m_Race = Race; }
     UInt8 GetRace() { return m_Race; }
     void SetFlags(uint32 flags) { m_flags = flags; }

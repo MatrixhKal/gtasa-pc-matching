@@ -2,6 +2,10 @@
 #include "../Core/dma.h"
 #include "../Templates/Pool.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: a node's child is one bit of each channel at
+// its level (red 4, green 2, blue 1), and the palette's entries are four bytes (RGBA) with the reduced colours at
+// alpha 128 and the first entry's alpha 0
+
 // defined last to first of the original's .bss (bc12d4-bc12f7), as the precompiled header lays out the last defined first
 static CPool<COctTree, COctTree> octTreePool("OctTree");
 Int32 COctTree::ms_level;

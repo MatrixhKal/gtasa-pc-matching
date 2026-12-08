@@ -34,11 +34,6 @@
 #include "../Vehicles/cargen.h"
 #include "../Weapons/WeaponInfo.h"
 #include <string.h>
-
-#if defined(GTA_PORT)
-extern "C" void PortMissionNoteMarker(void);  // port/linux/platform/mission_tools.cpp
-#endif
-
 // the heading commands go through Maths.h's DEGTORAD and RADTODEG: libGTASA's rows 1975:31, 2036:25 and 2096:21 put
 // the multiply and the divide in one column, and RADTODEG's multiply sits at the macro's column at 1994:15 and 2052:15
 // (its divide is in a merged tail) (was written out, `x * PI / 180.0f` and `x * 180.0f / PI`)
@@ -97,6 +92,9 @@ Int8 CRunningScript::ProcessCommands300To399(Int32 CurrCommand)
         CCarGenerator *CurrCarGen;
 
         CollectParameters(2);
+        // -1 from a CREATE_CAR_GENERATOR that failed: PC switched generator 65535 (#4427, see CreateCarGenerator)
+        if (ScriptParams[0] < 0)
+            return 0;
         CurrCarGen = CTheCarGenerators::GetCarGenerator(ScriptParams[0]);
         if (ScriptParams[1] == 0)
             CurrCarGen->SwitchOff();
@@ -454,7 +452,7 @@ Int8 CRunningScript::ProcessCommands300To399(Int32 CurrCommand)
         BlipIndex = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CRadar::GetActualBlipArrayIndex(BlipIndex);
         BlipIndex = CRadar::SetEntityBlip(BLIPTYPE_CAR, ScriptParams[0], 0, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
         return 0;
@@ -463,7 +461,7 @@ Int8 CRunningScript::ProcessCommands300To399(Int32 CurrCommand)
         BlipIndex = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CRadar::GetActualBlipArrayIndex(BlipIndex);
         BlipIndex = CRadar::SetEntityBlip(BLIPTYPE_CHAR, ScriptParams[0], 1, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
         return 0;
@@ -472,7 +470,7 @@ Int8 CRunningScript::ProcessCommands300To399(Int32 CurrCommand)
         BlipIndex = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CRadar::GetActualBlipArrayIndex(BlipIndex);
         BlipIndex = CRadar::SetEntityBlip(BLIPTYPE_OBJECT, ScriptParams[0], 6, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
         return 0;
@@ -488,7 +486,7 @@ Int8 CRunningScript::ProcessCommands300To399(Int32 CurrCommand)
         BlipIndex = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CRadar::GetActualBlipArrayIndex(BlipIndex);
         BlipIndex = CRadar::SetCoordBlip(BLIPTYPE_COORDS, CVector(NewX, NewY, NewZ), 5, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
         return 0;
@@ -598,13 +596,7 @@ Int8 CRunningScript::ProcessCommands400To499(Int32 CurrCommand)
         if (ScriptParams[1])
             pPlayer->MakePlayerSafe(false, 10.0f);
         else
-        {
-            // the mission intro turns the controls off while the player is still
-            // on the marker: keep that spot for the port's mission retry
-            if (ScriptParams[0] == CWorld::PlayerInFocus)
-                PortMissionNoteMarker();
             pPlayer->MakePlayerSafe(true, 10.0f);
-        }
         return 0;
     case COMMAND_FORCE_WEATHER:
         CollectParameters(1);

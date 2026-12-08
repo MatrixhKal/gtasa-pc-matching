@@ -442,6 +442,7 @@ enum eClimbHeights
 #define CLIMB_TARGET_NEAR_DIST_SQR 0.1f  // real name unknown
 #define CLIMB_TARGET_APPROACH_FRAC 0.25f  // real name unknown
 #define CLIMB_TARGET_MAX_SPEED 0.2f  // real name unknown
+#define CLIMB_HOLD_TIME_STEP 2.0f  // PC's 25 fps frame in time steps (#4956)
 #define CLIMB_GET_TO_POS_TIMEOUT 1000  // real name unknown
 #define CLIMB_IDLE_GET_TO_POS_TIMEOUT 500  // real name unknown
 #define CLIMB_INVALID_PUSH_FORCE 0.1f  // real name unknown

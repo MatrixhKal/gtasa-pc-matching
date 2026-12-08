@@ -65,7 +65,7 @@
 #include "../Weapons/WeaponInfo.h"
 #include "../Core/Renderer.h"
 
-// The DirectX 9.0b SDK's headers (#3339's way to deps). The original's file has d3d9.h's 17 IIDs and ddraw.h's 16
+// The DirectX headers (the Windows SDK's, D3DX's from its NuGet package). The original's file has d3d9.h's 17 IIDs and ddraw.h's 16
 // GUIDs, as <initguid.h> makes them (selectany), ahead of its MAX_HORIZ_MOUSE_ACCEL (859814): 859604-859814, ddraw.h's
 // IID_IDirectDrawGammaControl first and d3d9.h's IID_IDirect3D9 last, cl's reverse definition order, so d3d9.h comes in
 // first. Nothing reads them. After the game's headers, as the precompiled header writes the file's data last defined
@@ -76,8 +76,8 @@
 #ifndef PLATFORM_LINUX // the Linux port defines no DirectX GUIDs (docs/linux-port.md)
 #include <windows.h>
 #include <initguid.h>
-#include "../../../deps/dx90bsdk/sdk/Include/d3d9.h"
-#include "../../../deps/dx90bsdk/sdk/Include/ddraw.h"
+#include <d3d9.h>
+#include <ddraw.h>
 #endif
 
 // Maths.h's DEGTORAD and RADTODEG, which Android's file defines itself: libGTASA puts both of RADTODEG's operations at
@@ -203,13 +203,19 @@ void CGameLogic::Update()
         }
         else if (DistBetweenPlayers > MaxPlayerDistance && nPrintFocusHelpCounter < COOP_FOCUS_HELP_MAX_TIMES)
         {
-            if (OldDistBetweenPlayers <= MaxPlayerDistance && CTimer::GetTimeInMilliseconds() > nPrintFocusHelpTimer)
+            // A fix of PC's own (#4427, wrapA): PC tests only `now > nPrintFocusHelpTimer` here and below, so a time
+            // set before the clock wrapped past 2^32 ms (49.7 days) held the help back for 49.7 days. The clock's
+            // signed difference counts too; PC's own test still holds for its 0
+            if (OldDistBetweenPlayers <= MaxPlayerDistance &&
+                (CTimer::GetTimeInMilliseconds() > nPrintFocusHelpTimer ||
+                 (Int32)(CTimer::GetTimeInMilliseconds() - nPrintFocusHelpTimer) > 0))
             {
                 CHud::SetHelpMessage(TheText.Get("WRN1_2P"), false, false, false);
                 nPrintFocusHelpTimer = CTimer::GetTimeInMilliseconds() + COOP_FOCUS_HELP_FIRST_DELAY;
                 nPrintFocusHelpCounter++;
             }
-            else if (CTimer::GetTimeInMilliseconds() > nPrintFocusHelpTimer)
+            else if (CTimer::GetTimeInMilliseconds() > nPrintFocusHelpTimer ||
+                     (Int32)(CTimer::GetTimeInMilliseconds() - nPrintFocusHelpTimer) > 0)
             {
                 CHud::SetHelpMessage(TheText.Get("WRN2_2P"), false, false, false);
                 nPrintFocusHelpTimer = CTimer::GetTimeInMilliseconds() + COOP_FOCUS_HELP_REPEAT_DELAY;
@@ -478,14 +484,10 @@ void CGameLogic::Update()
 
             CMessages::ClearMessages(false);
             CHud::SetHelpMessage(NULL, true, false, false);
-#if !defined(GTA_FIXES)
-            CCarCtrl::ClearInterestingVehicleList();
-#else
             // Fix from SilentPatch (MIT, by Silent): busted, the player's car goes to the impound. The list of vehicles
             // of interest (the ones the player used) was emptied here, just before ClearExcitingStuffFromArea, which
             // impounds only the vehicles on it, so the player's car was removed and nothing impounded. The list is
             // left to RestorePlayerStuffDuringResurrection, which empties it after
-#endif
             CGarages::CloseHideOutGaragesBeforeSave();
             CWorld::ClearExcitingStuffFromArea(pPlayerInfo->GetPos(), RESTART_CLEAR_AREA_RANGE, true);
 
@@ -990,7 +992,7 @@ void CGameLogic::UpdateSkip()
 
     // after mission first, where Android tests SK_READY_TO_GO first
     if ((SkipState == SK_READY_TO_GO_AFTER_MISSION || SkipState == SK_READY_TO_GO) &&
-        CTimer::GetTimeInMilliseconds() > SkipTimer + SKIP_OFFER_TIME)
+        CTimer::GetTimeInMilliseconds() - SkipTimer > SKIP_OFFER_TIME)  // PC: `now > SkipTimer + SKIP_OFFER_TIME` (#4427)
     {
         SkipState = SK_INACTIVE;
     }
@@ -1012,7 +1014,11 @@ void CGameLogic::UpdateSkip()
         }
         break;
     case SK_FADEOUT:
-        if (CTimer::GetTimeInMilliseconds() > SkipTimer)
+        // A fix of PC's own (#4427, wrapA): PC tests `now > SkipTimer` here and in SK_FADEIN, so a trip skip taken just
+        // before the clock wrapped past 2^32 ms (49.7 days) left the screen black and the controls off for 49.7 days
+        // (or went at once when the sum came out past it). SkipTimer is always a moment ahead: the clock's signed
+        // difference. The offer's test above is the time since SkipTimer, an unsigned difference
+        if ((Int32)(CTimer::GetTimeInMilliseconds() - SkipTimer) > 0)
         {
             float Distance = 0.0f;
             CVector2D Temp;
@@ -1065,7 +1071,7 @@ void CGameLogic::UpdateSkip()
         }
         break;
     case SK_FADEIN:
-        if (CTimer::GetTimeInMilliseconds() > SkipTimer)
+        if ((Int32)(CTimer::GetTimeInMilliseconds() - SkipTimer) > 0)  // PC: `now > SkipTimer` (#4427)
         {
             SkipState = SK_INACTIVE;
             CPad::GetPad(0)->EnableControlsShortCut();

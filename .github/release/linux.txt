@@ -1,0 +1,60 @@
+gtasa-pc for Linux (sa_modern's Linux port)
+==========================================================================
+
+No game files are included but the scripts and the text data files (below). You need your own copy
+of Grand Theft Auto: San Andreas 1.0 for PC: the folder of a Windows install (models/gta3.img,
+data/gta.dat, audio/, movies/ ...).
+
+The game's scripts with fixes are in data/script (main.scm and script.img, compiled from source; the
+release notes list the fixes): copy them into the game folder's data/script, after keeping a copy of
+your own two (data/script/README.txt).
+
+The game's text data files with fixes are in data/, models/effects.fxp, stream.ini and audio/CONFIG
+(the .dat, .ide and .ipl files, handling.cfg and the rest, each the 1.0 file but for the fixes the
+release notes list): copy them into the game folder at the same paths, after keeping a copy of your
+own (data/README-data-files.txt).
+
+Run:
+
+    ./gta_sa --data /path/to/your/GTA San Andreas
+
+(or GTASA_DATA=<folder>, or start it in that folder; the folder is remembered). Saves, gta_sa.set,
+User Tracks, the gallery and settings.ini go in ~/.local/share/gtasa-pc ($XDG_DATA_HOME/gtasa-pc).
+PC's saves load as they are. The renderer (OpenGL ES 2 or Vulkan) is chosen in the selection window
+at every start. It has the fixes of PC's own bugs.
+
+Languages: English and Spanish come with the US release (text/american.gxt and spanish.gxt). For
+French, German and Italian, copy french.gxt, german.gxt and italian.gxt from a European copy's text
+folder into your game's text folder: Options > Language then lists every language whose file is
+there, and the locale (LANG) picks its language at the first start when its file is there (else English).
+The game asks for movies/GTAtitlesGER.mpg on a French or German locale: it plays it when
+it's there (from a European copy), else the US GTAtitles.mpg.
+
+Libraries: built on Ubuntu 24.04 against its packages, which it loads from the system (nothing is
+bundled): SDL2, EGL and GL ES 2 (Mesa or your GPU's driver), the Vulkan loader and shaderc, OpenAL
+Soft, libogg/libvorbisfile and FFmpeg 6 (libavformat60, libavcodec60, libavutil58, libswscale7,
+libswresample4). On Ubuntu 24.04 (for the i386 build, each package with ":i386" after
+`sudo dpkg --add-architecture i386`):
+
+    sudo apt install libsdl2-2.0-0 libegl1 libgles2 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers \
+      libshaderc1 libopenal1 libogg0 libvorbisfile3 libavformat60 libavcodec60 libavutil58 \
+      libswscale7 libswresample4
+
+The i386 build needs the 32-bit (:i386) packages and your GPU's 32-bit driver: a black window or a
+"renderer could not start" message is almost always a missing 32-bit driver. Another distribution
+needs the same libraries with these sonames (`ldd gta_sa` lists what's missing); a different FFmpeg
+major version needs a build from source (README, "Linux port"). `./gta_sa --diagnose` prints a report
+of the system's OpenGL, EGL and Vulkan for an issue.
+
+Debug information: gta_sa has its symbol table but no DWARF; the -debug tarball has gta_sa.debug.
+Unpack both tarballs into the same folder and gdb finds it through the binary's .gnu_debuglink:
+
+    gdb --args ./gta_sa --data /path/to/the/game
+
+For the source lines, check out the release's tag and tell gdb where it is:
+`set substitute-path /__w/sa_modern/sa_modern /path/to/the/checkout`.
+
+gta_sa.symbols.txt lists every function's and variable's address, for a modding framework.
+
+This build is the project's own work under the GNU GPL, version 3 or later (LICENSE.txt). The game,
+its data and RenderWare belong to their owners; this is an unofficial fan project.

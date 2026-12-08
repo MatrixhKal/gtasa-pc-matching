@@ -66,7 +66,10 @@ void CWanted::Update()
         }
     }
 
-    if (CTimer::GetTimeInMilliseconds() > m_TimeOfParole + 20000)
+    // PC: `GetTimeInMilliseconds() > m_TimeOfParole + 20000`, which goes wrong around the clock's wrap at 2^32 ms
+    // (49.7 days, #4427, wrapA): the time since the parole (only ever the clock's time) is the unsigned difference,
+    // the same below the wrap
+    if (CTimer::GetTimeInMilliseconds() - m_TimeOfParole > 20000)
     {
         m_nWantedLevelBeforeParole = 0;
         m_WantedLevelBeforeParole = WANTED_CLEAN;
@@ -425,7 +428,9 @@ void CWanted::UpdateCrimesQ()
     {
         if (CrimesBeingQd[C].CrimeType != CRIME_NONE)
         {
-            if (CTimer::GetTimeInMilliseconds() > CrimesBeingQd[C].TimeOfQing + 500)
+            // PC: `GetTimeInMilliseconds() > TimeOfQing + 500` (and + 10000), wrong near the clock's wrap at 2^32 ms
+            // (#4427, wrapA): the time since it was queued is the unsigned difference, the same below the wrap
+            if (CTimer::GetTimeInMilliseconds() - CrimesBeingQd[C].TimeOfQing > 500)
             {
                 if (!CrimesBeingQd[C].bAlreadyReported)
                 {
@@ -435,7 +440,7 @@ void CWanted::UpdateCrimesQ()
                 }
             }
 
-            if (CTimer::GetTimeInMilliseconds() > CrimesBeingQd[C].TimeOfQing + 10000)
+            if (CTimer::GetTimeInMilliseconds() - CrimesBeingQd[C].TimeOfQing > 10000)
             {
                 CrimesBeingQd[C].CrimeType = CRIME_NONE;
             }

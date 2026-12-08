@@ -15,6 +15,10 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (851360-851400, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the limbs' and the slope's angles, named in
+// place as their statics' first values (DEGTORAD(45.0f) and the like), the 0.01 under which a slope or roll counts as
+// none and the 0.9 blend past which a limb counts as at its target
+
 LimbMovementInfo CPedIK::ms_headInfo = {DEGTORAD(90.0f), DEGTORAD(-90.0f), DEGTORAD(15.0f),
                                         DEGTORAD(45.0f), DEGTORAD(-45.0f), DEGTORAD(8.0f)};
 LimbMovementInfo CPedIK::ms_headRestoreInfo = {DEGTORAD(90.0f), DEGTORAD(-90.0f), DEGTORAD(10.0f),

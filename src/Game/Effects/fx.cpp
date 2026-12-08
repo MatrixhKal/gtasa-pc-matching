@@ -424,14 +424,14 @@ void Fx_c::AddWheelSpray(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, boo
     {
         if (distSqr > FX_WHEEL_FAR_DIST * FX_WHEEL_FAR_DIST)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
         }
         else if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
@@ -467,12 +467,10 @@ void Fx_c::AddWheelSpray(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, boo
             RwV3d vel = pVeh->m_vecMoveSpeed * CGeneral::GetRandomNumberInRange(30.0f - variance, 30.0f + variance);
 
             float particlesPerMeter = 1.0f;
-            CVector moveVec = pVeh->m_vecMoveSpeed * CTimer::GetTimeStep();
-            float vehSpeed = moveVec.Magnitude();
-            // a macro clamp (#2808): libGTASA has the conversion and the integer clamp on one row, 876:25, the
-            // initialiser's first column, which r15c gives MAX() but not Android's two statements or a written-out
-            // ternary; MAX((int32)..., 1) is 9 bytes off here
-            int32 numParticles = MAX(1, (int32)(vehSpeed * particlesPerMeter));
+            // A fix of PC's own frame-rate dependence (#4956): PC adds particlesPerMeter of this frame's travel, at
+            // least one a frame, so below 25 m/s at 25 fps it's one a frame, as many a second as there are frames.
+            // Here it's PC's count for a 25 fps frame, shared out by the game clock
+            int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
             for (int32 i = 0; i < numParticles; i++)
             {
@@ -488,6 +486,9 @@ void Fx_c::AddWheelSpray(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, boo
         }
     }
 }
+
+// grass, gravel and mud thrown up by a wheel, a 25 fps frame (#4956): PC's 3 a frame
+#define WHEEL_DIRT_PARTICLES_PER_FRAME 3
 
 void Fx_c::AddWheelGrass(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, float lightMult)
 {
@@ -505,14 +506,14 @@ void Fx_c::AddWheelGrass(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, flo
     {
         if (distSqr > FX_WHEEL_FAR_DIST * FX_WHEEL_FAR_DIST)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
         }
         else if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
@@ -520,7 +521,9 @@ void Fx_c::AddWheelGrass(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, flo
 
         FxPrtMult_c fxMults(0.03f, 0.09f, 0.03f, 1.0f, 0.0f, 0.0f, 0.05f);
 
-        for (int32 i = 0; i < 3; i++)
+        // A fix of PC's own frame-rate dependence (#4956): three a frame, as many a second as there are frames
+        int32 numParticles = FxParticlesThisFrame(WHEEL_DIRT_PARTICLES_PER_FRAME, pVeh);
+        for (int32 i = 0; i < numParticles; i++)
         {
             fxMults.m_size = CGeneral::GetRandomNumberInRange(0.03f, 0.06f);
 
@@ -555,14 +558,14 @@ void Fx_c::AddWheelGravel(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, fl
     {
         if (distSqr > FX_WHEEL_FAR_DIST * FX_WHEEL_FAR_DIST)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
         }
         else if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
@@ -570,7 +573,9 @@ void Fx_c::AddWheelGravel(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, fl
 
         FxPrtMult_c fxMults(0.25f, 0.25f, 0.25f, 1.0f, 0.0f, 0.0f, 0.05f);
 
-        for (int32 i = 0; i < 3; i++)
+        // A fix of PC's own frame-rate dependence (#4956): three a frame, as many a second as there are frames
+        int32 numParticles = FxParticlesThisFrame(WHEEL_DIRT_PARTICLES_PER_FRAME, pVeh);
+        for (int32 i = 0; i < numParticles; i++)
         {
             fxMults.m_size = CGeneral::GetRandomNumberInRange(0.03f, 0.06f);
 
@@ -605,14 +610,14 @@ void Fx_c::AddWheelMud(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, float
     {
         if (distSqr > FX_WHEEL_FAR_DIST * FX_WHEEL_FAR_DIST)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
         }
         else if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
@@ -620,7 +625,9 @@ void Fx_c::AddWheelMud(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, float
 
         FxPrtMult_c fxMults(0.25f, 0.12f, 0.06f, 1.0f, 0.0f, 0.0f, 0.05f);
 
-        for (int32 i = 0; i < 3; i++)
+        // A fix of PC's own frame-rate dependence (#4956): three a frame, as many a second as there are frames
+        int32 numParticles = FxParticlesThisFrame(WHEEL_DIRT_PARTICLES_PER_FRAME, pVeh);
+        for (int32 i = 0; i < numParticles; i++)
         {
             fxMults.m_size = CGeneral::GetRandomNumberInRange(0.03f, 0.06f);
 
@@ -650,14 +657,14 @@ void Fx_c::AddWheelSand(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
     {
         if (GetFxQuality() >= FX_QUALITY_MEDIUM)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
 
             if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
             {
-                if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+                if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
                 {
                     return;
                 }
@@ -665,14 +672,14 @@ void Fx_c::AddWheelSand(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         }
         else if (GetFxQuality() == FX_QUALITY_LOW)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
 
             if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
             {
-                if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 7)
+                if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 7)
                 {
                     return;
                 }
@@ -713,8 +720,9 @@ void Fx_c::AddWheelSand(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         }
 
         CVector moveVec = pVeh->m_vecMoveSpeed * CTimer::GetTimeStep();
-        float vehSpeed = moveVec.Magnitude();
-        int32 numParticles = MAX(1, (int32)(particlesPerMeter * vehSpeed));
+        // A fix of PC's own frame-rate dependence (#4956): as AddWheelSpray's, PC's count for a 25 fps frame's travel
+        // shared out by the game clock, where PC's was at least one a frame
+        int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
         for (int32 i = 0; i < numParticles; i++)
         {
@@ -741,14 +749,14 @@ void Fx_c::AddWheelDust(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
     {
         if (GetFxQuality() >= FX_QUALITY_MEDIUM)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 1)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 1)
             {
                 return;
             }
 
             if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
             {
-                if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+                if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
                 {
                     return;
                 }
@@ -756,14 +764,14 @@ void Fx_c::AddWheelDust(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         }
         else if (GetFxQuality() == FX_QUALITY_LOW)
         {
-            if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 3)
+            if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 3)
             {
                 return;
             }
 
             if (distSqr > FX_WHEEL_NEAR_DIST * FX_WHEEL_NEAR_DIST || pPlayerVehicle == NULL)
             {
-                if ((CTimer::m_FrameCounter + pVeh->GetModelIndex()) & 7)
+                if ((FX_FRAME_COUNTER + pVeh->GetModelIndex()) & 7)
                 {
                     return;
                 }
@@ -804,8 +812,9 @@ void Fx_c::AddWheelDust(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         }
 
         CVector moveVec = pVeh->m_vecMoveSpeed * CTimer::GetTimeStep();
-        float vehSpeed = moveVec.Magnitude();
-        int32 numParticles = MAX(1, (int32)(particlesPerMeter * vehSpeed));
+        // A fix of PC's own frame-rate dependence (#4956): as AddWheelSpray's, PC's count for a 25 fps frame's travel
+        // shared out by the game clock, where PC's was at least one a frame
+        int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
         for (int32 i = 0; i < numParticles; i++)
         {
@@ -994,6 +1003,37 @@ void Fx_c::SetFxQuality(FxQuality_e fxQuality)
 FxQuality_e Fx_c::GetFxQuality()
 {
     return m_fxQuality;
+}
+
+// this frame's share of PC's countPerFrame a 25 fps frame (fx.h, #4956): one particle each time the game clock passes
+// a step of FX_FRAME_MS / countPerFrame, so a 40 ms frame gets countPerFrame, as PC at 25 fps, and the count a second
+// stays 25 fps's at every rate (a 4 ms frame gets one on every tenth frame or so). The steps are offset by pOwner, so
+// emitters don't all add theirs on the same frame
+int32 FxParticlesThisFrame(int32 countPerFrame, const void *pOwner)
+{
+    // (#4427, wrapA) Counted from the previous time's place in its FX_FRAME_MS step and the frame's signed time, the
+    // same count: the two times' own products differed by about countPerFrame * 2^32 / 40 on the frame the clock
+    // wrapped at 2^32 ms (49.7 days, which a save carries on), and as an int32 that could be about 100 million
+    // particles, a frozen frame
+    UInt32 offset = (UInt32)(((u_native)pOwner >> 4) % FX_FRAME_MS);
+    Int64 phase = (CTimer::GetPreviousTimeInMilliseconds() + offset) % FX_FRAME_MS;
+    Int64 elapsed = (Int32)(CTimer::GetTimeInMilliseconds() - CTimer::GetPreviousTimeInMilliseconds());
+    return (int32)((phase + elapsed) * countPerFrame / FX_FRAME_MS - phase * countPerFrame / FX_FRAME_MS);
+}
+
+// the frame counter as it would be at 25 fps (#4956): the 25 fps frames of the game clock. The emitters' tests of one
+// frame in two, four or eight (PC's CTimer::m_FrameCounter + the model) thin them out by so many frames, more of them
+// a second at a high frame rate, and at a steady rate they'd catch FxParticlesThisFrame's frames always or never
+uint32 FxFrameCounter()
+{
+    return CTimer::GetTimeInMilliseconds() / FX_FRAME_MS;
+}
+
+// this frame's share of PC's particlesPerMeter along a frame's travel, at least one a frame (#4956): PC's count for a
+// 25 fps frame's travel (FX_FRAME_TIME_STEP of moveSpeed), shared out as above
+int32 FxParticlesThisFrameAlong(float particlesPerMeter, const CVector &moveSpeed, const void *pOwner)
+{
+    return FxParticlesThisFrame(MAX(1, (int32)(particlesPerMeter * moveSpeed.Magnitude() * FX_FRAME_TIME_STEP)), pOwner);
 }
 
 void Fx_c::InitEntitySystems()

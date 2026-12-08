@@ -11,6 +11,9 @@
 #include "../Pipes/CustomBuildingRenderer.h"
 #include "../RwStuff/TxdStore.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: a triangle's 180 degrees, the brightness' 0.6f
+// and 0.4f over the day and night balance, and the debug text's 128 bytes
+
 FxManager_c g_fxMan;
 
 FxManager_c::FxManager_c()
@@ -297,6 +300,21 @@ void FxManager_c::DestroyAllFxSystems()
         DestroyFxSystem(fxSysPtr);
 
         fxSysPtr = nextPtr;
+    }
+}
+
+// A memory-safety fix of PC's own code (#4427, found by the sanitizer run): a system attached to a bone
+// (AttachToBone: a gang member's exhale, a script's ATTACH_FX_SYSTEM_TO_CHAR_BONE) keeps a pointer into the
+// clump's bone matrices, and one made on an entity (a car's explosion) into its frame's matrix, and PC goes on
+// reading them after the entity's model is destroyed. Before those matrices are freed, each system attached to
+// one of them takes its own copy, as the owners of attached systems do (CopyParentMatrix)
+void FxManager_c::DetachFromMatrices(RwMatrix *matrices, int32 numMatrices)
+{
+    for (FxSystem_c *fxSysPtr = (FxSystem_c *)m_fxSystemList.GetHead(); fxSysPtr;
+         fxSysPtr = (FxSystem_c *)m_fxSystemList.GetNext(fxSysPtr))
+    {
+        if (fxSysPtr->m_parentMat >= matrices && fxSysPtr->m_parentMat < matrices + numMatrices)
+            fxSysPtr->CopyParentMatrix();
     }
 }
 

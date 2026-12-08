@@ -45,6 +45,10 @@
 #include "../Core/ModelIds.h"
 #include "../Peds/Gangs.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the zone's flashing red (255, alpha 160) and
+// the gangs' blip colours, full alpha (CRGBA components, as the earlier passes left them), CreateAttackWave's
+// ferocities 0 to 5, each with its two weapons, and the defenders' four weapons by Enemy % GANGWAR_DEFEND_NUM_WEAPONS
+
 // Android's definitions, in Android's order. The original's .bss (96ab28-96abd4) is the plain ones reversed, then
 // bGangWarsActive, bTrainingMission, bPlayerIsCloseby, bCanTriggerGangWarWhenOnAMission, NumSpecificZones, RadarBlip,
 // TerritoryUnderControlPercentage and bIsPlayerOnAMission in this order, the way cl lays out globals with an
@@ -266,7 +270,11 @@ void CGangWars::Update()
         }
         break;
     case GW_CLEARINGSTREETS:
-        if (CTimer::GetTimeInMilliseconds() > TimeStarted + GANGWAR_WAVE_DELAY)
+        // A fix of PC's own (#4427, wrapA): PC tests `now > TimeStarted + GANGWAR_WAVE_DELAY`. TimeStarted is saved,
+        // and the clock wraps to 0 after 2^32 ms (49.7 days) or starts again from 1 when a save's is over 4140000000
+        // (savegame_overlay.cpp), so a war waiting then stalled for 49.7 days (or the next wave came at once when the
+        // sum came out past the wrap). The time since TimeStarted, an unsigned difference, is PC's answer otherwise
+        if (CTimer::GetTimeInMilliseconds() - TimeStarted > GANGWAR_WAVE_DELAY)
         {
             if (CreateAttackWave(MAX(0, WarFerocity), 0))
             {
@@ -295,7 +303,8 @@ void CGangWars::Update()
         }
         break;
     case GW_WAIT_FOR_WAVE2:
-        if (CTimer::GetTimeInMilliseconds() > TimeStarted + GANGWAR_WAVE_DELAY)
+        // PC: `now > TimeStarted + GANGWAR_WAVE_DELAY`, as above (#4427)
+        if (CTimer::GetTimeInMilliseconds() - TimeStarted > GANGWAR_WAVE_DELAY)
         {
             if (CreateAttackWave(MAX(0, WarFerocity + 1), 1))
             {
@@ -324,7 +333,8 @@ void CGangWars::Update()
         }
         break;
     case GW_WAIT_FOR_WAVE3:
-        if (CTimer::GetTimeInMilliseconds() > TimeStarted + GANGWAR_WAVE_DELAY)
+        // PC: `now > TimeStarted + GANGWAR_WAVE_DELAY`, as above (#4427)
+        if (CTimer::GetTimeInMilliseconds() - TimeStarted > GANGWAR_WAVE_DELAY)
         {
             if (CreateAttackWave(MAX(0, WarFerocity + 2), 2))
             {
@@ -1158,13 +1168,9 @@ Int32 CGangWars::ReleasePedsInAttackWave(bool bKillAllBlips, const bool bMakePed
             }
 
             // bKillAllBlips first, where Android tests pPed first
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): the player's own group keeps its blips when a gang war ends. PC
             // clears the blip of every ped flagged to lose it on death, and recruited gang members are flagged so too
             if (bKillAllBlips && pPed && pPed->m_nPedFlags.bClearRadarBlipOnDeath && !CPedGroups::IsInPlayersGroup(pPed))
-#else
-            if (bKillAllBlips && pPed && pPed->m_nPedFlags.bClearRadarBlipOnDeath)
-#endif
             {
                 CRadar::ClearBlipForEntity(BLIPTYPE_CHAR, CPools::GetPedPool().GetIndex(pPed));
                 pPed->m_nPedFlags.bClearRadarBlipOnDeath = false;
@@ -1475,7 +1481,6 @@ void CGangWars::SetSpecificZoneToTriggerGangWar(Int32 Zone)
     CTheZones::FillZonesWithGangColours(false);
 }
 
-#if defined(GTA_FIXES)
 void CGangWars::CheerVictory()
 {
     CPed *pPed = NULL;
@@ -1514,39 +1519,3 @@ void CGangWars::CheerVictory()
             pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_TEMPLE, 0, 1.0f, false, false, false);
     }
 }
-#else
-void CGangWars::CheerVictory()
-{
-    CPed *pPed = NULL;
-
-    CPedGroups::ms_groups[FindPlayerPed()->GetPlayerData()->m_PlayerGroup].FindDistanceToNearestMember(&pPed);
-
-    if (pPed)
-    {
-        if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "CHC"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_LAS_COLINAS, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "LFL"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_LOS_FLORES, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "EBE"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_EAST_BEACH, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "ELS"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_EAST_LS, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "JEF"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_JEFFERSON, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "GLN"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_GLEN_PARK, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "IWD"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_IDLEWOOD, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "GAN"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_GANTON, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "LMEX"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_LITTLE_MEXICO, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "LIND"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_WILLOWFIELD, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "PLS"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_PLAYA_DEL_SEVILLE, 0, 1.0f, false, false, false);
-        else if (!strcasecmp((char *)&pZoneToFightOver->InfoLabel, "SUN"))
-            pPed->Say(CONTEXT_GLOBAL_TAKE_TURF_TEMPLE, 0, 1.0f, false, false, false);
-    }
-}
-#endif

@@ -309,16 +309,10 @@
     <ClCompile Include="..\..\src\Game\Audio\AEWeatherAudioEntity.cpp">
       <Filter>src\Game\Audio</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\Game\Audio\AEWMADecoder.cpp">
-      <Filter>src\Game\Audio</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\AudioEngine.cpp">
       <Filter>src\Game\Audio</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\AudioEngineInit_overlay.cpp">
-      <Filter>src\Game\Audio</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\src\Game\Audio\AudioFileQT.cpp">
       <Filter>src\Game\Audio</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\audiozones.cpp">
@@ -2469,50 +2463,5 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\pch\precompiled_anim.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_c.c">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_empty.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_entryexits.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_maths.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_mfirst.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_mtimer.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_placeable.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_script.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_short.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_streaming.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_game.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <ClCompile Include="..\pch\precompiled_vtimer.cpp">
-      <Filter>ide\pch</Filter>
-    </ClCompile>
-    <MASM Include="..\..\asm\text\00401000_MD5Init.asm">
-      <Filter>asm\text</Filter>
-    </MASM>
-    <MASM Include="..\..\asm\text_ha\00c9e000_unk_c9e000.asm">
-      <Filter>asm\text_ha</Filter>
-    </MASM>
   </ItemGroup>
 </Project>

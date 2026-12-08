@@ -42,11 +42,14 @@ float CAEAudioHardware::GetEffectsMasterScalingFactor() { return 1.0f; }
 float CAEAudioHardware::GetMusicMasterScalingFactor() { return 1.0f; }
 void CAEAudioHardware::DisableEffectsLoading() {}
 void CAEAudioHardware::EnableEffectsLoading() {}
-void CAEAudioHardware::GetChannelPlayTimes(Int16, Int16 *pPlayTimes)
+void CAEAudioHardware::GetChannelPlayTimes(Int16 ClientHandle, Int16 *pPlayTimes)
 {
-    // a client's channels are idle: -1, as a stopped channel reports
-    if (pPlayTimes)
-        *pPlayTimes = -1;
+    // every one of the client's channels is idle: -1, as a stopped channel reports. All of them, not only the first:
+    // the sound manager's array (CAESoundManager::m_ChannelPosition, a new Int16[] never cleared) is read for each
+    // channel it holds, so an entry left alone gave its sound a play time from the heap's old contents
+    if (pPlayTimes && ClientHandle >= 0)
+        for (int i = 0; i < m_ClientChannelAllocationList[ClientHandle]; i++)
+            pPlayTimes[i] = -1;
 }
 void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
 {

@@ -910,7 +910,7 @@ void *_rpClumpClose(void *instance, RwInt32 offset, RwInt32 size)
 /* The free lists and their parameters beside their setters, where libGTASA's DWARF declares them (decl_lines
    1662-1694). rpworld.lib's baclump.obj lists initialised statics up front whatever their place, so it doesn't
    place them */
-RwInt32 _rpAtomicFreeListBlockSize = 128; /* a free list's default block size */
+RwInt32 _rpAtomicFreeListBlockSize = 128; /* a free list's default block size (#4452) */
 RwInt32 _rpAtomicFreeListPreallocBlocks = 1;
 static RwFreeList _rpAtomicFreeList;
 
@@ -920,7 +920,7 @@ void RpAtomicSetFreeListCreateParams(RwInt32 blockSize, RwInt32 numBlocksToPreal
     _rpAtomicFreeListPreallocBlocks = numBlocksToPrealloc;
 }
 
-RwInt32 _rpClumpFreeListBlockSize = 128; /* a free list's default block size */
+RwInt32 _rpClumpFreeListBlockSize = 128; /* a free list's default block size (#4452) */
 RwInt32 _rpClumpFreeListPreallocBlocks = 1;
 static RwFreeList _rpClumpFreeList;
 

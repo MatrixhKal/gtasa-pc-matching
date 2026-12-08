@@ -24,6 +24,10 @@ std::vector<const CTask *> CPedAttractor::ms_tasks;
 // None is spelt `inline`: libGTASA exports each as a strong symbol (T) and Android defines them plainly, and cl 13's
 // /O2 (/Ob2) expands them where the original does either way, with the same copies at the same places (#3750).
 
+// The numbers left bare in this file (#4452) are Android's literals too: the stand stills' 8.0f blend delta and their
+// 2000 ms a slot stagger, and the shelter's five places round it (GetDisplacement). Named since: the walks to the
+// attractor (Ped.h's PEDMOVE_WALK)
+
 // AbortPedTasks has its body, and its out-of-line copy is with Ped.cpp's (5e95b0)
 void CPedTaskPair::Flush()
 {
@@ -286,7 +290,7 @@ bool CPedAttractor::BroadcastArrival(CPed *pPed)
             ComputeAttractHeading(iSlot, fHeading);
             float fTime;
             ComputeAttractTime(iSlot, false, fTime);
-            SetTaskForPed(p, new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, 4));
+            SetTaskForPed(p, new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, PEDMOVE_WALK));
         }
     }
 
@@ -369,7 +373,8 @@ bool CPedAttractor::BroadcastDeparture(CPed *pLeavingPed)
         ComputeAttractTime(iSlot, true, fTime);
         CTaskComplexSequence *pTaskSeq = new CTaskComplexSequence;
         pTaskSeq->AddTask(new CTaskSimpleStandStill(2000 * i, false, false, 8.0f));
-        pTaskSeq->AddTask(new CTaskComplexGoToAttractor(this, vAttractPos, fAttractHeading, fTime, iSlot, 4));
+        pTaskSeq->AddTask(
+            new CTaskComplexGoToAttractor(this, vAttractPos, fAttractHeading, fTime, iSlot, PEDMOVE_WALK));
         SetTaskForPed(pArrivedPed, pTaskSeq);
     }
 
@@ -398,7 +403,7 @@ bool CPedAttractor::BroadcastDeparture(CPed *pLeavingPed)
             ComputeAttractHeading(iSlot, fHeading);
             float fTime;
             ComputeAttractTime(iSlot, false, fTime);
-            SetTaskForPed(pAttractPed, new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, 4));
+            SetTaskForPed(pAttractPed, new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, PEDMOVE_WALK));
         }
     }
 
@@ -551,7 +556,7 @@ bool CPedShelterAttractor::BroadcastDeparture(CPed *pLeavingPed)
             float fHeading;
             ComputeAttractHeading(iSlot, fHeading);
             float fTime = m_fAchieveQueueTime;
-            CTask *pTask = new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, 4);
+            CTask *pTask = new CTaskComplexGoToAttractor(this, vPos, fHeading, fTime, iSlot, PEDMOVE_WALK);
             SetTaskForPed(pAttractPed, pTask);
         }
     }

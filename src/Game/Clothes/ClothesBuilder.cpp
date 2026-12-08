@@ -321,6 +321,31 @@ int32 CClothesBuilder::RequestTexture(uint32 key)
     return txd;
 }
 
+// Ours (#4427, saveA): RequestGeometry and RequestTexture look each key up in player.img's directory and request what
+// FindItem left in posn and size even when it found nothing, so a key from a broken or edited save streamed garbage
+// and BlendGeometry crashed on a clump with no atomics. A save's clothes are loaded only when every key is there.
+// The directory is read here as CreateSkinnedClump reads it, since a load can come before the player is dressed
+bool CClothesBuilder::AreClothesKeysInImage(CPedClothesDesc &clothesDesc)
+{
+    uint32 posn, size;
+
+    LoadCdDirectory();
+
+    for (int32 i = 0; i < CLOTHES_MAX_MODELS; i++)
+    {
+        uint32 key = clothesDesc.GetModel(i);
+        if (key && !gPlayerImageDir.FindItem(CKeyGen::AppendStringToKey(key, ".DFF"), posn, size))
+            return false;
+    }
+    for (int32 i = 0; i < CLOTHES_MAX_TEXTURES; i++)
+    {
+        uint32 key = clothesDesc.GetTexture(i);
+        if (key && !gPlayerImageDir.FindItem(CKeyGen::AppendStringToKey(key, ".TXD"), posn, size))
+            return false;
+    }
+    return true;
+}
+
 // a file static, so cl gives it its own calling convention: the arguments arrive in eax, ebx, esi and edi
 static void WorkOutRatios(CPedClothesDesc &clothesDesc, float &normal, float &fatness, float &strength)
 {

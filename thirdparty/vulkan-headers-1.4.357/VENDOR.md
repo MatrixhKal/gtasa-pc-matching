@@ -1,10 +1,10 @@
 # Vulkan-Headers 1.4.357 (vendored)
 
-The clang-built Windows exe's Vulkan renderer (`tools/modern.py --link`, `tools/modernrender.py`: RWMBR's rq/vulkan
-backend on a `VK_KHR_win32_surface`, #4724) compiles against these headers, and `tools/modernrender.py` writes
+The Windows exes' Vulkan renderer (`tools/windows.py`, `tools/windowsrender.py`: RWMBR's rq/vulkan
+backend on a `VK_KHR_win32_surface`, #4724) compiles against these headers, and `tools/windowsrender.py` writes
 `vk_win32.cpp` from `vulkan_core.h` and `vulkan_win32.h`. On Windows only LunarG's Vulkan SDK has them otherwise:
 with these committed, a machine without the SDK builds the Vulkan renderer from a SPIR-V table made elsewhere
-(`GTASA_VULKAN_SPIRV_TABLE`, `tools/vkspirv.py`), as the SDK's other part is glslc. They're `modernrender.py`'s
+(`GTASA_VULKAN_SPIRV_TABLE`, `tools/vkspirv.py`), as the SDK's other part is glslc. They're `windowsrender.py`'s
 default; `GTASA_RENDER_INCLUDE` still overrides them. Nothing of them is in the matching builds, and the Linux port
 takes its system's (the same version, nixpkgs' `vulkan-headers` 1.4.357) instead. See `docs/third-party.md`.
 

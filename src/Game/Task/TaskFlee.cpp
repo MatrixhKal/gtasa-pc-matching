@@ -20,6 +20,10 @@
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponInfo.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the anims' and stand stills' 8.0f and 4.0f
+// blend deltas, the scream's 0.1f volume, the look back's roll out of 100 (FLEE_LOOK_BACK_CHANCE in it) and the stand
+// still's random 0-50 ms
+
 CTaskComplexWanderFlee::CTaskComplexWanderFlee(const int iMoveState, const UINT8 iDir)
     : CTaskComplexWander(iMoveState, iDir, false, CTaskComplexWander::ms_fTargetRadius)
 {

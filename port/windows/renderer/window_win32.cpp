@@ -67,7 +67,8 @@ int(WINAPI *choosePixelFormat)(HDC, const PIXELFORMATDESCRIPTOR *);
 BOOL(WINAPI *setPixelFormat)(HDC, int, const PIXELFORMATDESCRIPTOR *);
 BOOL(WINAPI *swapBuffers)(HDC);
 BOOL(WINAPI *swapInterval)(int);  // WGL_EXT_swap_control's
-int interval = -1;
+bool adaptive;                     // WGL_EXT_swap_control_tear's interval of -1 is there
+int interval = 2;                  // none set yet
 
 template <typename Function>
 bool Find(Function &function, HMODULE module, const char *name)
@@ -505,6 +506,9 @@ bool PortWindowCreateGLContext()
         return false;
     }
     swapInterval = (BOOL(WINAPI *)(int))getProcAddress("wglSwapIntervalEXT");
+    const char *(WINAPI * extensions)() = (const char *(WINAPI *)())getProcAddress("wglGetExtensionsStringEXT");
+    const char *names = extensions ? extensions() : NULL;
+    adaptive = names && strstr(names, "WGL_EXT_swap_control_tear") != NULL;
     if (getenv("GTASA_PORT_TRACE"))
         fprintf(stderr, "renderer: WGL context, OpenGL %s\n", version);
     return true;
@@ -527,11 +531,17 @@ void *PortWindowGLGetProcAddress(const char *name)
     return function;
 }
 
+// the flip's vsync, as SDL2's swap on Linux (window_sdl2.cpp's PortWindowSwap, #4654): adaptive (-1) where the driver
+// has WGL_EXT_swap_control_tear, else every refresh (1); 0 without it. Under GTA_FIXES the flip in play always has it
+// (osw.cpp's PlayFlipFlags): GL has no mailbox present, so a frame limit above the refresh is capped there
 void PortWindowSwap(bool vsync)
 {
-    if (swapInterval && interval != (vsync ? 1 : 0)) {
-        interval = vsync ? 1 : 0;
-        swapInterval(interval);
+    int wanted = vsync ? (adaptive ? -1 : 1) : 0;
+    if (swapInterval && interval != wanted) {
+        interval = wanted;
+        BOOL set = swapInterval(interval);
+        if (getenv("GTASA_PORT_TRACE"))
+            fprintf(stderr, "renderer: swap interval %d%s\n", interval, set ? "" : " (failed)");
     }
     swapBuffers(deviceContext);
 }

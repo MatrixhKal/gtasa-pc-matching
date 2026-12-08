@@ -16,7 +16,8 @@ UInt32 CHudColours::GetIntColour(uint8 colour_id)
            ((value[colour_id].blue << 8) | 0xff);
 }
 
-// each HUD colour's red, green, blue and alpha: data, as Android has it
+// each HUD colour's red, green, blue and alpha: data, as Android has it. They and GetIntColour's shifts and 0xff are
+// the numbers left bare in this file (#4452)
 CHudColours::CHudColours()
 {
     SetRGBAValue(HUD_COLOUR_RED, 180, 25, 29, 255);

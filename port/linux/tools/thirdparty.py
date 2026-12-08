@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The game's third-party libraries (libjpeg 6b, zlib 1.1.3, libpng 1.0.12) as the Linux port compiles them: each
-folder of thirdparty/ with the game's patches and headers applied, the files the matching build compiles
+folder of thirdparty/ with the game's patches and headers applied, the files the Windows exe compiles too
 (tools/libsource.py's files(): the checked-in copies of thirdparty/prepared/ for libjpeg and libpng), written out to
 OUT/<folder>/. libpng's pngrwreal.h (MSVC inline asm) is the port's own
 (port/linux/thirdparty/pngrwreal.h). CMakeLists.txt runs it at configure time.
@@ -22,7 +22,7 @@ PORT_FILES = {"libpng-1.0.12": ["pngrwreal.h"]}
 def main():
     out = sys.argv[1]
     for folder, library in LIBRARIES.items():
-        files = libsource.files({"path": "thirdparty/" + folder, "library": library})
+        files = libsource.files(library)
         for name in PORT_FILES.get(folder, []):
             with open(os.path.join(HERE, "..", "thirdparty", name), "rb") as f:
                 files[name] = f.read()

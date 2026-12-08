@@ -30,8 +30,28 @@ struct _rwD3D9NativeRaster
     RwUInt8 depth;
     RwUInt8 numMipLevels;
     RwUInt8 type; /* RwRasterType */
-    RwUInt8 flags; /* 1: alpha, 2: a cube texture, 4: automatic mip levels, 8: compressed */
+    RwUInt8 flags; /* D3D9NATIVERASTER* */
 };
+
+/* _rwD3D9NativeRaster's flags: the raster has alpha, is a cube texture, has automatic mip levels, is compressed (DXT) */
+#define D3D9NATIVERASTERALPHA 0x01 /* real name unknown */
+#define D3D9NATIVERASTERCUBE 0x02 /* real name unknown */
+#define D3D9NATIVERASTERAUTOMIPMAP 0x04 /* real name unknown */
+#define D3D9NATIVERASTERCOMPRESSED 0x08 /* real name unknown */
+
+/* The palette after the raster's header in the stream: 32 entries for a 4-bit palette, 256 for an 8-bit one */
+#define D3D9NATIVEPAL4ENTRIES 32 /* real name unknown */
+#define D3D9NATIVEPAL8ENTRIES 256 /* real name unknown */
+
+/* A cube texture's faces, D3DCUBEMAP_FACE_POSITIVE_X to D3DCUBEMAP_FACE_NEGATIVE_Z */
+#define D3D9CUBEFACES (D3DCUBEMAP_FACE_NEGATIVE_Z + 1) /* real name unknown */
+
+/* _rwD3D9NativeTextureWrite writes a level's pixels in blocks of 1KB, then the rest */
+#define D3D9NATIVEWRITEBLOCKSIZE 1024 /* real name unknown */
+#define D3D9NATIVEWRITEBLOCKSHIFT 10 /* real name unknown */
+
+/* The bare numbers left (#4452): a compressed level's pitch is a row of 4x4 DXT blocks, so it has height >> 2 of them;
+   the filter mode is filterAddressing's low byte and the U and V addressing modes the 4 bits at 8 and 12 */
 
 RwBool _rwD3D9NativeTextureGetSize(void *sizeOut, void *textureIn, RwInt32 unused3);
 
@@ -64,11 +84,11 @@ _rwD3D9NativeTextureGetSize(void *sizeOut, void *textureIn, RwInt32 unused3 __RW
 
     if (format & rwRASTERFORMATPAL4)
     {
-        size += 32 * sizeof(RwRGBA);
+        size += D3D9NATIVEPAL4ENTRIES * sizeof(RwRGBA);
     }
     else if (format & rwRASTERFORMATPAL8)
     {
-        size += 256 * sizeof(RwRGBA);
+        size += D3D9NATIVEPAL8ENTRIES * sizeof(RwRGBA);
     }
 
     rasExt = RASTEREXTFROMRASTER(raster);
@@ -109,7 +129,7 @@ _rwD3D9NativeTextureGetSize(void *sizeOut, void *textureIn, RwInt32 unused3 __RW
             faceSize += sizeof(RwUInt32) + levelSize;
         }
 
-        size += faceSize * 6;
+        size += faceSize * D3D9CUBEFACES;
     }
     else
     {
@@ -203,22 +223,22 @@ _rwD3D9NativeTextureWrite(void *streamIn, void *textureIn, RwInt32 unused3 __RWU
 
     if (rasExt->alpha)
     {
-        nativeRaster.flags = 1;
+        nativeRaster.flags = D3D9NATIVERASTERALPHA;
     }
 
     if (rasExt->cube)
     {
-        nativeRaster.flags |= 2;
+        nativeRaster.flags |= D3D9NATIVERASTERCUBE;
     }
 
     if (rasExt->autoMipmap)
     {
-        nativeRaster.flags |= 4;
+        nativeRaster.flags |= D3D9NATIVERASTERAUTOMIPMAP;
     }
 
     if (rasExt->compressed)
     {
-        nativeRaster.flags |= 8;
+        nativeRaster.flags |= D3D9NATIVERASTERCOMPRESSED;
     }
 
     nativeRaster.d3dFormat = rasExt->d3dFormat;
@@ -234,30 +254,30 @@ _rwD3D9NativeTextureWrite(void *streamIn, void *textureIn, RwInt32 unused3 __RWU
     {
         palette = RwRasterLockPalette(raster, rwRASTERLOCKREAD);
 
-        if (!RwStreamWrite(stream, palette, 32 * sizeof(RwRGBA)))
+        if (!RwStreamWrite(stream, palette, D3D9NATIVEPAL4ENTRIES * sizeof(RwRGBA)))
         {
             return FALSE;
         }
 
         RwRasterUnlockPalette(raster);
 
-        size -= 32 * sizeof(RwRGBA);
+        size -= D3D9NATIVEPAL4ENTRIES * sizeof(RwRGBA);
     }
     else if (nativeRaster.format & rwRASTERFORMATPAL8)
     {
         palette = RwRasterLockPalette(raster, rwRASTERLOCKREAD);
 
-        if (!RwStreamWrite(stream, palette, 256 * sizeof(RwRGBA)))
+        if (!RwStreamWrite(stream, palette, D3D9NATIVEPAL8ENTRIES * sizeof(RwRGBA)))
         {
             return FALSE;
         }
 
         RwRasterUnlockPalette(raster);
 
-        size -= 256 * sizeof(RwRGBA);
+        size -= D3D9NATIVEPAL8ENTRIES * sizeof(RwRGBA);
     }
 
-    numFaces = rasExt->cube ? 6 : 1;
+    numFaces = rasExt->cube ? D3D9CUBEFACES : 1;
     rasExt->face = 0;
 
     do
@@ -299,19 +319,19 @@ _rwD3D9NativeTextureWrite(void *streamIn, void *textureIn, RwInt32 unused3 __RWU
             size -= sizeof(levelSize);
 
             /* In blocks of 1KB */
-            numBlocks = levelSize >> 10;
+            numBlocks = levelSize >> D3D9NATIVEWRITEBLOCKSHIFT;
             while (numBlocks)
             {
                 numBlocks--;
 
-                if (!RwStreamWrite(stream, pixels, 1024))
+                if (!RwStreamWrite(stream, pixels, D3D9NATIVEWRITEBLOCKSIZE))
                 {
                     return FALSE;
                 }
 
-                pixels += 1024;
-                levelSize -= 1024;
-                size -= 1024;
+                pixels += D3D9NATIVEWRITEBLOCKSIZE;
+                levelSize -= D3D9NATIVEWRITEBLOCKSIZE;
+                size -= D3D9NATIVEWRITEBLOCKSIZE;
             }
 
             if (levelSize)
@@ -395,7 +415,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
         return FALSE;
     }
 
-    if (nativeRaster.flags & 8)
+    if (nativeRaster.flags & D3D9NATIVERASTERCOMPRESSED)
     {
         D3DFORMAT d3dFormat = nativeRaster.d3dFormat;
 
@@ -415,7 +435,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
 
         levels = (RwRasterGetFormat(raster) & rwRASTERFORMATMIPMAP) ? nativeRaster.numMipLevels : 1;
 
-        if (nativeRaster.flags & 2)
+        if (nativeRaster.flags & D3D9NATIVERASTERCUBE)
         {
             if (!(_RwD3D9DeviceCaps.CubeTextureFilterCaps & (D3DPTFILTERCAPS_MIPFPOINT | D3DPTFILTERCAPS_MIPFLINEAR)) &&
                 levels > 1)
@@ -446,7 +466,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
 
             raster->cFlags &= ~rwRASTERDONTALLOCATE;
 
-            rasExt->alpha = nativeRaster.flags & 1;
+            rasExt->alpha = nativeRaster.flags & D3D9NATIVERASTERALPHA;
             rasExt->cube = TRUE;
             rasExt->compressed = TRUE;
             rasExt->d3dFormat = d3dFormat;
@@ -470,12 +490,12 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
 
             raster->cFlags &= ~rwRASTERDONTALLOCATE;
 
-            rasExt->alpha = nativeRaster.flags & 1;
+            rasExt->alpha = nativeRaster.flags & D3D9NATIVERASTERALPHA;
             rasExt->compressed = TRUE;
             rasExt->d3dFormat = d3dFormat;
         }
     }
-    else if (nativeRaster.flags & 2)
+    else if (nativeRaster.flags & D3D9NATIVERASTERCUBE)
     {
         raster = RwRasterCreate(nativeRaster.width, nativeRaster.height, nativeRaster.depth,
                                 nativeRaster.type | rwRASTERDONTALLOCATE | nativeRaster.format);
@@ -517,7 +537,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
 
         raster->cFlags &= ~rwRASTERDONTALLOCATE;
 
-        rasExt->alpha = nativeRaster.flags & 1;
+        rasExt->alpha = nativeRaster.flags & D3D9NATIVERASTERALPHA;
     }
     else if (nativeRaster.format & ~(rwRASTERFORMATMIPMAP | rwRASTERFORMATAUTOMIPMAP))
     {
@@ -544,7 +564,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
         rasExt = RASTEREXTFROMRASTER(raster);
     }
 
-    if ((nativeRaster.flags & 4) && !rasExt->autoMipmap)
+    if ((nativeRaster.flags & D3D9NATIVERASTERAUTOMIPMAP) && !rasExt->autoMipmap)
     {
         RwRasterDestroy(raster);
 
@@ -563,7 +583,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
     {
         RwUInt8 *palette = RwRasterLockPalette(raster, rwRASTERLOCKWRITE);
 
-        if (RwStreamRead(stream, palette, 32 * sizeof(RwRGBA)) != 32 * sizeof(RwRGBA))
+        if (RwStreamRead(stream, palette, D3D9NATIVEPAL4ENTRIES * sizeof(RwRGBA)) != D3D9NATIVEPAL4ENTRIES * sizeof(RwRGBA))
         {
             RwRasterUnlockPalette(raster);
             RwRasterDestroy(raster);
@@ -577,7 +597,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
     {
         RwUInt8 *palette = RwRasterLockPalette(raster, rwRASTERLOCKWRITE);
 
-        if (RwStreamRead(stream, palette, 256 * sizeof(RwRGBA)) != 256 * sizeof(RwRGBA))
+        if (RwStreamRead(stream, palette, D3D9NATIVEPAL8ENTRIES * sizeof(RwRGBA)) != D3D9NATIVEPAL8ENTRIES * sizeof(RwRGBA))
         {
             RwRasterUnlockPalette(raster);
             RwRasterDestroy(raster);
@@ -592,7 +612,7 @@ _rwD3D9NativeTextureRead(void *streamIn, void *textureIn, RwInt32 unused3 __RWUN
     autoMipmap = raster->cFormat & (rwRASTERFORMATAUTOMIPMAP >> 8);
     raster->cFormat &= ~autoMipmap;
 
-    numFaces = rasExt->cube ? 6 : 1;
+    numFaces = rasExt->cube ? D3D9CUBEFACES : 1;
 
     if (rasExt->autoMipmap)
     {

@@ -34,6 +34,9 @@
 // literals
 #define NUM_CARS_TO_KEEP 2  // real name unknown
 #define CARS_TO_KEEP_TIME 180000  // real name unknown
+// PruneVehiclesOfInterest looks at them on one frame in 64. Real names unknown: Android has the literals
+#define CARS_TO_KEEP_PRUNE_FRAME_MASK 63  // real name unknown
+#define CARS_TO_KEEP_PRUNE_FRAME 19  // real name unknown
 
 // The countdown (seconds) to the next mad driver police chase, normally and in the LA riots
 #define MAD_DRIVER_CHASE_MIN_TIME 600.0f  // real name unknown
@@ -70,6 +73,7 @@
 #define TOP_DOWN_CAM_FORWARD_Z 0.9f  // real name unknown: a camera looking down steeper than this is top-down
 #define CAR_GEN_NARROW_DOT 0.85f  // real name unknown
 #define CAR_GEN_WIDE_DOT 0.707f  // real name unknown: 45 degrees
+#define CAR_GEN_DIAGONAL_DIR 0.707f  // real name unknown: x and y of a unit direction at 45 degrees (any will do)
 #define CAR_GEN_PLAYER_FAST_SPEED 0.4f  // real name unknown
 #define CAR_GEN_PLAYER_MOVING_SPEED 0.1f  // real name unknown
 #define CAR_GEN_BOAT_CLEAR_RADIUS 40.0f  // real name unknown
@@ -78,6 +82,7 @@
 #define CAR_GEN_MIN_ONSCREEN_DIST 150.0f  // real name unknown: times GenerationDistMultiplier
 #define CAR_GEN_MIN_CAMERA_DIST 120.0f  // real name unknown: times GenerationDistMultiplier
 #define CAR_GROUND_PROBE_HEIGHT 1000.0f  // real name unknown: the vertical lines up and down for the road's height
+#define CAR_NO_GROUND_Z 1.0e9f  // real name unknown: ClosestZ before either line finds ground
 #define CAR_MAX_EXTENDED_REMOVAL_RANGE 255  // real name unknown
 #define CAR_GROUP_DEALERS 28  // real name unknown: the car group after the type groups and the ten gangs'
 #define GANG_CAR_PICK_TRIES 10  // real name unknown
@@ -136,6 +141,8 @@
 #define CAR_REMOVAL_DIST_SMALL 45.0f  // real name unknown
 #define CAR_REMOVAL_DIST_TOP_DOWN 70.0f  // real name unknown
 #define CAR_POOL_MIN_FREE_SLOTS 8  // real name unknown
+#define CAR_POOL_CHECK_FRAME_MASK 7  // real name unknown: RemoveCarsIfThePoolGetsFull checks on one frame in 8
+#define CAR_POOL_CHECK_FRAME 3  // real name unknown
 #define CAR_REMOVAL_MIN_UP_Z 0.74f  // real name unknown
 #define CAR_REMOVAL_STUCK_TIME 5000  // real name unknown
 #define CAR_REMOVAL_STUCK_MIN_DIST 22.0f  // real name unknown
@@ -291,6 +298,8 @@
 #define DOGFIGHT_FLY_STRAIGHT_TIME 1500  // real name unknown
 #define DOGFIGHT_SHARP_TURN_TIME 700  // real name unknown
 #define DOGFIGHT_FLY_UP_TIME 3000  // real name unknown
+// the step an AI plane's dogfight chances are drawn in (#4956): PC's 25 fps frame, 40 ms
+#define DOGFIGHT_ROLL_FRAME_MS 40
 #define HS_MISSILE_INTERVAL 2000  // real name unknown
 #define HS_MISSILE_MAX_DIST 160.0f  // real name unknown
 #define HS_MISSILE_MIN_DIST 30.0f  // real name unknown

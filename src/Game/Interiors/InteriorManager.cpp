@@ -22,6 +22,10 @@
 // for handling.cfg's units: the original's file works them out at startup after MIN_HORIZONTAL_ACCEL (84f6a0)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: a bounding box's 8 corners by index, the
+// world box's and the nearest distance's starting values (999999, 99999999), and GetVisibleEffects' buffer of 2048
+// near objects
+
 InteriorManager_c g_interiorMan;
 
 void InteriorManager_c::Exit()
@@ -239,7 +243,7 @@ void InteriorManager_c::AddSameGroupEffectInfos(InteriorEffectInfo_t *pInteriorE
         if (pInteriorEffectInfo->pEffects[0]->attr.i.m_group != pEffect->attr.i.m_group)
             continue;
 
-        if (pInteriorEffectInfo->numEffects < 8)
+        if (pInteriorEffectInfo->numEffects < MAX_INTERIOR_EFFECT_PARTS)
         {
             pInteriorEffectInfo->pEffects[pInteriorEffectInfo->numEffects] = pEffect;
             pInteriorEffectInfo->effectIds[pInteriorEffectInfo->numEffects] = j;
@@ -389,8 +393,8 @@ int32 InteriorManager_c::GetVisibleEffects(InteriorEffectInfo_t *pInteriorEffect
     CEntity *pNearEntities[2048];  // a buffer with room for every object near the camera
     int32 numInteriorEffects = 0;
 
-    CWorld::FindObjectsInRange(TheCamera.GetPosition(), 100.0f, false, &numNearEntities, 2048, pNearEntities, true,
-                               false, false, false, false);
+    CWorld::FindObjectsInRange(TheCamera.GetPosition(), INTERIOR_EFFECTS_SEARCH_RANGE, false, &numNearEntities, 2048,
+                               pNearEntities, true, false, false, false, false);
 
     for (int32 i = 0; i < numNearEntities; i++)
     {
@@ -455,7 +459,7 @@ bool InteriorManager_c::Update()
         numVisible2dEffects = GetVisibleEffects(visibleEffects, MAX_VISIBLE_INTERIOR_EFFECTS);
     }
 
-    PruneVisibleEffects(visibleEffects, numVisible2dEffects, 8, 20.0f);
+    PruneVisibleEffects(visibleEffects, numVisible2dEffects, INTERIOR_EFFECTS_KEPT_PARTS, INTERIOR_EFFECTS_KEPT_DIST);
 
     InteriorGroup_c *pInteriorGroup = (InteriorGroup_c *)m_interiorGroupList.GetHead();
 

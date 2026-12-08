@@ -46,6 +46,7 @@ struct CustomEnvMapPipeMaterialData
     void SetfEnvTransSclX(float tx) { cfEnvTransSclX = CompressTranslationFloat8(tx); }
     void SetfEnvTransSclY(float ty) { cfEnvTransSclY = CompressTranslationFloat8(ty); }
 
+    // #4452: the shininess byte's 255 (not ENVMAP_SHININESS_SCALE's 254, which the env map pipe writes with)
     float GetfShininess() { return (cfShininess * (1.0f / 255.0f)); }
     void SetfShininess(float s) { cfShininess = s * 255.0f; }
 };
@@ -60,7 +61,7 @@ struct CustomEnvMapPipeAtomicData
 struct CustomSpecMapPipeMaterialDiskData
 {
     float fSpecularity;
-    char cName[24];
+    char cName[24];  // #4452: the spec map texture's name, as Android has it
 };
 
 struct CustomSpecMapPipeMaterialData

@@ -60,6 +60,7 @@ public:
     // `bool m_bShowMappings` (libGTASA's cheat.h:199) would fit the same bytes and order class, and PC reads neither
     static int m_nLastScriptBypasstime;
 protected:
+    // #4452: the 92 is NUM_CHEATS, whose enum this class declares after them
     static bool8 m_aCheatsActive[92];
     static char m_CheatString[CHEAT_STRING_LEN];
     static uint32 m_aCheatHashKeys[92];

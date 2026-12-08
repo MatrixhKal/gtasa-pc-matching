@@ -1,8 +1,9 @@
 #include "Sprite.h"
 #include "Draw.h"
-// FAKEMATCH (#4358): Android's Sprite.cpp includes sprite2d.h ahead of Camera.h. Under the empty .pch this order puts
-// GetViewMatrix's copy (70cdd0) ahead of AddTrilistIndices' (70cde0), as the original has them; it stands in for the
-// ~37,156 bytes of the original unit's own IL that nothing backed supplies (docs/journal/2026-11-29-0353-spr-*)
+// Camera.h (TheCamera) ahead of sprite2d.h, both headers the file uses, where Android's Sprite.cpp has sprite2d.h
+// first: an order chosen for its IL. Under the empty .pch it puts GetViewMatrix's copy (70cdd0) ahead of
+// AddTrilistIndices' (70cde0), as the original has them. The original's unit had ~37,156 bytes more IL of its own
+// there, and which bodies they were isn't known (docs/journal/2026-11-29-0353-spr-*)
 #include "../Core/Camera.h"
 #include "sprite2d.h"
 #include "../Maths/Maths.h"
@@ -11,6 +12,11 @@
 #include "../RwStuff/setup.h"
 #include "../skeleton/skeleton.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the quad's corner subscripts (explained above
+// RenderBufferedOneXLUSprite), u and v's 0 and 1 at the texture's edges, the 0.5f by which a corner clipped to the
+// screen moves u (the part cut off over the sprite's whole width, SizeX being half of it), the near fade's 255 (a
+// colour's full scale, its >> 8 the divide back), and RenderOneXLUSprite_Triangle's 3 vertices
+
 // Android's definitions, in the order the precompiled header lays out reversed as the original has them (c4b8d0-c6a160)
 bool32 CSprite::m_bFlushSpriteBufferSwitchZTest;
 static int32 nSpriteBufferIndex;
@@ -18,7 +24,7 @@ VertexBuffer TempVertexBuffer;
 RwImVertexIndex TempBufferRenderIndexList[TEMPBUFFERINDEXSIZE];
 Int32 TempBufferIndicesStored;
 Int32 TempBufferVerticesStored;
-static RwIm2DVertex verts[4];
+static RwIm2DVertex verts[SPRITE_NUM_VERTICES];
 float CSprite::m_f2DNearScreenZ;
 float CSprite::m_f2DFarScreenZ;
 float CSprite::m_fRecipNearClipPlane;
@@ -73,14 +79,16 @@ void CSprite::FlushSpriteBuffer()
         if (m_bFlushSpriteBufferSwitchZTest)
         {
             RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
-            RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, TempVertexBuffer.m_2d, nSpriteBufferIndex * 4,
-                                                TempBufferRenderIndexList, nSpriteBufferIndex * 6);
+            RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, TempVertexBuffer.m_2d,
+                                                nSpriteBufferIndex * SPRITE_NUM_VERTICES, TempBufferRenderIndexList,
+                                                nSpriteBufferIndex * SPRITE_NUM_INDICES);
             RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)TRUE);
         }
         else
         {
-            RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, TempVertexBuffer.m_2d, nSpriteBufferIndex * 4,
-                                                TempBufferRenderIndexList, nSpriteBufferIndex * 6);
+            RwIm2DRenderIndexedPrimitive_BUGFIX(rwPRIMTYPETRILIST, TempVertexBuffer.m_2d,
+                                                nSpriteBufferIndex * SPRITE_NUM_VERTICES, TempBufferRenderIndexList,
+                                                nSpriteBufferIndex * SPRITE_NUM_INDICES);
         }
 
         nSpriteBufferIndex = 0;
@@ -108,7 +116,7 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
 {
     CSprite::m_bFlushSpriteBufferSwitchZTest = false;
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = ScreenX - SizeX;
     x[1] = ScreenX - SizeX;
@@ -129,7 +137,7 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
     u[3] = 1.0f;
     v[3] = 0.0f;
 
-    for (int32 count = 0; count < 4; count++)
+    for (int32 count = 0; count < SPRITE_NUM_VERTICES; count++)
     {
         if (x[count] < 0.0f)
         {
@@ -158,7 +166,7 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
         }
     }
 
-    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];
+    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES];
 
     RwIm2DVertexSetScreenX(&verts[0], x[0]);
     RwIm2DVertexSetScreenX(&verts[1], x[1]);
@@ -180,7 +188,7 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
     col.blue = B * Intensity16 >> 8;
     col.alpha = Alpha;
 
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < SPRITE_NUM_VERTICES; i++)
     {
         RwIm2DVertex *pv = &verts[i];
 
@@ -198,7 +206,8 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -209,7 +218,7 @@ void CSprite::RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, fl
                                  UInt8 G, UInt8 B, Int16 Intensity16, float RecipZ, UInt8 Alpha, bool8 FlipU,
                                  bool8 FlipV)
 {
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = ScreenX - SizeX;
     x[1] = ScreenX - SizeX;
@@ -251,7 +260,7 @@ void CSprite::RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, fl
         v[3] = 1.0f;
     }
 
-    for (int32 count = 0; count < 4; count++)
+    for (int32 count = 0; count < SPRITE_NUM_VERTICES; count++)
     {
         if (x[count] < 0.0f)
         {
@@ -323,7 +332,7 @@ void CSprite::RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, fl
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
 }
 
 void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float ScreenY, float ScreenZ, float SizeX,
@@ -335,7 +344,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float Scre
     const float SinRot = CMaths::Sin(Rotation);
     const float CosRot = CMaths::Cos(Rotation);
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = (-CosRot - SinRot) * SizeX + ScreenX;
     x[1] = (SinRot - CosRot) * SizeX + ScreenX;
@@ -367,7 +376,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float Scre
         y[3] > RsGlobal.screenHeight)
         return;
 
-    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];
+    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES];
 
     RwIm2DVertexSetScreenX(&verts[0], x[0]);
     RwIm2DVertexSetScreenX(&verts[1], x[1]);
@@ -389,7 +398,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float Scre
     col.blue = B * Intensity16 >> 8;
     col.alpha = Alpha;
 
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < SPRITE_NUM_VERTICES; i++)
     {
         RwIm2DVertex *pv = &verts[i];
 
@@ -407,7 +416,8 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float Scre
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -420,12 +430,12 @@ void CSprite::RenderOneXLUSprite_Triangle(float ScreenX1, float ScreenY1, float 
 {
     Int32 Multiplier;
 
-    if (ScreenZ < 2.3f)
+    if (ScreenZ < SPRITE_NEAR_FADE_START)
     {
-        if (ScreenZ < 1.3f)
+        if (ScreenZ < SPRITE_NEAR_FADE_END)
             return;
 
-        Multiplier = (ScreenZ - 1.3f) * 255.0f;
+        Multiplier = (ScreenZ - SPRITE_NEAR_FADE_END) * 255.0f;
         R = (Multiplier * R) >> 8;
         G = (Multiplier * G) >> 8;
         B = (Multiplier * B) >> 8;
@@ -468,16 +478,16 @@ void CSprite::RenderOneXLUSprite_Rotate_Aspect(float ScreenX, float ScreenY, flo
                                                UInt8 R, UInt8 G, UInt8 B, Int16 Intensity16, float RecipZ,
                                                float Rotation, UInt8 Alpha)
 {
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
     float CosRot, SinRot;
     Int32 Multiplier;
 
-    if (ScreenZ < 2.3f)
+    if (ScreenZ < SPRITE_NEAR_FADE_START)
     {
-        if (ScreenZ < 1.3f)
+        if (ScreenZ < SPRITE_NEAR_FADE_END)
             return;
 
-        Multiplier = (ScreenZ - 1.3f) * 255.0f;
+        Multiplier = (ScreenZ - SPRITE_NEAR_FADE_END) * 255.0f;
         R = R * Multiplier >> 8;
         G = G * Multiplier >> 8;
         B = B * Multiplier >> 8;
@@ -560,7 +570,7 @@ void CSprite::RenderOneXLUSprite_Rotate_Aspect(float ScreenX, float ScreenY, flo
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
 }
 
 void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float ScreenY, float ScreenZ, float SizeX,
@@ -572,7 +582,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float S
     const float SinRot = CMaths::Sin(Rotation);
     const float CosRot = CMaths::Cos(Rotation);
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = ScreenX - CosRot * SizeX - SinRot * SizeY;
     x[1] = ScreenX - CosRot * SizeX + SinRot * SizeY;
@@ -604,7 +614,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float S
         y[3] > RsGlobal.screenHeight)
         return;
 
-    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];
+    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES];
 
     RwIm2DVertexSetScreenX(&verts[0], x[0]);
     RwIm2DVertexSetScreenX(&verts[1], x[1]);
@@ -626,7 +636,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float S
     col.blue = B * Intensity16 >> 8;
     col.alpha = Alpha;
 
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < SPRITE_NUM_VERTICES; i++)
     {
         RwIm2DVertex *pv = &verts[i];
 
@@ -644,7 +654,8 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float S
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -658,7 +669,7 @@ void CSprite::RenderOneXLUSprite_Rotate_Dimension(float ScreenX, float ScreenY, 
     const float SinRot = CMaths::Sin(Rotation);
     const float CosRot = CMaths::Cos(Rotation);
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = ScreenX - CosRot * SizeX - SinRot * SizeY;
     x[1] = ScreenX - CosRot * SizeX + SinRot * SizeY;
@@ -733,7 +744,7 @@ void CSprite::RenderOneXLUSprite_Rotate_Dimension(float ScreenX, float ScreenY, 
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
 }
 
 void CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float ScreenX, float ScreenY, float ScreenZ, float SizeX,
@@ -746,7 +757,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float ScreenX, float Sc
     const float SinRot = CMaths::Sin(Rotation);
     const float CosRot = CMaths::Cos(Rotation);
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = (-CosRot - SinRot) * SizeX + ScreenX;
     x[1] = (SinRot - CosRot) * SizeX + ScreenX;
@@ -778,7 +789,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float ScreenX, float Sc
         y[3] > RsGlobal.screenHeight)
         return;
 
-    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];
+    RwIm2DVertex *verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES];
 
     RwIm2DVertexSetScreenX(&verts[0], x[0]);
     RwIm2DVertexSetScreenX(&verts[1], x[1]);
@@ -794,7 +805,7 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float ScreenX, float Sc
                                  CDraw::GetFarClipZ() / ((CDraw::GetFarClipZ() - CDraw::GetNearClipZ()) * ScreenZ) +
                              m_f2DNearScreenZ;
 
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < SPRITE_NUM_VERTICES; i++)
     {
         RwIm2DVertex *pv = &verts[i];
 
@@ -846,7 +857,8 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float ScreenX, float Sc
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -861,7 +873,7 @@ void CSprite::RenderOneXLUSprite_Rotate_2Colours(float ScreenX, float ScreenY, f
     const float SinRot = CMaths::Sin(Rotation);
     const float CosRot = CMaths::Cos(Rotation);
 
-    RwReal x[4], y[4], u[4], v[4];
+    RwReal x[SPRITE_NUM_VERTICES], y[SPRITE_NUM_VERTICES], u[SPRITE_NUM_VERTICES], v[SPRITE_NUM_VERTICES];
 
     x[0] = (-CosRot - SinRot) * SizeX + ScreenX;
     x[1] = (SinRot - CosRot) * SizeX + ScreenX;
@@ -960,7 +972,7 @@ void CSprite::RenderOneXLUSprite_Rotate_2Colours(float ScreenX, float ScreenY, f
     RwIm2DVertexSetU(&verts[3], u[3], RecipZ);
     RwIm2DVertexSetV(&verts[3], v[3], RecipZ);
 
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
 }
 
 void CSprite::RenderBufferedOneXLUSprite2D(float ScreenX, float ScreenY, float SizeX, float SizeY,
@@ -974,11 +986,12 @@ void CSprite::RenderBufferedOneXLUSprite2D(float ScreenX, float ScreenY, float S
     color.blue = rgbaColor.blue * Intensity16 >> 8;
     color.alpha = Alpha;
 
-    Set4Vertices2D(&TempVertexBuffer.m_2d[nSpriteBufferIndex * 4],
+    Set4Vertices2D(&TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES],
                    CRect(ScreenX - SizeX, ScreenY - SizeY, ScreenX + SizeX, ScreenY + SizeY), color, color, color,
                    color);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -998,7 +1011,7 @@ void CSprite::RenderOneXLUSprite2D(float ScreenX, float ScreenY, float SizeX, fl
                    color, color);
 
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)TRUE);
 }
 
@@ -1029,10 +1042,11 @@ void CSprite::RenderBufferedOneXLUSprite2D_Rotate_Dimension(float ScreenX, float
     color.blue = rgbaColor.blue * Intensity16 >> 8;
     color.alpha = Alpha;
 
-    Set4Vertices2D(&TempVertexBuffer.m_2d[nSpriteBufferIndex * 4], x1, y1, x2, y2, x3, y3, x4, y4, color, color, color,
-                   color);
+    Set4Vertices2D(&TempVertexBuffer.m_2d[nSpriteBufferIndex * SPRITE_NUM_VERTICES], x1, y1, x2, y2, x3, y3, x4, y4,
+                   color, color, color, color);
 
-    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * 6], nSpriteBufferIndex * 4);
+    CSprite2d::AddTrilistIndices(&TempBufferRenderIndexList[nSpriteBufferIndex * SPRITE_NUM_INDICES],
+                                 nSpriteBufferIndex * SPRITE_NUM_VERTICES);
 
     nSpriteBufferIndex++;
 
@@ -1067,7 +1081,7 @@ void CSprite::RenderOneXLUSprite2D_Rotate_Dimension(float ScreenX, float ScreenY
     Set4Vertices2D(verts, x1, y1, x2, y2, x3, y3, x4, y4, color, color, color, color);
 
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
-    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, 4);
+    RwIm2DRenderPrimitive_BUGFIX(rwPRIMTYPETRIFAN, verts, SPRITE_NUM_VERTICES);
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)TRUE);
 }
 
@@ -1169,9 +1183,9 @@ void CSprite::Set4Vertices2D(RwIm2DVertex *maVertices, float x1, float y1, float
     RwIm2DVertexSetIntRGBA(pv, TopLeftrgba.red, TopLeftrgba.green, TopLeftrgba.blue, TopLeftrgba.alpha);
 }
 
-// FAKEMATCH (#4358): libGTASA's DWARF defines this at Sprite.cpp:208, right after CalcScreenCoors. Defined last, it
-// comes out after the Set4Vertices2D pair (70e3e0) under the empty .pch, as the original's held copy of it does; it
-// stands in for the original unit's own IL that nothing backed supplies
+// Defined last, a definition order chosen for its IL, where libGTASA's DWARF has it at Sprite.cpp:208, right after
+// CalcScreenCoors: it then comes out after the Set4Vertices2D pair (70e3e0) under the empty .pch, as the original's
+// held copy of it does. The original's unit held it on IL of its own that isn't known
 float CSprite::CalcHorizonCoors()
 {
     CVector In, Result;

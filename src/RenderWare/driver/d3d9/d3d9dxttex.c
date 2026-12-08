@@ -1,8 +1,6 @@
 /* Direct3D 9 first, so that rwcore.h gives the driver's state-caching macros */
-#include "../../../../deps/dx90bsdk/sdk/Include/d3d9.h"
-#if defined(GTA_PORT)
+#include <d3d9.h>
 #include <stdint.h>
-#endif
 #include "d3d9raster.h"
 
 #include <string.h>
@@ -54,7 +52,7 @@ static const char rcsid[] = "@@@@(#)$Id: //RenderWare/RW36Active/rwsdk/driver/d3
    The decoding's bare numbers are DXT's own arithmetic: the 565 end colours widen to bytes by shifting red and blue up
    3 and green up 2; a four-colour block's two others sit at a third and two thirds between the ends (the `* 2 ... / 3`),
    a three-colour block's at the midpoint, with index 3 transparent black; DXT5's alphas step by sevenths, or by fifths
-   with 0 and 255 last. A decoded texel is 4 bytes (the `* 4` in the destination addresses) */
+   with 0 and 255 last. A decoded texel is 4 bytes (the `* 4` in the destination addresses) (#4452) */
 #define DXTBLOCKWIDTH 4 /* real name unknown */
 #define DXTBLOCKHEIGHT 4 /* real name unknown */
 #define DXTBLOCKWIDTHSHIFT 2 /* real name unknown */
@@ -412,21 +410,13 @@ _rwD3D9DecompressDXT1(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const
 
     for (j = 0; j < yblocks; j++)
     {
-#if !defined(GTA_PORT)
-        pBlock = (const DXTColBlock *)((RwUInt32)srcPixels + j * xblocks * DXT1BLOCKBYTES);
-#else
         /* the ports' (#4421): the address in a pointer-sized integer */
         pBlock = (const DXTColBlock *)((uintptr_t)srcPixels + j * xblocks * DXT1BLOCKBYTES);
-#endif
 
         for (i = 0; i < xblocks; i++, pBlock++)
         {
-#if !defined(GTA_PORT)
-            pImPos = (RwUInt32 *)((RwUInt32)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#else
             /* the ports' (#4421): the address in a pointer-sized integer */
             pImPos = (RwUInt32 *)((uintptr_t)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#endif
 
             if (GetColorBlockColorsDXT1(pBlock, &col_0, &col_1, &col_2, &col_3, &wrd))
             {
@@ -469,12 +459,8 @@ _rwD3D9DecompressDXT3(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const
     for (j = 0; j < yblocks; j++)
     {
         /* 16 bytes a block: the explicit alpha, then the colours */
-#if !defined(GTA_PORT)
-        pBlock = (const DXTColBlock *)((RwUInt32)srcPixels + j * xblocks * DXTALPHABLOCKBYTES);
-#else
         /* the ports' (#4421): the address in a pointer-sized integer */
         pBlock = (const DXTColBlock *)((uintptr_t)srcPixels + j * xblocks * DXTALPHABLOCKBYTES);
-#endif
 
         for (i = 0; i < xblocks; i++, pBlock++)
         {
@@ -483,12 +469,8 @@ _rwD3D9DecompressDXT3(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const
 
             GetColorBlockColors(pBlock, &col_0, &col_1, &col_2, &col_3, &wrd);
 
-#if !defined(GTA_PORT)
-            pImPos = (RwUInt32 *)((RwUInt32)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#else
             /* the ports' (#4421): the address in a pointer-sized integer */
             pImPos = (RwUInt32 *)((uintptr_t)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#endif
 
             DecodeColorBlock(pImPos, pBlock, width, (RwUInt32 *)&col_0, (RwUInt32 *)&col_1, (RwUInt32 *)&col_2,
                              (RwUInt32 *)&col_3);
@@ -526,12 +508,8 @@ _rwD3D9DecompressDXT5(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const
     for (j = 0; j < yblocks; j++)
     {
         /* 16 bytes a block: the interpolated alpha, then the colours */
-#if !defined(GTA_PORT)
-        pBlock = (const DXTColBlock *)((RwUInt32)srcPixels + j * xblocks * DXTALPHABLOCKBYTES);
-#else
         /* the ports' (#4421): the address in a pointer-sized integer */
         pBlock = (const DXTColBlock *)((uintptr_t)srcPixels + j * xblocks * DXTALPHABLOCKBYTES);
-#endif
 
         for (i = 0; i < xblocks; i++, pBlock++)
         {
@@ -540,12 +518,8 @@ _rwD3D9DecompressDXT5(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const
 
             GetColorBlockColors(pBlock, &col_0, &col_1, &col_2, &col_3, &wrd);
 
-#if !defined(GTA_PORT)
-            pImPos = (RwUInt32 *)((RwUInt32)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#else
             /* the ports' (#4421): the address in a pointer-sized integer */
             pImPos = (RwUInt32 *)((uintptr_t)destPixels + i * (DXTBLOCKWIDTH * 4) + (j * DXTBLOCKHEIGHT) * width * 4);
-#endif
 
             DecodeColorBlock(pImPos, pBlock, width, (RwUInt32 *)&col_0, (RwUInt32 *)&col_1, (RwUInt32 *)&col_2,
                              (RwUInt32 *)&col_3);
@@ -739,6 +713,13 @@ struct DDS_HEADER
         pixelFormat = (_pixelFormat);                                                                                  \
     }                                                                                                                  \
     MACRO_STOP
+
+/* The DDS reader's bare numbers (#4452) are the formats' own, as the DXT decoding's above: a pixel's bits
+   (dwRGBBitCount's 8, 16, 24, 32 and 64) and bytes (a row's stride is the width times 1, 2, 3, 4 or 8), the 32-bit RGBA
+   image the formats that can't be used are converted through (4 bytes a texel, alpha 0xff where the file has none), a
+   compressed raster's 16 bits a texel, and the conversions' masks and shifts, which d3d9convrt.c's comment spells out
+   (A16B16G16R16 keeps each channel's high byte, src[1], [3], [5] and [7]). The DXT1 scan's index 3 is a three-colour
+   block's transparent texel */
 
 /* The decompressors above */
 RwBool _rwD3D9DecompressDXT1(RwInt32 width, RwInt32 height, RwUInt32 *destPixels, const RwUInt16 *srcPixels);

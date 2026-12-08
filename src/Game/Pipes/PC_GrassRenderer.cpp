@@ -161,6 +161,7 @@ RwBool CGrassRenderer::DrawTriPlants(PPTriPlant *triPlants, RwInt32 numTriPlants
         else
         {
             int32 alpha = CMaths::Floor((farFadeLimit - dist) / GRASS_FAR_FADE_DIST * srcAlpha);
+            // #4452: the alpha and intensity clamp to a byte's 255
             alpha = CMaths::Min(alpha, 255.0f);
             alpha = CMaths::Max(alpha, 0.0f);
             PCcolour.alpha = alpha;
@@ -230,7 +231,7 @@ CPPTriPlantBuffer::CPPTriPlantBuffer()
 {
     m_currentIndex = 0;
     SetPlantModelsSet(PPPLANTBUF_MODEL_SET0);
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < NUM_PPPLANTBUF_MODEL_SETS; i++)
         m_pPlantModelsTab[i] = NULL;
 }
 

@@ -1,11 +1,11 @@
 #include <rwcore.h>
-#if defined(GTA_PORT)
 #include <stdint.h>
-#endif
 
 #include <string.h>
 
 #include "../../plcore/baerr.h"
+
+/* The number left in this file is the 3 block headers a super block holds beside its allocation (#4452) */
 
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/src/pipe/p2/p2heap.c#1 $";
@@ -102,14 +102,9 @@ static rxHeapSuperBlockDescriptor *HeapSuperBlockCreate(RwUInt32 size)
 
     if (superBlock != NULL)
     {
-#if !defined(GTA_PORT)
-        superBlock->start =
-            (void *)(((RwUInt32)(superBlock + 1) + rxHEAPSUPERBLOCKALIGNMASK) & ~rxHEAPSUPERBLOCKALIGNMASK);
-#else
         /* the ports' (#4421): the address in a pointer-sized integer */
         superBlock->start =
             (void *)(((uintptr_t)(superBlock + 1) + rxHEAPSUPERBLOCKALIGNMASK) & ~rxHEAPSUPERBLOCKALIGNMASK);
-#endif
         superBlock->size = size;
         superBlock->next = NULL;
     }

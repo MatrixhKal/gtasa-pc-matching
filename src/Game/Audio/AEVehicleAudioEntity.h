@@ -173,7 +173,7 @@ private:
     Int16 m_DummyEngineBank;  // 0xdc
     Int16 m_PlayerEngineBank;  // 0xde
     Int16 m_DummySlot;  // 0xe0
-    tEngineSound m_EngineSounds[12];  // 0xe4
+    tEngineSound m_EngineSounds[AE_SOUND_ENGINE_MAX];  // 0xe4
     UInt32 m_TimeLastServiced;  // 0x144
     Int16 m_ACPlayPositionThisFrame;  // 0x148
     Int16 m_ACPlayPositionLastFrame;  // 0x14a

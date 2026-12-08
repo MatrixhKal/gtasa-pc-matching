@@ -73,6 +73,8 @@ public:
 #define FORMATION_COVER_MAX_HEIGHT_DIFF 7.0f  // real name unknown
 #define FORMATION_COVER_STEP_OUT 0.75f  // real name unknown
 #define FORMATION_MIN_COVER_SUITABILITY 0.4f  // real name unknown: DistributeDestinations_CoverPoints' least suitability
+// FindCoverPointsBehindBox's box corners, in order round the box. Real name unknown: Android has the literal
+#define FORMATION_BOX_NUM_CORNERS 4  // real name unknown
 
 class CFormation
 {

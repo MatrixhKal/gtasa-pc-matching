@@ -2,6 +2,8 @@
 
 #include "../../plcore/baerr.h"
 
+/* The numbers left in this file are OpaqueWhite's channels (#4452) */
+
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/src/pipe/p2/p2renderstate.c#1 $";
 

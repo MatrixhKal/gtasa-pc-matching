@@ -239,20 +239,27 @@ RwBool psCameraBeginUpdate(RwCamera *pCamera)
     return TRUE;
 }
 
-#if defined(GTA_FIXES)
 int32 GetFrameLimit();  // Frontend_PC.cpp's: the menu's frame limit, 0 uncapped (#4932)
 
-// osw.cpp's WaitForFrameLimit (#4932, GTA_FIXES), on CLOCK_MONOTONIC: each frame starts 1000 / limit ms after the one
-// before, sleeping to the last millisecond or two and spinning through those; a frame late by more than a frame
-// starts the count again; uncapped, no wait; a replay's playback or a beat keeps PC's 30 at most
-static void WaitForFrameLimit()
+// osw.cpp's FrameLimitInUse: the menu's frame limit, or PC's 30 at most for a replay's playback or a beat; 0 uncapped
+static int32 FrameLimitInUse()
 {
-    static unsigned long long next;
     int32 limit = GetFrameLimit();
 
     if ((limit == 0 || limit > RsGlobal.maxFPS) &&
         (CReplay::Mode == REPLAY_MODE_PLAYBACK || AudioEngine.IsBeatInfoPresent()))
         limit = RsGlobal.maxFPS;
+    return limit;
+}
+
+// osw.cpp's WaitForFrameLimit (#4932, GTA_FIXES), on CLOCK_MONOTONIC: each frame starts 1000 / limit ms after the one
+// before, sleeping to the last millisecond or two and spinning through those; a frame late by more than a frame
+// starts the count again; uncapped, no wait
+static void WaitForFrameLimit()
+{
+    static unsigned long long next;
+    int32 limit = FrameLimitInUse();
+
     if (limit <= 0) {
         next = 0;
         return;
@@ -271,7 +278,62 @@ static void WaitForFrameLimit()
     }
     next += period;
 }
-#endif
+
+// settings.ini's AllowTearing (osw.cpp's, on the Windows builds' registry; #5486): 1 lets the flip in play tear
+// (PlayFlipFlags), anything else or none doesn't. Read once: settings.ini is read at start. A user folder without it
+// gets AllowTearing=0 written, so the choice is there to find
+static bool AllowTearingSetting()
+{
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue("AllowTearing", value, &type, sizeof(value) - 1) != 0) {
+        WriteRegistryString("AllowTearing", "0");
+        return false;
+    }
+    return atoi(value) == 1;
+}
+
+// osw.cpp's PlayFlipFlags: the flip outside the loading screens, which never tears. PC's frame limiter had its vsync
+// from the flip (rwRASTERFLIPWAITVSYNC); #4932's limit is WaitForFrameLimit's and left the flip without it, which
+// tore (Vulkan's IMMEDIATE, GL's swap interval 0: the user's report, 2026-12-05). A limit at or below the display's
+// refresh rate presents at the refresh (Vulkan's FIFO, GL's swap interval 1 or adaptive, Metal's displaySyncEnabled);
+// one above it, or none, adds PORT_RASTERFLIPMAILBOX: Vulkan's MAILBOX where the driver has it, so the game keeps its
+// limit; every other present waits for the refresh, capping it there. The refresh is the window's display's (60 when
+// it isn't known). $GTASA_PORT_VSYNC: 0 is PC's flip without vsync (it tears; for a test), 1 always waits for the
+// refresh, anything else (auto) chooses as above. settings.ini's AllowTearing=1 (#5486, the player's choice, read at
+// start; AllowTearingSetting) is the flip without vsync at every limit and refresh, for the least latency: Vulkan's
+// IMMEDIATE (else MAILBOX, FIFO_RELAXED, FIFO), GL's swap interval 0. $GTASA_PORT_VSYNC, when set, goes first
+static RwUInt32 PlayFlipFlags()
+{
+    static int chosen = -1;  // 0, 1, 2 (auto), 3 (AllowTearing)
+    static RwUInt32 traced = 0xffffffff;
+    if (chosen < 0) {
+        const char *vsync = getenv("GTASA_PORT_VSYNC");
+        chosen = vsync && strcmp(vsync, "0") == 0 ? 0 : vsync && strcmp(vsync, "1") == 0 ? 1 : 2;
+        if (chosen == 2 && AllowTearingSetting())
+            chosen = 3;
+    }
+    int32 limit = FrameLimitInUse();
+    int refresh = PortWindowRefreshRate();
+    if (refresh <= 0)
+        refresh = 60;
+    RwUInt32 flags = rwRASTERFLIPWAITVSYNC;
+    if (chosen == 0 || chosen == 3)
+        flags = 0;
+    else if (chosen == 2 && (limit <= 0 || limit > refresh))
+        flags |= PORT_RASTERFLIPMAILBOX;
+    if (flags != traced && getenv("GTASA_PORT_TRACE")) {
+        const char *what = "vsync";
+        if (flags & PORT_RASTERFLIPMAILBOX)
+            what = "vsync, mailbox";
+        else if (flags == 0)
+            what = chosen == 3 ? "no vsync (AllowTearing=1)" : "no vsync ($GTASA_PORT_VSYNC=0)";
+        fprintf(stderr, "port: the flip in play, frame limit %d, refresh %d Hz: %s\n", (int)limit, refresh, what);
+    }
+    traced = flags;
+    return flags;
+}
 
 void psCameraShowRaster(RwCamera *camera)
 {
@@ -281,15 +343,12 @@ void psCameraShowRaster(RwCamera *camera)
     // what was read waits in SDL's queue for MessageLoop, as Windows' messages wait for PeekMessage
     PortWindowKeepAlive("a frame's present");
     PortHangBeat();
-#if defined(GTA_FIXES)
-    // the limit is kept by WaitForFrameLimit (#4932): vsync only for the loading screens, as with PC's limiter off
+    // the limit is kept by WaitForFrameLimit (#4932); the loading screens wait for the refresh as on PC, and play
+    // presents as PlayFlipFlags says, never tearing
     if (CLoadingScreen::IsActive())
-#else
-    if (FrontEndMenuManager.m_PrefsFrameLimiter || CLoadingScreen::IsActive())
-#endif
         RwCameraShowRaster(camera, PSGLOBAL(m_field0), rwRASTERFLIPWAITVSYNC);
     else
-        RwCameraShowRaster(camera, PSGLOBAL(m_field0), 0);
+        RwCameraShowRaster(camera, PSGLOBAL(m_field0), PlayFlipFlags());
 }
 
 RwUInt32 psTimer() { return GetTickCount(); }
@@ -350,7 +409,7 @@ RwBool psNativeTextureSupport() { return RwD3D9DeviceSupportsDXTTexture(); }
 void psTerminate() {}
 RwBool psAlwaysOnTop(RwBool) { return TRUE; }
 
-// InitialiseLanguage: the locale's language where Windows' gives the user's and the keyboard layout's
+// InitialiseLanguage: the locale's language where Windows' gives the user's, and the keyboard layout's from its keys
 static void InitialiseLanguage()
 {
     const char *names[] = {getenv("LC_ALL"), getenv("LC_MESSAGES"), getenv("LANG")};
@@ -372,8 +431,34 @@ static void InitialiseLanguage()
         keyboard = LANGUAGE_SPANISH;
     // Windows' LANG_ codes, which the movies' choice reads (LANG_FRENCH 0x0c, LANG_GERMAN 0x07, else LANG_ENGLISH 9)
     FrontEndMenuManager.OS_Language = keyboard == LANGUAGE_FRENCH ? 0x0c : keyboard == LANGUAGE_GERMAN ? 0x07 : 0x09;
-    FrontEndMenuManager.m_PrefsKeyboardLanguage = keyboard;
-    FrontEndMenuManager.m_PrefsLanguage = keyboard == LANGUAGE_SPANISH ? LANGUAGE_SPANISH : LANGUAGE_ENGLISH;
+    // the keyboard's language, PC's from the layout (GetKeyboardLayout), not the user's language: it picks the default
+    // bindings (InitDefaultControlConfiguration: Z, Q, S, D to walk on a French layout, Z and Y swapped on a German one)
+    // and two key names. The locale's only when the window layer can't tell (headless); the port took the locale's
+    // before, so an English desktop on an AZERTY keyboard walked with W and A, and a French one on QWERTY with Z and Q
+    // (#4427)
+    switch (PortWindowKeyboardLayout()) {
+    case PORT_LAYOUT_FRENCH:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = LANGUAGE_FRENCH;
+        break;
+    case PORT_LAYOUT_GERMAN:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = LANGUAGE_GERMAN;
+        break;
+    case PORT_LAYOUT_ITALIAN:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = LANGUAGE_ITALIAN;
+        break;
+    case PORT_LAYOUT_SPANISH:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = LANGUAGE_SPANISH;
+        break;
+    case PORT_LAYOUT_OTHER:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = LANGUAGE_ENGLISH;
+        break;
+    default:
+        FrontEndMenuManager.m_PrefsKeyboardLanguage = keyboard;
+        break;
+    }
+    // the locale's language when its GXT is in text\, else English (Frontend_PC.cpp's InitialiseLanguages, which also
+    // lists the languages there in the language screen); PC's US exe takes Spanish or English
+    InitialiseLanguages(keyboard);
     TheText.Unload(false);
     TheText.Load(false);
 }
@@ -446,15 +531,17 @@ extern "C" char **GetVideoModeStringArray_()
 // resize comes at the next message loop, and never while full screen, so the camera's resize is done here, as the
 // WM_SIZE would; a windowed resize event of the same size then changes nothing. Without it the front buffer kept the
 // old mode's size under a larger camera (#4637)
+static void SaveVideoModeSize(RwInt32 mode);  // below, with the start-up's selection
+
 extern "C" void CSettings__SetCurrentVideoMode(RwInt32 Mode)
 {
     RwD3D9ChangeVideoMode(Mode);
+    SaveVideoModeSize(Mode);
     RwVideoMode vm;
     if (bRWInitialised && RwEngineGetVideoModeInfo(&vm, RwEngineGetCurrentVideoMode())) {
         RwRect rect = {0, 0, vm.width, vm.height};
         RsEventHandler(rsCAMERASIZE, &rect);
     }
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the heat haze is set up again for the new resolution. PC sets up the post
     // effects before the screen's new size is in RsGlobal, and HeatHazeFXInit, which sizes the haze's scan and render
     // squares by the HUD scale, does nothing while the haze's type is the one it last set up, so after a change of
@@ -463,11 +550,6 @@ extern "C" void CSettings__SetCurrentVideoMode(RwInt32 Mode)
     RsGlobal.screenHeight = RwRasterGetHeight(RwCameraGetRaster(Scene.camera));
     CPostEffects::m_HeatHazeFXTypeLast = -1;
     CPostEffects::SetupBackBufferVertex();
-#else
-    CPostEffects::SetupBackBufferVertex();
-    RsGlobal.screenWidth = RwRasterGetWidth(RwCameraGetRaster(Scene.camera));
-    RsGlobal.screenHeight = RwRasterGetHeight(RwCameraGetRaster(Scene.camera));
-#endif
 }
 
 RwUInt8 isCurrentModeFullscreen()
@@ -515,6 +597,32 @@ RwInt32 dialogMode = -1;
 // back from it, since SaveSettings writes the controls too and before that they're still the defaults
 bool dialogModeToSave;
 
+// gta_sa.set keeps the menu's resolution as PC does, as a number in the mode list (m_PrefsResolution), and that list is
+// the display's: another display, another SDL or a PC's gta_sa.set (D3D9's list, with 16-bit modes) gives the number
+// another size or none. PC's psSelectDevice takes the number as it is. The ports keep the mode's size beside it in
+// settings.ini ([GTA:San Andreas] VideoMode, "<width>x<height>x<depth>"), written whenever a mode is set, and find the
+// number again by that size: the menu's own number while it's still that size, else the size's number in this list,
+// else none (800x600, as a first start). Without a saved size (no start of this build since) the number is taken as it is
+const char VIDEO_MODE_SETTING[] = "VideoMode";
+
+int SavedVideoMode(const PortVideoMode *modes, int numModes)
+{
+    const RwInt32 mode = FrontEndMenuManager.m_PrefsResolutionDisp;
+    char saved[32] = "";
+    int width, height, depth;
+    if (PortSettingsGetString(SETTINGS_SECTION, VIDEO_MODE_SETTING, saved, sizeof(saved)) &&
+        sscanf(saved, "%dx%dx%d", &width, &height, &depth) == 3) {
+        if (mode > 0 && mode < numModes && modes[mode].width == width && modes[mode].height == height &&
+            modes[mode].depth == depth)
+            return mode;
+        for (int i = 0; i < numModes; i++)
+            if (modes[i].width == width && modes[i].height == height && modes[i].depth == depth)
+                return i;
+        return -1;
+    }
+    return mode > 0 && mode < numModes ? mode : -1;
+}
+
 // a display's modes, labelled as Resolutions (osw.cpp) labels PC's, with the menu's resolution selected (else 800x600)
 void ListDialogModes(PortSelectionDialog *dialog)
 {
@@ -532,8 +640,9 @@ void ListDialogModes(PortSelectionDialog *dialog)
         if (modes[i].width == 800 && modes[i].height == 600 && dialog->mode == 0)
             dialog->mode = i;
     }
-    if (FrontEndMenuManager.m_PrefsResolutionDisp > 0 && FrontEndMenuManager.m_PrefsResolutionDisp < dialog->numModes)
-        dialog->mode = FrontEndMenuManager.m_PrefsResolutionDisp;
+    const int saved = SavedVideoMode(modes, dialog->numModes);
+    if (saved >= 0)
+        dialog->mode = saved;
 }
 
 }  // namespace
@@ -686,6 +795,17 @@ static void PortRendererStarted()
     PortSettingsSetString(SETTINGS_SECTION, "RendererStarting", "");
 }
 
+// the mode's size beside gta_sa.set's number for it (SavedVideoMode)
+static void SaveVideoModeSize(RwInt32 mode)
+{
+    RwVideoMode vm;
+    if (mode < 0 || mode >= RwEngineGetNumVideoModes() || !RwEngineGetVideoModeInfo(&vm, mode))
+        return;
+    char size[32];
+    snprintf(size, sizeof(size), "%dx%dx%d", vm.width, vm.height, vm.depth);
+    PortSettingsSetString(SETTINGS_SECTION, VIDEO_MODE_SETTING, size);
+}
+
 RwBool psSelectDevice()
 {
     RwVideoMode vm;
@@ -721,6 +841,7 @@ RwBool psSelectDevice()
     FrontEndMenuManager.CurrentOption = 0;
     if (!RwEngineSetVideoMode(GcurSelVM))
         return FALSE;
+    SaveVideoModeSize(GcurSelVM);
     if (vm.flags & rwVIDEOMODEEXCLUSIVE) {
         RsGlobal.screenWidth = vm.width;
         RsGlobal.screenHeight = vm.height;
@@ -839,6 +960,16 @@ void StopVideoPlayer()
     }
 
     ReleaseVideoPlayer();
+}
+
+// whether a movie the title sequence asks for is there (GTA_FIXES: the localised titles, below)
+static bool IntroMovieExists(const char *file)
+{
+    FILE *f = fopen(file, "rb");
+    if (!f)
+        return false;
+    fclose(f);
+    return true;
 }
 
 void CreateVideoPlayer(int cmdShow, const char *file)
@@ -1547,10 +1678,14 @@ static void HandleEvent(const PortEvent &event)
             fprintf(stderr, "SDL2: focus %s\n", event.down ? "gained" : "lost");  // #4681
         if (!event.down) {
             AudioEngine.PauseAllSounds();
+            CTimer::StartWindowAway();  // the game's clocks leave out the time away, as the audio does (focA)
             ForegroundApp = FALSE;
+            // the mouse let go while the window is away; the main loop holds it again when play goes on (#5357)
+            PortWindowHoldMouse(false);
             RsEventHandler(rsACTIVATE, (void *)FALSE);
         } else {
             AudioEngine.ResumeAllSounds();
+            CTimer::EndWindowAway();
             PortWindowShowCursor(false);
             RsEventHandler(rsACTIVATE, (void *)TRUE);
             CGame::InitAfterLostFocus();
@@ -2036,6 +2171,9 @@ int main(int argc, char **argv)
                 windowAway += PortNanoseconds() - windowAwaySince;
                 windowAwaySince = 0;
             }
+            // the port's: play holds the mouse in the window (relative mode), where PC's Idle re-centres the cursor
+            // each frame; the menu (the pause menu a focus change opens, CGame::InitAfterLostFocus) frees it (#5357)
+            PortWindowHoldMouse(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_field5c);
 
             if (trace && gGameState != lastState)
                 fprintf(stderr, "game state %u\n", (unsigned)(lastState = gGameState));
@@ -2128,7 +2266,10 @@ int main(int argc, char **argv)
 
                 ReleaseVideoPlayer();
 
-                if (FrontEndMenuManager.OS_Language == 0x0c || FrontEndMenuManager.OS_Language == 0x07)
+                // PC plays GTAtitlesGER.mpg on a French or German system whether it's there or not (osw.cpp): the
+                // US release has GTAtitles.mpg only. The titles the files have then
+                if ((FrontEndMenuManager.OS_Language == 0x0c || FrontEndMenuManager.OS_Language == 0x07) &&
+                    IntroMovieExists("movies\\GTAtitlesGER.mpg"))
                 {
                     CreateVideoPlayer(cmdShow, "movies\\GTAtitlesGER.mpg");
                 }
@@ -2196,25 +2337,10 @@ int main(int argc, char **argv)
                     FrontEndMenuManager.m_PrefsFrameLimiter = atoi(limiter) != 0;
                 break;
             case GS_PLAYING_GAME: {
-#if defined(GTA_FIXES)
                 if (bRWInitialised) {  // the frame limit (#4932)
                     WaitForFrameLimit();
                     RsEventHandler(rsIDLE, (void *)TRUE);
                 }
-#else
-                float cycles = (float)CTimer::GetCurrentTimeInCycles();
-                float ms = cycles / (float)CTimer::GetCyclesPerMillisecond();
-                if (bRWInitialised &&
-                    ((!FrontEndMenuManager.m_PrefsFrameLimiter && CReplay::Mode != REPLAY_MODE_PLAYBACK &&
-                      !AudioEngine.IsBeatInfoPresent()) ||
-                     1000.0f / RsGlobal.maxFPS < ms))
-                    RsEventHandler(rsIDLE, (void *)TRUE);
-                // the port's: osw.cpp spins through the frame limiter's wait (a core at 100% for the 25 fps of
-                // RsGlobal.maxFPS); this sleeps through it but its last millisecond, so the frame starts when it
-                // did (#4654)
-                else if (bRWInitialised && 1000.0f / RsGlobal.maxFPS - ms > 2.0f)
-                    usleep((useconds_t)((1000.0f / RsGlobal.maxFPS - ms - 1.0f) * 1000.0f));
-#endif
                 if (rateTrace)
                     TraceGameRate();
                 // a test pad file's "mode <n>": the menu's resolution change (Frontend_PC.cpp's), for tests of the

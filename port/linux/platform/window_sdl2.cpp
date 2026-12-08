@@ -27,6 +27,9 @@
 #endif
 #include <pthread.h>
 
+#if !defined(__APPLE__)
+#include <dlfcn.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -64,6 +67,11 @@ SDL_GLContext context;
 bool windowFullScreen;
 int wheelSinceRead;
 int gameWidth, gameHeight;  // the video mode's, which the renderer scales to the window
+// SDL's relative mode, asked for by DirectInput's exclusive mouse (PortWindowSetRelativeMouse) or by the game's play
+// (PortWindowHoldMouse, #5357), and whether it's on; the game's last warp while it was (in the window's coordinates,
+// heldX -1 for none), where the cursor goes when it ends
+bool relativeForDevice, relativeForPlay, relativeMouse;
+int heldX = -1, heldY;
 
 // the event pumps (#4742): the thread SDL's video was initialised on, the only one that may read the window system's
 // events, and when they were last read (PortNanoseconds; 0 before the first), for PortWindowKeepAlive and the trace's
@@ -175,6 +183,12 @@ int TranslateKey(const SDL_Keysym &key)
             return key.sym - 'a' + 'A';
         if (key.sym > 0 && key.sym < 255)
             return key.sym;
+        // the number row's keys whose character the game's codes can't hold (Czech's ě, š, č..., Lithuanian's ą, č,
+        // ę...: PC's MapVirtualKeyA gave them as the system code page's bytes) as their digits, so they can be bound
+        if (key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_9)
+            return '1' + (key.scancode - SDL_SCANCODE_1);
+        if (key.scancode == SDL_SCANCODE_0)
+            return '0';
         return rsNULL;
     }
 }
@@ -489,6 +503,45 @@ bool IsPad(SDL_JoystickID id)
     return false;
 }
 
+#if !defined(__APPLE__)
+// The X server gone (#4427, edgeA): Xlib calls its I/O error handler when the connection to the X server breaks (the
+// server killed or crashed, the session ended, XWayland stopped with the compositor), and its default prints "X
+// connection to :0 broken" and calls exit(1). SDL (SDL 3 under sdl2-compat too) leaves that default in place, so the
+// game's static destructors ran in the middle of play, without CGame::Shutdown to empty what they free first: the null
+// renderer's rasters (#5513), and the collision models' data (CColModel::~CColModel aborting with "free(): invalid
+// size" after a long drive). The game can't go on without its window, and Xlib ends the process when the handler
+// returns, so it ends here at once, with Xlib's exit code and no destructors. Saves are written to a file of their own
+// and renamed over the slot's only when whole (#5504), so one cut short by this leaves the old save. SDL's Wayland
+// driver turns a lost compositor into a quit event instead, the game's normal quit
+int XServerGone(void *display)
+{
+    (void)display;
+    fflush(stdout);
+    const char *name = getenv("DISPLAY");
+    fprintf(stderr, "port: the X server's connection (%s) is gone: the game ends here (exit 1)\n", name ? name : "?");
+    _exit(1);
+}
+
+// XServerGone as Xlib's I/O error handler, when SDL's video driver is X11 (its own libX11, loaded by SDL: the port
+// doesn't link it). Xlib keeps one handler for the process, so it holds for every connection SDL opens
+void CatchXServerLoss()
+{
+    const char *driver = SDL_GetCurrentVideoDriver();
+    if (!driver || strcmp(driver, "x11") != 0)
+        return;
+    void *x11 = dlopen("libX11.so.6", RTLD_LAZY | RTLD_NOLOAD);
+    if (!x11)
+        return;
+    typedef int (*IOErrorHandler)(void *);
+    IOErrorHandler (*setHandler)(IOErrorHandler) = (IOErrorHandler(*)(IOErrorHandler))dlsym(x11, "XSetIOErrorHandler");
+    if (setHandler)
+        setHandler(XServerGone);
+    dlclose(x11);
+}
+#else
+void CatchXServerLoss() {}
+#endif
+
 }  // namespace
 
 bool PortWindowInitialise()
@@ -503,6 +556,12 @@ bool PortWindowInitialise()
     // pointer behind it (a tap would fire the weapon and move the camera).
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
+    // A key's code is its unshifted character in the layout, as PC's gtaTranslateKey has it from MapVirtualKeyA, so
+    // AZERTY's number row is & é " ' ( - è _ ç à (PC's French defaults bind é, its 2 key, to the sub-missions). SDL 3,
+    // and so sdl2-compat, gives that row's digits instead by default (its "french_numbers"): only its Latin letters on a
+    // non-Latin layout (Russian's, Greek's), the default's other half, which keeps those layouts' letter keys working.
+    // Classic SDL 2 has no such option and gives the digits
+    SDL_SetHint("SDL_KEYCODE_OPTIONS", "latin_letters");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
@@ -513,6 +572,7 @@ bool PortWindowInitialise()
     // events, still arrive: the test pads get background events
     if (getenv("GTASA_PORT_TEST_PAD") && *getenv("GTASA_PORT_TEST_PAD"))
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    CatchXServerLoss();
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0)
         fprintf(stderr, "SDL_InitSubSystem (pads): %s\n", SDL_GetError());
     eventThread = pthread_self();
@@ -628,14 +688,21 @@ std::string lastError;
 // the game's window, made for Vulkan or for GL (depthStencil: the GL config with 24-bit depth and 8-bit stencil)
 SDL_Window *MakeWindow(const char *title, int width, int height, bool fullScreen, bool depthStencil)
 {
-    Uint32 flags = SDL_WINDOW_HIDDEN | (fullScreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    // At the display's pixels on a scaled display (#4427, dpiA): the drawable, which the swap scales the back buffer to
+    // (GL's framebuffer, Vulkan's swapchain, Metal's layer), is the window's size in pixels, while the window's size and
+    // the mouse stay in points, as GameRect maps them. Without it, where SDL leaves the scale to the program (classic
+    // SDL 2's Wayland driver, or SDL 3 under sdl2-compat with SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0), the drawable was
+    // the window's points, which the compositor stretched, blurred: at 1.5 a full-screen game, a 1920x1080 mode
+    // included, was drawn into 1280x720. sdl2-compat's default (SCALE_TO_DISPLAY=1) makes a window's points its pixels
+    // anyway, and X11 has no window scale: there it changes nothing
+    Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_ALLOW_HIGHDPI | (fullScreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     if (vulkanWindow)
         // the Vulkan backend's (#4685, #4687): its surface on the window, made by the backend
         flags |= SDL_WINDOW_VULKAN;
 #if defined(__APPLE__)
     else if (metalWindow)
         // the Metal backend's (#4680): a Metal view, its layer drawn by the backend; at the display's pixels
-        flags |= SDL_WINDOW_METAL | SDL_WINDOW_ALLOW_HIGHDPI;
+        flags |= SDL_WINDOW_METAL;
 #endif
     else if (!plainWindow) {
         SDL_GL_ResetAttributes();
@@ -660,6 +727,8 @@ SDL_Window *MakeWindow(const char *title, int width, int height, bool fullScreen
                                         SDL_WINDOWPOS_CENTERED_DISPLAY(chosenDisplay),
                                         offscreen && desktop.w > width ? desktop.w : width,
                                         offscreen && desktop.h > height ? desktop.h : height, flags);
+    if (made)
+        CatchXServerLoss();  // the GL paths may have changed the video driver (StartGL)
     if (made && offscreen) {
         SDL_SetWindowSize(made, width, height);
         if (getenv("GTASA_PORT_TRACE"))
@@ -1186,8 +1255,12 @@ bool PortWindowPollEvent(PortEvent *event)
             return true;
         }
         case SDL_MOUSEWHEEL:
-            // DirectInput reports wheel movement in WHEEL_DELTA units (120 per notch).
-            wheelSinceRead += sdl.wheel.y * 120;
+            // DirectInput's lZ is in WHEEL_DELTA units (120 a notch), and turns as the wheel does: positive away from the
+            // player. Under the system's "natural" scrolling (macOS's default, and a Wayland compositor's setting) SDL
+            // gives the content's direction instead, the wheel's reversed, and says so (SDL_MOUSEWHEEL_FLIPPED); the port
+            // turned it into a notch the other way, so the weapon, the sniper's zoom, the radio and the map's zoom went
+            // backwards. The wheel's own direction, as DirectInput reads it (#4427)
+            wheelSinceRead += (sdl.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -sdl.wheel.y : sdl.wheel.y) * 120;
             break;
         // Hot-plug: a gamepad was connected or disconnected.
         // SDL also sends these events for devices already present at startup,
@@ -1233,20 +1306,60 @@ void PortWindowWarpMouse(int x, int y)
         x = left + (int)((long long)x * width / gameWidth);
         y = top + (int)((long long)y * height / gameHeight);
     }
+    // in relative mode the cursor is held: the warp is only where it goes when it's freed. SDL 2.0.22 made a warp
+    // there a movement too (the warp's distance from the cursor's position), which the game would read
+    if (relativeMouse) {
+        heldX = x;
+        heldY = y;
+        return;
+    }
     SDL_WarpMouseInWindow(window, x, y);
 #endif
 }
 
 void PortWindowShowCursor(bool show) { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); }
 
-void PortWindowSetRelativeMouse(bool relative)
+static void UpdateRelativeMouse()
 {
+    bool relative = relativeForDevice || relativeForPlay;
+    if (relative == relativeMouse)
+        return;
+    relativeMouse = relative;
     if (SDL_SetRelativeMouseMode(relative ? SDL_TRUE : SDL_FALSE) != 0)
         fprintf(stderr, "SDL_SetRelativeMouseMode: %s\n", SDL_GetError());
+    // the cursor, freed, where the game last put it (the menu's centre, CMenuManager::Initialise's), if the window
+    // still has the focus: not pulled back into it from another window's
+    if (!relative && heldX >= 0 && window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
+        SDL_WarpMouseInWindow(window, heldX, heldY);
+    heldX = -1;
     // what moved before the switch isn't the game's to read
     SDL_GetRelativeMouseState(NULL, NULL);
     if (getenv("GTASA_PORT_TRACE"))
-        fprintf(stderr, "SDL2: mouse %s\n", relative ? "relative (DirectInput exclusive)" : "free");
+        fprintf(stderr, "SDL2: mouse %s\n",
+                !relative ? "free" : relativeForDevice ? "relative (DirectInput exclusive)" : "relative (in play)");
+}
+
+void PortWindowSetRelativeMouse(bool relative)
+{
+    relativeForDevice = relative;
+    UpdateRelativeMouse();
+}
+
+// The game's play holds the mouse (#5357). PC's play re-centres the cursor each frame (Idle's RsMouseSetPos), which
+// with the cursor hidden keeps it in the window while DirectInput reads the movement; the port's window is often a
+// window, where PC's play was only ever full screen, and since the menu no longer switches the mouse to exclusive
+// (Frontend.cpp's CMenuManager::SwitchMenuOnAndOff, GTA_FIXES) nothing else holds it. A warp can't do that job on
+// Wayland: a client can't move the pointer there, so SDL3 (sdl2-compat) either warps through a pointer lock's hint,
+// unlocked again at once (the pointer is free between frames and leaves the window, and the motion SDL makes up for
+// the warp sets the next movement's origin before the compositor has moved the pointer: choppy, and jumps), or turns
+// the warps into relative mode itself, but only once it sees two warps to the centre within 30 ms ("warp
+// emulation"). At the 30 fps frame limit they're 33 ms apart: on at the start of play only by chance (a late frame
+// then an early one), and once a focus change has ended it, not back. So SDL's relative mode in play, asked for:
+// on X11 and XWayland too (XInput2's raw motion and a pointer grab), and on macOS
+void PortWindowHoldMouse(bool hold)
+{
+    relativeForPlay = hold;
+    UpdateRelativeMouse();
 }
 
 void PortWindowGetMouseState(PortMouseState *state)
@@ -1420,6 +1533,42 @@ unsigned PortWindowGetFps()
     return (unsigned)SDL_AtomicGet(&fpsValue);
 }
 
+// The layouts PC's defaults are written for, told apart by the characters at four of a US keyboard's places: Q, Y, the
+// minus beside 0 and the semicolon (an X server's, Wayland's and macOS's layouts alike):
+// - AZERTY, French and Belgian: A where US has Q;
+// - QWERTZ (Z where US has Y): German and Austrian with their ß beside 0, Swiss German with ' there and ö at the
+//   semicolon, Swiss French with ' there and é at the semicolon (Windows' Swiss French is LANG_FRENCH); other QWERTZ
+//   layouts (Czech, Hungarian...) are their own languages on PC, so English's defaults;
+// - Spanish (Spain's and Latin America's) with ñ at the semicolon, Italian with ò.
+// A layout of another language with the same keys there gives English's defaults (Canadian French, which Windows calls
+// LANG_FRENCH, looks like US English's here)
+PortKeyboardLayout PortWindowKeyboardLayout()
+{
+    if (!SDL_WasInit(SDL_INIT_VIDEO))
+        return PORT_LAYOUT_UNKNOWN;
+    SDL_Keycode q = SDL_GetKeyFromScancode(SDL_SCANCODE_Q);
+    SDL_Keycode y = SDL_GetKeyFromScancode(SDL_SCANCODE_Y);
+    SDL_Keycode minus = SDL_GetKeyFromScancode(SDL_SCANCODE_MINUS);
+    SDL_Keycode semicolon = SDL_GetKeyFromScancode(SDL_SCANCODE_SEMICOLON);
+    if (getenv("GTASA_PORT_TRACE"))
+        fprintf(stderr, "SDL2: keyboard layout's Q, Y, minus and semicolon: 0x%x 0x%x 0x%x 0x%x\n", (unsigned)q,
+                (unsigned)y, (unsigned)minus, (unsigned)semicolon);
+    if (q == SDLK_a)
+        return PORT_LAYOUT_FRENCH;
+    if (y == SDLK_z) {
+        if (minus == 0xdf || (minus == SDLK_QUOTE && semicolon == 0xf6))
+            return PORT_LAYOUT_GERMAN;
+        if (minus == SDLK_QUOTE && semicolon == 0xe9)
+            return PORT_LAYOUT_FRENCH;
+        return PORT_LAYOUT_OTHER;
+    }
+    if (semicolon == 0xf1)
+        return PORT_LAYOUT_SPANISH;
+    if (semicolon == 0xf2)
+        return PORT_LAYOUT_ITALIAN;
+    return PORT_LAYOUT_OTHER;
+}
+
 void PortWindowSwap(bool vsync)
 {
     // the rate the swap presents at, for the launcher's overlay: the last half second, so a menu that draws
@@ -1441,8 +1590,9 @@ void PortWindowSwap(bool vsync)
         return;
     // on the thread whose context is current (the render queue's): the flip's rwRASTERFLIPWAITVSYNC, which PC's
     // psCameraShowRaster passes with the frame limiter on (D3D9's _rwD3D9RasterShowRaster resets the device with
-    // D3DPRESENT_INTERVAL_ONE for it). Adaptive where the driver has it (a late frame swaps at once rather than a whole
-    // refresh later), else every refresh (#4654)
+    // D3DPRESENT_INTERVAL_ONE for it), and GTA_FIXES' in play at every frame limit (osw_linux.cpp's PlayFlipFlags: GL
+    // has no mailbox present, so a limit above the refresh is capped there). Adaptive where the driver has it (a late
+    // frame swaps at once rather than a whole refresh later), else every refresh (#4654)
     static int vsyncSet = -1;
     if (vsyncSet != (vsync ? 1 : 0)) {
         vsyncSet = vsync ? 1 : 0;
@@ -1617,6 +1767,16 @@ void PortWindowMessageBox(bool error, const char *title, const char *text)
 }
 
 bool PortWindowIsHeadless() { return false; }
+
+// the current mode's of the window's display: the desktop's, as a full-screen mode is the desktop's own
+// (SDL_WINDOW_FULLSCREEN_DESKTOP); SDL keeps it, updated when the display's mode changes, so this is cheap each frame
+int PortWindowRefreshRate()
+{
+    SDL_DisplayMode mode;
+    if (!window || SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &mode) != 0)
+        return 0;
+    return mode.refresh_rate;
+}
 
 int PortTakeTestModeRequest()
 {

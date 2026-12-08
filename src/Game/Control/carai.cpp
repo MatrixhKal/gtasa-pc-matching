@@ -41,6 +41,11 @@
 #include "../Vehicles/Vehicle.h"
 #include "../Core/ModelIds.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: chances out of GetRandomNumberInRange(0, 100)
+// or in quarters (`GetRandomNumber() & 3`), WhatToTryForReverse's tries 0 to 3 by `case`, a stopped player's wait
+// counted in 60ths of a second a step (`1000.0f / 60.0f`, as carctrl.cpp has it) and the 0.001f floor that keeps
+// a direction's length from being 0
+
 // only UpdateCarAI (a draft, compiled in the matching build) uses these: FindSwitchDistanceClose is inlined everywhere
 // it's called, and its out-of-line copy is 41bf50
 const float CCarAI::ms_fAchievePointRadius = 3.0f;
@@ -59,6 +64,30 @@ float CCarAI::FindSwitchDistanceFar(CVehicle *pVehicle)
     return pVehicle->AutoPilot.AISwitchToStraightLineDistance + CARAI_SWITCH_DIST_FAR_MARGIN;
 }
 
+// A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). A police car ramming or blocking
+// the player (MISSION_RAMPLAYER_CLOSE and MISSION_BLOCKPLAYER_CLOSE here, CCarCtrl's blocking car) counts how long
+// he has been stopped in GetOutOfCarTimer, and its crew gets out to arrest him once it passes 2500. PC adds the time
+// step times 1000/60 a frame to the 16-bit counter, which drops the fraction each frame: 33 a frame at 25 fps, 27 at
+// 30, 2 at 300, and nothing at all from about 834 fps, where a frame's share is under one. So the crew got out after
+// 3.0 s at 25 fps and 3.1 at 30, but 4.2 at 300, and never above 834 fps: the cops sat in their cars by a stopped
+// player for good. Here a frame shorter than a 30 fps frame adds its share of the game clock's milliseconds
+// (CARAI_OUT_OF_CAR_TIMER_MS_NUM / _DEN of them, PC's 1000/60 a time step), shared out as the clock passes them, so
+// the timer keeps the clock's time and the crew gets out after 3.0 s. At 25 and 30 fps nothing changes
+UInt16 CarAIGetOutOfCarTimerAfterFrame(UInt16 timer)
+{
+    if (CTimer::GetTimeStep() >= CARAI_OUT_OF_CAR_TIMER_PC_TIME_STEP)
+        return (UInt16)ClFtol(timer + CTimer::GetTimeStep() * (1000.0f / 60.0f));
+
+    Int64 now = CTimer::GetTimeInMilliseconds();
+    Int64 previous = CTimer::GetPreviousTimeInMilliseconds();
+    // across the game clock's wrap to 0 after 2^32 ms too (#4427, wrapA), where the difference came out about -3.58e9
+    // and added a random-looking 0-65535 to the timer on the one frame
+    if (now < previous && previous - now > 0x80000000LL)
+        now += 0x100000000LL;
+    return (UInt16)(timer + now * CARAI_OUT_OF_CAR_TIMER_MS_NUM / CARAI_OUT_OF_CAR_TIMER_MS_DEN -
+                    previous * CARAI_OUT_OF_CAR_TIMER_MS_NUM / CARAI_OUT_OF_CAR_TIMER_MS_DEN);
+}
+
 void CCarAI::BackToCruisingIfNoWantedLevel(CVehicle *pVehicle)
 {
     if (pVehicle->GetIsLawEnforcer())
@@ -68,7 +97,6 @@ void CCarAI::BackToCruisingIfNoWantedLevel(CVehicle *pVehicle)
                                               FindPlayerWanted()->PoliceBackOff() || CCullZones::NoPolice())))
         {
             CCarCtrl::JoinCarWithRoadSystem(pVehicle);
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): a biker cop's drive-by ends with the chase. UpdateCarAI gives a
             // police bike's driver a sequence of entering the bike and a gang drive-by at the player, and nothing
             // cancelled it when the bike went back to cruising, so biker cops kept shooting at the player with no
@@ -80,7 +108,6 @@ void CCarAI::BackToCruisingIfNoWantedLevel(CVehicle *pVehicle)
                     ((CTaskComplexSequence *)pTaskPrimary)->Contains(CTaskTypes::TASK_SIMPLE_GANG_DRIVEBY))
                     pTaskPrimary->MakeAbortable(pDriver, CTask::ABORT_PRIORITY_URGENT, NULL);
             }
-#endif
             pVehicle->AutoPilot.Mission = CAutoPilot::MISSION_CRUISE;
             pVehicle->AutoPilot.DrivingMode = CAutoPilot::DRIVINGMODE_STOPFORCARS;
             pVehicle->m_nVehicleFlags.bSirenOrAlarm = false;
@@ -512,13 +539,17 @@ Int32 CCarAI::FindPoliceCarSpeedForWantedLevel(CVehicle *pVehicle)
     case WANTED_LEVEL2:
         return CARAI_POLICE_SPEED_WANTED2;
     case WANTED_LEVEL3:
-        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * 60.0f * CARAI_POLICE_SPEED_MULT_WANTED3;
+        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * CARCTRL_SPEED_SCALE *
+               CARAI_POLICE_SPEED_MULT_WANTED3;
     case WANTED_LEVEL4:
-        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * 60.0f * CARAI_POLICE_SPEED_MULT_WANTED4;
+        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * CARCTRL_SPEED_SCALE *
+               CARAI_POLICE_SPEED_MULT_WANTED4;
     case WANTED_LEVEL5:
-        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * 60.0f * CARAI_POLICE_SPEED_MULT_WANTED5;
+        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * CARCTRL_SPEED_SCALE *
+               CARAI_POLICE_SPEED_MULT_WANTED5;
     case WANTED_LEVEL6:
-        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * 60.0f * CARAI_POLICE_SPEED_MULT_WANTED6;
+        return pVehicle->pHandling->Transmission.m_fMaxFlatVelocity * CARCTRL_SPEED_SCALE *
+               CARAI_POLICE_SPEED_MULT_WANTED6;
     }
     return 0;
 }
@@ -773,7 +804,8 @@ void CCarAI::UpdateCarAI(CVehicle *pVehicle)
 
                 if (FindPlayerVehicle() &&
                     FindPlayerVehicle()->GetMoveSpeed().Magnitude() < CARAI_RAM_PLAYER_STOPPED_SPEED)
-                    pVehicle->GetOutOfCarTimer += CTimer::GetTimeStep() * (1000.0f / 60.0f);
+                    // A fix of PC's own frame-rate dependence (#4956): CarAIGetOutOfCarTimerAfterFrame
+                    pVehicle->GetOutOfCarTimer = CarAIGetOutOfCarTimerAfterFrame(pVehicle->GetOutOfCarTimer);
                 else
                     pVehicle->GetOutOfCarTimer = 0;
 
@@ -832,7 +864,8 @@ void CCarAI::UpdateCarAI(CVehicle *pVehicle)
             {
                 if (FindPlayerVehicle() &&
                     FindPlayerVehicle()->GetMoveSpeed().Magnitude() < CARAI_BLOCK_PLAYER_STOPPED_SPEED)
-                    pVehicle->GetOutOfCarTimer += CTimer::GetTimeStep() * (1000.0f / 60.0f);
+                    // A fix of PC's own frame-rate dependence (#4956): CarAIGetOutOfCarTimerAfterFrame
+                    pVehicle->GetOutOfCarTimer = CarAIGetOutOfCarTimerAfterFrame(pVehicle->GetOutOfCarTimer);
                 else
                     pVehicle->GetOutOfCarTimer = 0;
 
@@ -1365,8 +1398,11 @@ void CCarAI::UpdateCarAI(CVehicle *pVehicle)
 
             if ((Int32)(CTimer::GetTimeInMilliseconds() - pVehicle->AutoPilot.LastTimeNotStuck) > StuckDur)
             {
-                if (CTimer::GetTimeInMilliseconds() <
-                    pVehicle->AutoPilot.LastTimeWeStartedTempActReverse + CARAI_REVERSE_RETRY_TIME)
+                // PC: now < last + CARAI_REVERSE_RETRY_TIME (#4427, wrapA): a reverse started before the game
+                // clock's wrap past 2^32 ms read as recent for 49.7 days. The time since is the clock's unsigned
+                // difference
+                if (CTimer::GetTimeInMilliseconds() - pVehicle->AutoPilot.LastTimeWeStartedTempActReverse <
+                    CARAI_REVERSE_RETRY_TIME)
                     pVehicle->AutoPilot.WhatToTryForReverse =
                         (pVehicle->AutoPilot.WhatToTryForReverse + 1) % CARAI_NUM_REVERSE_TRIES;
                 else
@@ -1561,15 +1597,11 @@ void CCarAI::UpdateCarAI(CVehicle *pVehicle)
 
     if (pVehicle->m_nVehicleFlags.bSirenOrAlarm)
     {
-#if defined(GTA_FIXES)
         // the fast siren's chance is 1 in 256 of PC's 25 fps frames, 40 ms of the game clock (#4956,
         // CAutomobile::ReduceHornCounter)
         if (CTimer::GetTimeInMilliseconds() / HORN_COUNT_INTERVAL_MS !=
             CTimer::GetPreviousTimeInMilliseconds() / HORN_COUNT_INTERVAL_MS &&
             ((CGeneral::GetRandomNumber() ^ pVehicle->RandomSeed) & CARAI_SIREN_HORN_MASK) == CARAI_SIREN_HORN_VALUE)
-#else
-        if (((CGeneral::GetRandomNumber() ^ pVehicle->RandomSeed) & CARAI_SIREN_HORN_MASK) == CARAI_SIREN_HORN_VALUE)
-#endif
             pVehicle->m_cHorn = CARAI_SIREN_HORN_TIME;
     }
 

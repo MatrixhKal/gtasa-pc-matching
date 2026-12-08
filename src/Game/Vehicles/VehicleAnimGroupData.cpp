@@ -19,76 +19,76 @@ int CVehicleAnimGroup::GetGroup(const int index)
     case ANIM_VEH_ALIGN_RHS:
     case ANIM_VEH_ALIGNHI_LHS:
     case ANIM_VEH_ALIGNHI_RHS:
-        compressedIndex = 0;
+        compressedIndex = ANIM_VEH_TYPE_ALIGN;
         break;
     case ANIM_VEH_OPEN_OUTSIDE_FRONT_LHS:
     case ANIM_VEH_OPEN_OUTSIDE_FRONT_RHS:
-        compressedIndex = 1;
+        compressedIndex = ANIM_VEH_TYPE_OPEN_OUTSIDE_FRONT;
         break;
     case ANIM_VEH_OPEN_OUTSIDE_REAR_LHS:
     case ANIM_VEH_OPEN_OUTSIDE_REAR_RHS:
-        compressedIndex = 2;
+        compressedIndex = ANIM_VEH_TYPE_OPEN_OUTSIDE_REAR;
         break;
     case ANIM_VEH_GETIN_FRONT_LHS:
     case ANIM_VEH_GETIN_FRONT_RHS:
     case ANIM_VEH_GETIN_WINDOW:
-        compressedIndex = 3;
+        compressedIndex = ANIM_VEH_TYPE_TYPE_GETIN_FRONT;
         break;
     case ANIM_VEH_GETIN_REAR_LHS:
     case ANIM_VEH_GETIN_REAR_RHS:
-        compressedIndex = 4;
+        compressedIndex = ANIM_VEH_TYPE_TYPE_GETIN_REAR;
         break;
     case ANIM_VEH_PULLOUT_LHS:
     case ANIM_VEH_PULLOUT_RHS:
     case ANIM_VEH_PULLOUT_WINDOW:
-        compressedIndex = 5;
+        compressedIndex = ANIM_VEH_TYPE_PULLOUT;
         break;
     case ANIM_VEH_CLOSE_INSIDE_FRONT_LHS:
     case ANIM_VEH_CLOSE_INSIDE_FRONT_RHS:
-        compressedIndex = 6;
+        compressedIndex = ANIM_VEH_TYPE_CLOSE_INSIDE_FRONT;
         break;
     case ANIM_VEH_CLOSE_INSIDE_REAR_LHS:
     case ANIM_VEH_CLOSE_INSIDE_REAR_RHS:
-        compressedIndex = 7;
+        compressedIndex = ANIM_VEH_TYPE_CLOSE_INSIDE_REAR;
         break;
     case ANIM_VEH_SHUFFLE_LHS:
     case ANIM_VEH_SHUFFLE_RHS:
-        compressedIndex = 8;
+        compressedIndex = ANIM_VEH_TYPE_SHUFFLE;
         break;
     case ANIM_VEH_GETOUT_FRONT_LHS:
     case ANIM_VEH_GETOUT_FRONT_RHS:
-        compressedIndex = 9;
+        compressedIndex = ANIM_VEH_TYPE_GETOUT_FRONT;
         break;
     case ANIM_VEH_GETOUT_REAR_LHS:
     case ANIM_VEH_GETOUT_REAR_RHS:
-        compressedIndex = 10;
+        compressedIndex = ANIM_VEH_TYPE_GETOUT_REAR;
         break;
     case ANIM_VEH_JACKED_LHS:
     case ANIM_VEH_JACKED_RHS:
-        compressedIndex = 11;
+        compressedIndex = ANIM_VEH_TYPE_JACKED;
         break;
     case ANIM_VEH_CLOSE_OUTSIDE_FRONT_LHS:
     case ANIM_VEH_CLOSE_OUTSIDE_FRONT_RHS:
-        compressedIndex = 12;
+        compressedIndex = ANIM_VEH_TYPE_CLOSE_OUTSIDE_FRONT;
         break;
     case ANIM_VEH_CLOSE_OUTSIDE_REAR_LHS:
     case ANIM_VEH_CLOSE_OUTSIDE_REAR_RHS:
-        compressedIndex = 13;
+        compressedIndex = ANIM_VEH_TYPE_CLOSE_OUTSIDE_REAR;
         break;
     case ANIM_VEH_JUMPOUT_LHS:
     case ANIM_VEH_JUMPOUT_RHS:
-        compressedIndex = 14;
+        compressedIndex = ANIM_VEH_TYPE_JUMPOUT;
         break;
     case ANIM_VEH_CLOSE_DOOR_ROLLING:
-        compressedIndex = 15;
+        compressedIndex = ANIM_VEH_TYPE_CLOSE_DOOR_ROLLING;
         break;
     case ANIM_VEH_FALL_OUT_LHS:
     case ANIM_VEH_FALL_OUT_RHS:
-        compressedIndex = 16;
+        compressedIndex = ANIM_VEH_TYPE_FALL_OUT;
         break;
     case ANIM_VEH_OPEN_OUTSIDE_LOCKED_LHS:
     case ANIM_VEH_OPEN_OUTSIDE_LOCKED_RHS:
-        compressedIndex = 17;
+        compressedIndex = ANIM_VEH_TYPE_OPEN_OUTSIDE_LOCKED;
         break;
     }
 

@@ -10,6 +10,8 @@
 #define LOOK_AT_DEFAULT_SPEED 0.25f  // real name unknown
 #define LOOK_AT_DEFAULT_BLEND_TIME 500  // real name unknown
 #define LOOK_AT_DEFAULT_PRIORITY 3  // real name unknown
+// IKChainManager_c's pool of IK chains. Real name unknown: Android has the literal
+#define NUM_IK_CHAINS 32  // real name unknown
 
 struct AnimBlendFrameData;
 class BoneNode_c;
@@ -25,7 +27,7 @@ class IKChain_c : public ListItem_c
     BoneNode_c **m_ppBoneNodes;
     RwMatrix *m_pPivotWldMat;
     float m_blend;
-    static BoneInfo_t ms_boneInfos[32];
+    static BoneInfo_t ms_boneInfos[NUM_BONE_INFOS];
     int16 m_effectorBoneTag;
     RwV3d m_effectorVec;
     int16 m_pivotBoneTag;
@@ -70,7 +72,7 @@ private:
 
 class IKChainManager_c
 {
-    IKChain_c m_ikChains[32];
+    IKChain_c m_ikChains[NUM_IK_CHAINS];
     List_c m_ikChainList;
     List_c m_ikChainPool;
 public:

@@ -10,6 +10,9 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (84a0a0-84a140, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the grid's neighbours a row away (- 1 and + 1).
+// Named since: the diagonal neighbours, a row and a column away, as PEDPATH_GRID_SIZE - 1 and + 1 (pedpath.h)
+
 // PC-only stub with no name or use in any source (was FAKEMATCH #2902; closed as unimprovable, maintainer 2026-11-19).
 // It's written as a free function with an invented name: nothing in the exe refers to it, so its class, name and
 // parameters are unknown. Its address (452f90) is between pathfind.cpp's run and this file's; it's this file's first
@@ -315,17 +318,21 @@ UInt8 CPedPath::CalcPedRoute(UInt8 Flag, CVector StartCoors, CVector TargetCoors
             {
                 PossiblyAddThisNode(pCurrentNode - PEDPATH_GRID_SIZE, CurrentDist + PEDPATH_STEP_DIST, aDistList);
                 if (pCurrentNode->Y > 0)
-                    PossiblyAddThisNode(pCurrentNode - 41, CurrentDist + PEDPATH_DIAG_STEP_DIST, aDistList);
+                    PossiblyAddThisNode(pCurrentNode - (PEDPATH_GRID_SIZE + 1), CurrentDist + PEDPATH_DIAG_STEP_DIST,
+                                        aDistList);
                 if (pCurrentNode->Y < PEDPATH_GRID_LAST)
-                    PossiblyAddThisNode(pCurrentNode - 39, CurrentDist + PEDPATH_DIAG_STEP_DIST, aDistList);
+                    PossiblyAddThisNode(pCurrentNode - (PEDPATH_GRID_SIZE - 1), CurrentDist + PEDPATH_DIAG_STEP_DIST,
+                                        aDistList);
             }
             if (pCurrentNode->X < PEDPATH_GRID_LAST)
             {
                 PossiblyAddThisNode(pCurrentNode + PEDPATH_GRID_SIZE, CurrentDist + PEDPATH_STEP_DIST, aDistList);
                 if (pCurrentNode->Y > 0)
-                    PossiblyAddThisNode(pCurrentNode + 39, CurrentDist + PEDPATH_DIAG_STEP_DIST, aDistList);
+                    PossiblyAddThisNode(pCurrentNode + (PEDPATH_GRID_SIZE - 1), CurrentDist + PEDPATH_DIAG_STEP_DIST,
+                                        aDistList);
                 if (pCurrentNode->Y < PEDPATH_GRID_LAST)
-                    PossiblyAddThisNode(pCurrentNode + 41, CurrentDist + PEDPATH_DIAG_STEP_DIST, aDistList);
+                    PossiblyAddThisNode(pCurrentNode + (PEDPATH_GRID_SIZE + 1), CurrentDist + PEDPATH_DIAG_STEP_DIST,
+                                        aDistList);
             }
             if (pCurrentNode->Y > 0)
                 PossiblyAddThisNode(pCurrentNode - 1, CurrentDist + PEDPATH_STEP_DIST, aDistList);
@@ -364,17 +371,21 @@ UInt8 CPedPath::CalcPedRoute(UInt8 Flag, CVector StartCoors, CVector TargetCoors
                      (pCurrentNode + 1)->DistanceToTarget + PEDPATH_STEP_DIST == pCurrentNode->DistanceToTarget)
                 pNextNode = pCurrentNode + 1;
             else if (pCurrentNode->X > 0 && pCurrentNode->Y > 0 &&
-                     (pCurrentNode - 41)->DistanceToTarget + PEDPATH_DIAG_STEP_DIST == pCurrentNode->DistanceToTarget)
-                pNextNode = pCurrentNode - 41;
+                     (pCurrentNode - (PEDPATH_GRID_SIZE + 1))->DistanceToTarget + PEDPATH_DIAG_STEP_DIST ==
+                         pCurrentNode->DistanceToTarget)
+                pNextNode = pCurrentNode - (PEDPATH_GRID_SIZE + 1);
             else if (pCurrentNode->X > 0 && pCurrentNode->Y < PEDPATH_GRID_LAST &&
-                     (pCurrentNode - 39)->DistanceToTarget + PEDPATH_DIAG_STEP_DIST == pCurrentNode->DistanceToTarget)
-                pNextNode = pCurrentNode - 39;
+                     (pCurrentNode - (PEDPATH_GRID_SIZE - 1))->DistanceToTarget + PEDPATH_DIAG_STEP_DIST ==
+                         pCurrentNode->DistanceToTarget)
+                pNextNode = pCurrentNode - (PEDPATH_GRID_SIZE - 1);
             else if (pCurrentNode->X < PEDPATH_GRID_LAST && pCurrentNode->Y > 0 &&
-                     (pCurrentNode + 39)->DistanceToTarget + PEDPATH_DIAG_STEP_DIST == pCurrentNode->DistanceToTarget)
-                pNextNode = pCurrentNode + 39;
+                     (pCurrentNode + (PEDPATH_GRID_SIZE - 1))->DistanceToTarget + PEDPATH_DIAG_STEP_DIST ==
+                         pCurrentNode->DistanceToTarget)
+                pNextNode = pCurrentNode + (PEDPATH_GRID_SIZE - 1);
             else if (pCurrentNode->X < PEDPATH_GRID_LAST && pCurrentNode->Y < PEDPATH_GRID_LAST &&
-                     (pCurrentNode + 41)->DistanceToTarget + PEDPATH_DIAG_STEP_DIST == pCurrentNode->DistanceToTarget)
-                pNextNode = pCurrentNode + 41;
+                     (pCurrentNode + (PEDPATH_GRID_SIZE + 1))->DistanceToTarget + PEDPATH_DIAG_STEP_DIST ==
+                         pCurrentNode->DistanceToTarget)
+                pNextNode = pCurrentNode + (PEDPATH_GRID_SIZE + 1);
 
             pCurrentNode = pNextNode;
             pCoorsList[*pNumNodesGiven] = TopLeftPoint;

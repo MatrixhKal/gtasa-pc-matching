@@ -14,6 +14,9 @@
 #define BANK_REQUEST_WAITING 1  // real name unknown
 #define BANK_REQUEST_READING 2  // real name unknown
 #define BANK_REQUEST_READING_SOUND 3  // real name unknown
+// the CdStream channel the bank loader reads on (field_66a). Real name unknown: Android's
+// loader reads its banks another way
+#define BANK_CDSTREAM_CHANNEL 4  // real name unknown
 
 typedef struct
 {
@@ -43,8 +46,8 @@ typedef struct
 
 typedef struct
 {
-    char BaseFilename[9];
-    unsigned int FileCopyLSNs[10];
+    char BaseFilename[9];  // #4452: 8 characters and the terminator, as Android has it
+    unsigned int FileCopyLSNs[10];  // #4452: the copies' disc sectors, as Android has them
 } tSfxPackFile;
 
 typedef struct

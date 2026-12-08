@@ -9,6 +9,11 @@
 class BoneNode_c;
 struct RpHAnimBlendInterpFrame;
 
+// BoneNodeManager_c's pool of bone nodes, and the bones an IK chain can move (ms_boneInfos: each one's parent, pose and
+// limits). Real names unknown: Android has the literals
+#define NUM_BONE_NODES 128  // real name unknown
+#define NUM_BONE_INFOS 32  // real name unknown
+
 typedef struct
 {
     int16 boneTag;
@@ -56,9 +61,9 @@ private:
 
 class BoneNodeManager_c
 {
-    BoneNode_c m_boneNodes[128];
+    BoneNode_c m_boneNodes[NUM_BONE_NODES];
     List_c m_boneNodePool;
-    static BoneInfo_t ms_boneInfos[32];
+    static BoneInfo_t ms_boneInfos[NUM_BONE_INFOS];
 public:
     BoneNodeManager_c();
     ~BoneNodeManager_c();

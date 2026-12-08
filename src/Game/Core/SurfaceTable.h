@@ -209,6 +209,12 @@ enum
     NUM_ADHESION_GROUPS,
 };
 
+// SurfaceInfo_t's fixed point: surfinfo.dat's tyre grip is kept in tenths and its wet multiplier in hundredths, each in
+// a byte. Real names unknown: Android has the literals
+#define SURFACE_TYRE_GRIP_SCALE 10.0f  // real name unknown
+#define SURFACE_WET_MULT_SCALE 100.0f  // real name unknown
+
+// #4452: the bit-fields' widths, as Android has them
 typedef struct
 {
     int8 tyreGrip;
@@ -269,7 +275,7 @@ enum
 
 class SurfaceInfos_c
 {
-    float m_adhesiveLimitTable[36];
+    float m_adhesiveLimitTable[NUM_ADHESION_GROUPS * NUM_ADHESION_GROUPS];
     // NUM_SURFACE_TYPES (179) on PC, where Android has 209: the original has CTimeCycle's .bss from
     // g_surfaceInfos + 0x8f8 (b79e30), and 0x90 + 179 * 12 is 0x8f4
     SurfaceInfo_t m_surfaceInfos[NUM_SURFACE_TYPES];

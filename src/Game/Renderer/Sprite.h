@@ -15,6 +15,16 @@
 // CSprite's buffered quads: CheckSpriteBufferLoad flushes at this many (a quad is 4 vertices and 6 indices). Real name
 // unknown
 #define MAX_SPRITES_IN_BUFFER 384  // real name unknown
+// a sprite's quad: its corners (TempVertexBuffer's vertices per buffered sprite, and the x, y, u and v arrays) and the
+// indices of its two triangles (TempBufferRenderIndexList's per buffered sprite). Real names unknown: Android has the
+// literals
+#define SPRITE_NUM_VERTICES 4  // real name unknown
+#define SPRITE_NUM_INDICES 6  // real name unknown
+// RenderOneXLUSprite_Triangle's and RenderOneXLUSprite_Rotate_Aspect's fade near the camera: at a screen z under the
+// first the sprite darkens, to nothing at the second (its colour scales by 255 per unit of z past it), and under the
+// second it isn't drawn. Real names unknown: Android has the literals
+#define SPRITE_NEAR_FADE_START 2.3f  // real name unknown
+#define SPRITE_NEAR_FADE_END 1.3f  // real name unknown
 // CalcHorizonCoors: the point on the horizon is this far ahead of the camera, at sea level. Real name unknown
 #define SPRITE_HORIZON_DIST 3000.0f  // real name unknown
 

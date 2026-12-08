@@ -303,6 +303,7 @@ public:
     CVector SourceBeforeLookBehind;  // 0x1a8
     CVector Up;  // 0x1b4
     CVector m_arrPreviousVectors[2];  // 0x1c0
+    // the target history's 4 entries, Android's literal, as are CCamera's 3 CCams below (#4452)
     CVector m_aTargetHistoryPos[4];  // 0x1d8
     uint32 m_nTargetHistoryTime[4];  // 0x208
     int32 m_nCurrentHistoryPoints;  // 0x218
@@ -482,7 +483,6 @@ public:
     bool m_bCameraJustRestored;  // 0x1c
     bool m_bcutsceneFinished;  // 0x1d
     bool m_bCullZoneChecksOn;  // 0x1e: Init
-#ifdef NONMATCHING
     // members only the CamControl draft uses: two more declarations here would move every file's numbers.
     // PC-only, no Android counterparts: CamControl's first-person-on-foot flags (0x1f keeps the ped in MODE_1STPERSON
     // until he moves or the input times out; 0x20 is set when he leaves it by targeting). TaskPlayer.cpp reads 0x20 as
@@ -496,9 +496,6 @@ public:
             bool field_20;  // 0x20
         };
     };
-#else
-    uint8 _pad1f[0x21 - 0x1f];  // 0x1f: not declared yet
-#endif
     bool m_bIdleOn;  // 0x21
     bool m_bInATunnelAndABigVehicle;  // 0x22
     bool m_bInitialNodeFound;  // 0x23: Init
@@ -716,27 +713,38 @@ public:
     CEntity *m_pExtrasEntitysToIgnore[2];  // 0xc4c
     float m_duckZMod;  // 0xc54
     float m_duckZMod_Aim;  // 0xc58
-    float m_vectorTrackStartTime;  // 0xc5c
-    float m_vectorTrackEndTime;  // 0xc60
+    // A fix of PC's own precision late in the game (#4956, GTA_FIXES: the wiki's Fixes page). PC keeps the scripted
+    // camera's moves (the vector track and move, the FOV lerp, the shake) as start and end times of the game clock in
+    // floats and works their progress out from the clock as a float. The clock is saved, and past 2^24 ms (4.7 hours
+    // of play) a float holds it only to 2 ms, 8 ms at 27.6 hours and 256 ms at 40 days: the camera then moved in
+    // steps of that much of its move, frames apart at high frame rates (a frame at 144 fps is 7 ms) and at every rate
+    // late on. Each move keeps its start as the clock's whole milliseconds and its length, and its progress is the
+    // clock's milliseconds since the start (an exact integer) over the length. Below 2^24 ms that's PC's float to the
+    // bit for a whole number of milliseconds (the script commands' track, move and FOV times)
+    UInt32 m_vectorTrackStartTime;  // 0xc5c
+    float m_vectorTrackDuration;  // 0xc60
     CVector m_vectorTrackFrom;  // 0xc64
     CVector m_vectorTrackTo;  // 0xc70
     bool m_bVectorTrackSmoothEnds;  // 0xc7c
     CVector m_VectorTrackScript;  // 0xc80
     bool m_bVectorTrackScript;  // 0xc8c
     float m_DegreeHandShake;  // 0xc90
-    float m_shakeStartTime;  // 0xc94
-    float m_shakeEndTime;  // 0xc98
+    // as m_vectorTrackStartTime's (#4956)
+    UInt32 m_shakeStartTime;  // 0xc94
+    float m_shakeDuration;  // 0xc98
     bool m_bShakeScript;  // 0xc9c
     int32 m_CurShakeCam;  // 0xca0
-    float m_FOVLerpStartTime;  // 0xca4
-    float m_FOVLerpEndTime;  // 0xca8
+    // as m_vectorTrackStartTime's (#4956)
+    UInt32 m_FOVLerpStartTime;  // 0xca4
+    float m_FOVLerpDuration;  // 0xca8
     float m_FOVLerpStart;  // 0xcac
     float m_FOVLerpEnd;  // 0xcb0
     bool m_bFOVLerpSmoothEnds;  // 0xcb4
     bool m_bFOVScript;  // 0xcb5
     float m_MyFOV;  // 0xcb8
-    float m_vectorMoveStartTime;  // 0xcbc
-    float m_vectorMoveEndTime;  // 0xcc0
+    // as m_vectorTrackStartTime's (#4956)
+    UInt32 m_vectorMoveStartTime;  // 0xcbc
+    float m_vectorMoveDuration;  // 0xcc0
     CVector m_vectorMoveFrom;  // 0xcc4
     CVector m_vectorMoveTo;  // 0xcd0
     bool m_bVectorMoveSmoothEnds;  // 0xcdc
@@ -777,8 +785,15 @@ public:
     void InitialiseScriptableComponents();
     void ResetDuckingSystem(CPed *pPed);
     void ForceCinemaCam(bool bSet) { m_bForceCinemaCam = bSet; }
-    bool IsCamTrackScriptRunning() { return CTimer::GetTimeInMilliseconds() <= m_vectorTrackEndTime; }
-    bool IsCamMoveScriptRunning() { return CTimer::GetTimeInMilliseconds() <= m_vectorMoveEndTime; }
+    // the milliseconds since the start, as ProcessVectorTrackLinear's (#4956)
+    bool IsCamTrackScriptRunning()
+    {
+        return (float)(CTimer::GetTimeInMilliseconds() - m_vectorTrackStartTime) <= m_vectorTrackDuration;
+    }
+    bool IsCamMoveScriptRunning()
+    {
+        return (float)(CTimer::GetTimeInMilliseconds() - m_vectorMoveStartTime) <= m_vectorMoveDuration;
+    }
     void PersistLookAt(bool bSet) { m_bPersistCamLookAt = bSet; }
     void PersistPosition(bool bSet) { m_bPersistCamPos = bSet; }
     void PersistFOV(bool bSet) { m_bPersistFOV = bSet; }

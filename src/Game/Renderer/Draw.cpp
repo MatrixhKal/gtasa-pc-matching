@@ -3,6 +3,9 @@
 #include "../Core/Camera.h"
 #include "../FrontEnd/Frontend.h"
 
+// The number left bare in this file (#4452) is ms_fFOV's 45.0f to start with, as Android has it. Named since: the wide
+// screen aspect ratios (Draw.h)
+
 int32 CDraw::Drawn;
 int32 CDraw::NotDrawn;
 UInt8 CDraw::FadeValue;
@@ -33,14 +36,14 @@ float CDraw::CalculateAspectRatio()
         // both arms are the same, but the original still reads m_WideScreenOn on this path, which only identical arms
         // give (CCamera::AvoidTheGeometry has identical arms on m_PrefsUseWideScreen, docs/symptoms 2026-11-09-0313)
         if (TheCamera.m_WideScreenOn)
-            ms_fAspectRatio = 16.0f / 9.0f;
+            ms_fAspectRatio = WIDESCREEN_ASPECTRATIO;
         else
-            ms_fAspectRatio = 16.0f / 9.0f;
+            ms_fAspectRatio = WIDESCREEN_ASPECTRATIO;
     }
     else
     {
         if (TheCamera.m_WideScreenOn)
-            ms_fAspectRatio = 5.0f / 4.0f;
+            ms_fAspectRatio = WIDESCREEN_BORDERS_ASPECTRATIO;
         else
             ms_fAspectRatio = DEFAULT_ASPECTRATIO;
     }

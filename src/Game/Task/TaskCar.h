@@ -710,7 +710,7 @@ public:
     // EventHandler.cpp's) call its copy
     CTaskComplexCarDriveMissionFleeScene(CVehicle *pVehicle)
         : CTaskComplexCarDriveMission(pVehicle, NULL, CAutoPilot::MISSION_CRUISE, CAutoPilot::DRIVINGMODE_AVOIDCARS,
-                                      40.0f)
+                                      40.0f)  // #4452: the cruise speed, as Android has it
     {
     }
     virtual ~CTaskComplexCarDriveMissionFleeScene() {}  // vtable 0
@@ -724,7 +724,7 @@ public:
     // inline, as in Android, with a copy that the bigger callers call
     CTaskComplexCarDriveMissionKillPed(CVehicle *pVehicle, CEntity *pTargetPed)
         : CTaskComplexCarDriveMission(pVehicle, pTargetPed, CAutoPilot::MISSION_KILLPED_FARAWAY,
-                                      CAutoPilot::DRIVINGMODE_PLOUGHTHROUGH, 40.0f)
+                                      CAutoPilot::DRIVINGMODE_PLOUGHTHROUGH, 40.0f)  // #4452: likewise
     {
     }
     virtual ~CTaskComplexCarDriveMissionKillPed() {}  // vtable 0

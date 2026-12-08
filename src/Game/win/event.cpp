@@ -15,6 +15,8 @@
 // Android's (event.cpp:6); nothing on PC reads it
 RwInt32 LastFiveKeyPresses[5];
 
+// The numbers left bare in this file (#4452): the keys below 255 that go into CPad's ASCII states, as Android has them
+
 // PC's, not in Android's event.cpp: a key goes into CPad::TempKeyState, and with pad one mapped to pad two the letter
 // keys drive pad two's PCTempKeyState. Not static, as KeyboardHandler calls them with the standard convention.
 RsEventStatus HandleKeyDown(RsKeyStatus *pKeyStatus)
@@ -637,7 +639,7 @@ static RsEventStatus HandlePadButtonDown(RwInt32 *pPadID)
 
     ControlsManager.UpdateJoyButtonState(PadID);
 
-    for (ButtonNum = 0; ButtonNum < 16; ButtonNum++)
+    for (ButtonNum = 0; ButtonNum < JOYBUTTON_SIXTEEN; ButtonNum++)
     {
         JoyButtonPressed = NO_JOYBUTTONS;
         if (ControlsManager.m_arrJoyButtonState[ButtonNum] == true)
@@ -679,7 +681,7 @@ static RsEventStatus HandlePadButtonUp(RwInt32 *pPadID)
 
     ControlsManager.UpdateJoyButtonState(PadID);
 
-    for (ButtonNum = 1; ButtonNum < 16; ButtonNum++)
+    for (ButtonNum = 1; ButtonNum < JOYBUTTON_SIXTEEN; ButtonNum++)
     {
         JoyButtonReleased = NO_JOYBUTTONS;
         if (ControlsManager.m_arrJoyButtonState[ButtonNum] == false)

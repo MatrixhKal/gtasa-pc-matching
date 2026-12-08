@@ -56,7 +56,8 @@ static RwModuleInfo imageModule;
 #define rwIMAGEREADPATHEXTRABYTES 5  /* real name unknown */
 
 /* Depths here are bits a pixel (4 and 8 palettised, 32 RGBA): a row is ((depth + 7) >> 3) bytes a pixel, padded to 4
-   bytes (`+ 3) & ~3`), and the gamma tables map 0-255 */
+   bytes (`+ 3) & ~3`), and the gamma tables map 0-255. The free lists' 128 and 3 are their block sizes, as their
+   variables say (#4452) */
 
 /* ImageCopy's switch: the source's depth in the high byte, the destination's in the low one */
 #define IMAGECOPYDEPTHS(_srcDepth, _dstDepth) (((_srcDepth) << 8) | (_dstDepth))  /* real name unknown */

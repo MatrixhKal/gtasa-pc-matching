@@ -69,16 +69,11 @@ int32 Interior_c::Init(RwV3d *pos)
         }
         else
         {
-#if defined(GTA_PORT)
             // the ports (#4660): cl converts a float to an unsigned through __ftol2's 64-bit integer, so a negative seed
             // (a position's product) wraps; clang leaves it undefined, and arm64 makes every negative one 0
             CGeneral::SetRandomSeed((uint32)(Int64)(entityMat.GetTranslate().x * entityMat.GetTranslate().y *
                                                         entityMat.GetTranslate().z +
                                                     m_box->m_seed));
-#else
-            CGeneral::SetRandomSeed(
-                entityMat.GetTranslate().x * entityMat.GetTranslate().y * entityMat.GetTranslate().z + m_box->m_seed);
-#endif
         }
     }
 
@@ -836,7 +831,11 @@ CEntity *Interior_c::PlaceObject(bool8 isStealable, Furniture_c *pFurn, float x,
                     }
                 }
 
-                if (!stealDataSetup)
+                // A fix of PC's own overflow (#4427, soakD; GTA_FIXES: the wiki's Fixes page): the list only empties when
+                // the player goes through an entry exit to somewhere else, so interiors furnished in between add to it
+                // with no limit, and a 33rd entry overwrites m_pEntryExit, which Init reads. Past the end an object is
+                // left out, as one in no list is (Init's list of furnished interiors beside it already has this check)
+                if (!stealDataSetup && g_interiorMan.m_numStealableObjects < MAX_STEALABLE_INFOS)
                 {
                     g_interiorMan.m_stealableInfos[g_interiorMan.m_numStealableObjects].pEntity = pFurnEntity->m_pData;
                     g_interiorMan.m_stealableInfos[g_interiorMan.m_numStealableObjects].modelIndex =
@@ -1200,7 +1199,7 @@ bool8 Interior_c::AddInteriorInfo(int32 type, float tileX, float tileY, int32 di
 
 void Interior_c::AddPickups()
 {
-    if (CTimer::GetTimeInMilliseconds() - g_interiorMan.m_timeLastPickupsGenerated < 180000)
+    if (CTimer::GetTimeInMilliseconds() - g_interiorMan.m_timeLastPickupsGenerated < INTERIOR_PICKUPS_INTERVAL)
         return;
 
     int32 numPickups = 0;

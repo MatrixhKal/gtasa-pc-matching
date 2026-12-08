@@ -48,7 +48,6 @@
 
 #include <string.h>
 
-#if defined(GTA_PORT)
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's IplStore.cpp has 16 of their 16 values as literals too, and no name is
 // known for them, so they stay numbers (#4452).
@@ -78,7 +77,6 @@ static void ReadBinaryIplHeader(CIPLFileBinaryHeader *pTo, const UInt8 *pFile)
         (&pTo->pStuntJumps)[i] = (void *)(u_native)Offset;
     }
 }
-#endif
 
 // Android's definitions, with ppEntityIndexArray ahead of numEntityIndexArrays: the original's .bss (8e3ef8-8e3fdc) is
 // the plain ones reversed, entityAreaCode to ms_pPool, then m_onlyBB (8e3fb4), the header constants and gIplPosn.
@@ -238,13 +236,9 @@ bool CIplStore::LoadIpl(int32 index, uint8 *pData, int32 size)
 
     if (strncmp((char *)pData, "bnry", 4) == 0)
     {
-#if !defined(GTA_PORT)
-        CIPLFileBinaryHeader *p_Header = (CIPLFileBinaryHeader *)(pData + 4);
-#else
         CIPLFileBinaryHeader Header;
         ReadBinaryIplHeader(&Header, pData + 4);
         CIPLFileBinaryHeader *p_Header = &Header;
-#endif
 
         if (p_Header->iNumObjectInstance > 0)
         {
@@ -355,13 +349,9 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8 *pData, int32 size)
 
     if (strncmp((char *)pData, "bnry", 4) == 0)
     {
-#if !defined(GTA_PORT)
-        CIPLFileBinaryHeader *p_Header = (CIPLFileBinaryHeader *)(pData + 4);
-#else
         CIPLFileBinaryHeader Header;
         ReadBinaryIplHeader(&Header, pData + 4);
         CIPLFileBinaryHeader *p_Header = &Header;
-#endif
 
         if (p_Header->iNumObjectInstance > 0)
         {

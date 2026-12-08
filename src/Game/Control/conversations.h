@@ -9,6 +9,7 @@
 #define NUM_TEMP_CONVERSATION_NODES 12  // real name unknown
 #define NUM_CONVERSATIONS 14  // real name unknown
 #define CONVERSATION_NODE_NAME_LEN 6  // real name unknown: the characters copied of a node's name and links
+#define CONVERSATION_NODE_NAME_SIZE 8  // real name unknown: a node's name and links, text keys
 
 // CConversationForPed's timings (ms) and where the player must be for a conversation
 #define CONVERSATION_RESTART_TIME 10000  // real name unknown: away this long, the ped says his line again
@@ -67,6 +68,7 @@
 #define P2P_LIKE_WEATHER_HOURS_END 20  // real name unknown: and before this one
 #define P2P_EYEING_PLAYER_CHANCE_MASK 4095  // real name unknown: a 1 in 4096 chance
 #define P2P_LOOK_AT_TIME 100000  // real name unknown
+#define P2P_LOOK_AT_PRIORITY 8  // real name unknown: the ped's and the player's look at each other (the default is 3)
 #define P2P_REPLY_TIME 4000  // real name unknown: the player has this long to answer
 #define P2P_ATTACK_CHANCE 75  // real name unknown: percent, a gang ped attacks on the player's yes
 #define P2P_INSULTED_ATTACK_CHANCE 40  // real name unknown: percent, after the player's no to a dislike
@@ -82,7 +84,7 @@ class CTempConversationNode;
 class CConversationNode
 {
 public:
-    char m_Name[8];
+    char m_Name[CONVERSATION_NODE_NAME_SIZE];
     Int16 m_NodeYes;
     Int16 m_NodeNo;
     Int32 m_Speech;
@@ -95,9 +97,9 @@ public:
 class CTempConversationNode
 {
 public:
-    char m_Name[8];
-    char m_NameNodeYes[8];
-    char m_NameNodeNo[8];
+    char m_Name[CONVERSATION_NODE_NAME_SIZE];
+    char m_NameNodeYes[CONVERSATION_NODE_NAME_SIZE];
+    char m_NameNodeNo[CONVERSATION_NODE_NAME_SIZE];
     Int32 m_FinalSlot;
     Int16 m_NodeYes;
     Int16 m_NodeNo;

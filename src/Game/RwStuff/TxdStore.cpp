@@ -15,7 +15,7 @@ static RwInt32 ms_txdPluginOffset;
 int32 CTxdStore::ms_lastSlotFound;
 RwTexDictionary *CTxdStore::ms_pStoredTxd;
 CPool<TxdDef, TxdDef> *CTxdStore::ms_pTxdPool;
-static int16 gSpecialSlots[4];
+static int16 gSpecialSlots[NUM_TXD_SPECIAL_SLOTS];
 
 void *TxdParentConstructor(void *pTxd, RwInt32 offset, RwInt32 size)
 {
@@ -42,7 +42,7 @@ void CTxdStore::Initialise()
     if (ms_pTxdPool == NULL)
         ms_pTxdPool = new CPool<TxdDef, TxdDef>(TXDSTORE_SIZE, "TexDictionary");
 
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < NUM_TXD_SPECIAL_SLOTS; i++)
         gSpecialSlots[i] = AddTxdSlot("*");
 
     RwTextureSetFindCallBack(TxdStoreFindCB);
@@ -144,7 +144,7 @@ int32 CTxdStore::FindTxdSlotFromHashKey(const int32 hashKey)
 
 bool CTxdStore::LoadTxd(int32 index, const char *pFilename)
 {
-    char path[260];
+    char path[260];  // #4452: Windows' MAX_PATH as a literal (Android's LoadTxd is empty)
     RwStream *pStream;
 
     sprintf(path, "%s", pFilename);

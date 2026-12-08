@@ -14,9 +14,8 @@
 // milliseconds, SetCursor seeks. FFmpeg decodes whatever the file holds, so PC's limits on WMA (stereo 16-bit output
 // only) don't apply: a mono track is played as stereo. Without FFmpeg the port keeps stubs/usertracks_null.cpp.
 //
-// Windows (#4835): the IDE projects' Normal|x64 (vs2025, GTASA_PORT_USERTRACKS_FFMPEG) compiles the QuickTime half in
-// place of AudioFileQT.cpp, on the prebuilt FFmpeg DLLs of deps/ffmpeg-win64, as QuickTime for Windows has no 64-bit
-// build; Windows Media stays wmvcore's own (AEWMADecoder.cpp), so the Windows Media half isn't compiled there.
+// Windows: both halves too, in place of AudioFileQT.cpp and AEWMADecoder.cpp (QuickTime and the Windows Media Format
+// SDK), on FFmpeg's DLLs, for x86 and x64.
 #if !defined(_WIN32)
 #include "../platform/platform.h"
 #endif
@@ -26,9 +25,7 @@
 #include "Audio/AEDataStream.h"
 #include "Audio/AEStreamingDecoder.h"
 #include "Audio/AudioFileQT.h"
-#if !defined(_WIN32)
 #include "Audio/AEWMADecoder.h"
-#endif
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -427,7 +424,6 @@ long CAudioFileQT::GetStreamPlayTimeMs()
     return -1;
 }
 
-#if !defined(_WIN32)
 // ---- Windows Media's (AEWMADecoder.cpp) ----
 
 bool loadWmvcore()
@@ -499,4 +495,3 @@ void CAEWMADecoder::SetCursor(unsigned long ms)
     if (m_bInitialised)
         m_pFile->Seek(ms);
 }
-#endif

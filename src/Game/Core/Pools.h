@@ -83,8 +83,6 @@ typedef class CPool<CPed, CCopPed> CPedPool;
 // where PC's units include Heli.h. CPlane is 3,136 bytes on x86-64
 #if !defined(__aarch64__) && !defined(_WIN64) && !defined(__LP64__)
 typedef class CPool<CVehicle, CHeli> CVehiclePool;
-#elif !defined(GTA_PORT)
-typedef class CPool<CVehicle, CPlane> CVehiclePool;
 #else
 typedef class CPool<CVehicle, char[VEHICLE_POOL_SLOT_SIZE_64]> CVehiclePool;
 #endif

@@ -196,8 +196,12 @@ CFire *CFireManager::StartFire(CVector vecLocation, float fFireSize, bool8 bExti
         pNewFire->m_bMakesNoise = true;
         pNewFire->m_bFirstGeneration = true;
         pNewFire->m_vLocation = vecLocation;
-        pNewFire->m_nTimeToBurn = CTimer::GetTimeInMilliseconds() +
-                                  ArgBurnTime * CGeneral::GetRandomNumberInRange(1.0f, FIRE_BURN_TIME_MAX_SCALE);
+        // (#4427, wrapA) PC adds the clock to the float burn time and converts the float sum straight to the UInt32,
+        // which past 2^32 is out of the conversion's range. The same float sum, rounded as PC rounds it (to the float's
+        // step past 2^24 ms), wraps with the clock now: PC's end below 2^32
+        pNewFire->m_nTimeToBurn =
+            CTimer::FloatTimeToClock(CTimer::GetTimeInMilliseconds() +
+                                     ArgBurnTime * CGeneral::GetRandomNumberInRange(1.0f, FIRE_BURN_TIME_MAX_SCALE));
         TIDYREF(pNewFire->m_pEntityOnFire, (CEntity **)&pNewFire->m_pEntityOnFire);
         pNewFire->m_pEntityOnFire = NULL;
         pNewFire->m_bBeingExtinguished = false;
@@ -207,6 +211,12 @@ CFire *CFireManager::StartFire(CVector vecLocation, float fFireSize, bool8 bExti
                                                  ? NumGenerationsAllowed
                                                  : gFireManager.m_nMaxGenerationsAllowed;
         pNewFire->m_Strength = 1.0f;
+        // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC sets a fire's m_RemovalDist only in
+        // CFire::Initialise (FIRE_REMOVAL_DIST, at a new game or load), and a script's gang roadblock
+        // (CRoadBlocks::CreateRoadBlockBetween2Points) sets its burning wrecks' to ROADBLOCK_FIRE_REMOVAL_DIST after
+        // starting them. No start sets it (nor do Android's), so every later fire in a wreck's slot burnt on out to
+        // 92 m from the camera rather than 60. A new fire's distance starts at the default; the wrecks still set theirs
+        pNewFire->m_RemovalDist = FIRE_REMOVAL_DIST;
 
         if (pStartedFireEntity)
             REGREF(pStartedFireEntity, &pNewFire->m_pEntityStartedFire);
@@ -294,6 +304,8 @@ CFire *CFireManager::StartFire(CEntity *pBurningEntity, CEntity *pStartedFireEnt
         pNewFire->m_bFirstGeneration = true;
         pNewFire->m_vLocation = vecLocation;
         pNewFire->m_Strength = 1.0f;
+        // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page): as in StartFire above
+        pNewFire->m_RemovalDist = FIRE_REMOVAL_DIST;
 
         if (pBurningEntity->GetIsTypePed() && ((CPed *)pBurningEntity)->IsPlayer())
             pNewFire->m_nTimeToBurn = CTimer::GetTimeInMilliseconds() + FIRE_PLAYER_BURN_TIME;
@@ -577,18 +589,32 @@ void CCreepingFire::Update()
 {
     Int32 X, Y;
 
-    X = CTimer::m_FrameCounter & (CRFIRE_GRIDSIZE - 1);
-    Y = (CTimer::m_FrameCounter >> CRFIRE_GRIDSIZE_SHIFT) & (CRFIRE_GRIDSIZE - 1);
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC visits one cell a frame (the
+    // frame counter's bits), so a burnt cell, which three visits make ready to burn again, waited 3,072 frames: 123 s
+    // at 25 fps, 10 s at 300. Here a cell is visited every 40 ms of the game clock, PC's frame at its 25 fps, as many
+    // as the frame's 40 ms (at most the grid)
+    UInt32 Cell = CTimer::GetPreviousTimeInMilliseconds() / FIRE_FRAME_MS;
+    UInt32 LastCell = CTimer::GetTimeInMilliseconds() / FIRE_FRAME_MS;
 
-    switch (m_aFireStatus[X][Y])
+    if (LastCell - Cell > CRFIRE_GRIDSIZE * CRFIRE_GRIDSIZE)
+        Cell = LastCell - CRFIRE_GRIDSIZE * CRFIRE_GRIDSIZE;
+
+    while (Cell != LastCell)
     {
-    case CRFRSTAT_BURNT1:
-        m_aFireStatus[X][Y] = CRFRSTAT_READY;
-        break;
-    case CRFRSTAT_BURNT2:
-    case CRFRSTAT_BURNT3:
-        m_aFireStatus[X][Y]--;
-        break;
+        Cell++;
+        X = Cell & (CRFIRE_GRIDSIZE - 1);
+        Y = (Cell >> CRFIRE_GRIDSIZE_SHIFT) & (CRFIRE_GRIDSIZE - 1);
+
+        switch (m_aFireStatus[X][Y])
+        {
+        case CRFRSTAT_BURNT1:
+            m_aFireStatus[X][Y] = CRFRSTAT_READY;
+            break;
+        case CRFRSTAT_BURNT2:
+        case CRFRSTAT_BURNT3:
+            m_aFireStatus[X][Y]--;
+            break;
+        }
     }
 }
 
@@ -674,6 +700,8 @@ Int32 CFireManager::StartScriptFire(const CVector &Coors, CEntity *pEntity, floa
     pNewFire->m_pEntityStartedFire = NULL;
 
     pNewFire->m_Strength = Strength;
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page): as in StartFire above
+    pNewFire->m_RemovalDist = FIRE_REMOVAL_DIST;
 
     if (pEntity)
     {
@@ -805,6 +833,14 @@ void CFire::ProcessFire()
         }
     }
 
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The chances below (a car
+    // within 2 m catching, 1 in 32; the fire spreading, 1 in 128; taking in a weak fire nearby, 1 in 16) are drawn every
+    // frame, so the faster the frame rate, the faster fire spreads and sets cars alight: a car 1.5 m from a fire caught
+    // in 1.0 s at 25 fps, 0.2 s at 140 and 0.015 s uncapped. Here they're drawn once every 40 ms of the game clock, PC's
+    // frame at its 25 fps
+    bool bFireFrame = CTimer::GetTimeInMilliseconds() / FIRE_FRAME_MS !=
+                      CTimer::GetPreviousTimeInMilliseconds() / FIRE_FRAME_MS;
+
     if (m_pEntityOnFire == NULL || m_pEntityOnFire->GetType() != ENTITY_TYPE_VEHICLE)
     {
         if (!FindPlayerVehicle() && !FindPlayerPed()->m_pFire &&
@@ -821,7 +857,7 @@ void CFire::ProcessFire()
         }
     }
 
-    if ((CGeneral::GetRandomNumber() & 31) == 0)
+    if (bFireFrame && (CGeneral::GetRandomNumber() & 31) == 0)
     {
         CVehiclePool &VehPool = CPools::GetVehiclePool();
         CVehicle *pVehicle;
@@ -836,14 +872,12 @@ void CFire::ProcessFire()
                 {
                     if (pVehicle->GetVehicleType() == VEHICLE_TYPE_BMX)
                     {
-#if defined(GTA_FIXES)
                         // A fix of PC's own bug (GTA_FIXES: docs/decompiling.md). A BMX takes no fire of its own:
                         // its rider is meant to burn instead, but PC sets the player on fire whoever rides the
                         // BMX, even when nobody does, and wherever the player is, so a parked or NPC's BMX within
                         // 2 m of any fire sets CJ alight across the map. Only the player riding it burns now;
                         // the tyre bursts as before.
                         if (pVehicle->pDriver && pVehicle->pDriver == FindPlayerPed())
-#endif
                         {
                             FindPlayerPed()->DoStuffToGoOnFire();
                             gFireManager.StartFire(FindPlayerPed(), m_pEntityStartedFire, FIRE_DEFAULT_SIZE, true,
@@ -875,7 +909,7 @@ void CFire::ProcessFire()
         }
     }
 
-    if (m_nNumGenerationsAllowed > 0 && (CGeneral::GetRandomNumber() & 127) == 0)
+    if (bFireFrame && m_nNumGenerationsAllowed > 0 && (CGeneral::GetRandomNumber() & 127) == 0)
     {
         int32 numFiresActive = 0;
         for (int32 i = 0; i < MAX_NUM_FIRES; i++)
@@ -898,7 +932,7 @@ void CFire::ProcessFire()
         }
     }
 
-    if (m_Strength <= 2.0f && m_nNumGenerationsAllowed && (CGeneral::GetRandomNumber() & 15) == 0)
+    if (bFireFrame && m_Strength <= 2.0f && m_nNumGenerationsAllowed && (CGeneral::GetRandomNumber() & 15) == 0)
     {
         Int32 RandomFire = CGeneral::GetRandomNumberInRange(0, MAX_NUM_FIRES);
 
@@ -909,9 +943,12 @@ void CFire::ProcessFire()
             {
                 m_vLocation = 0.7f * m_vLocation + 0.3f * gFireManager.m_Fires[RandomFire].m_vLocation;
                 m_Strength += 1.0f;
-                m_nTimeToBurn = m_nTimeToBurn > CTimer::GetTimeInMilliseconds() + FIRE_LEVEL_BURN_TIME
-                                    ? m_nTimeToBurn
-                                    : CTimer::GetTimeInMilliseconds() + FIRE_LEVEL_BURN_TIME;
+                // PC: `m_nTimeToBurn > GetTimeInMilliseconds() + FIRE_LEVEL_BURN_TIME ? ...`, the later end as plain
+                // numbers, which near the clock's wrap at 2^32 kept the wrong one (#4427: the burn test below)
+                m_nTimeToBurn =
+                    (Int32)(m_nTimeToBurn - (CTimer::GetTimeInMilliseconds() + FIRE_LEVEL_BURN_TIME)) > 0
+                        ? m_nTimeToBurn
+                        : CTimer::GetTimeInMilliseconds() + FIRE_LEVEL_BURN_TIME;
                 CreateFxSysForStrength(&m_vLocation, NULL);
                 m_nNumGenerationsAllowed =
                     m_nNumGenerationsAllowed < gFireManager.m_Fires[RandomFire].m_nNumGenerationsAllowed
@@ -929,7 +966,11 @@ void CFire::ProcessFire()
         m_fxSysPtr->SetConstTime(true, fireLevel);
     }
 
-    if ((CTimer::GetTimeInMilliseconds() < m_nTimeToBurn &&
+    // A fix of PC's own (#4427, wrapA). PC tests `GetTimeInMilliseconds() < m_nTimeToBurn`, the end as a time on the
+    // clock, which wraps to 0 after 2^32 ms (49.7 days, which a save carries on): every fire burning when it wrapped
+    // burned on (until the camera left it) and a fire started in the minute or so before it lost its burn at once.
+    // The time left is now the signed difference, PC's answer for any end within 24.8 days
+    if (((Int32)(m_nTimeToBurn - CTimer::GetTimeInMilliseconds()) > 0 &&
          (TheCamera.GetPosition() - m_vLocation).Magnitude2D() < m_RemovalDist) ||
         m_bCreatedByScript)
     {

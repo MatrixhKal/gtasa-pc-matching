@@ -49,7 +49,7 @@ is loaded by both builds ($GTASA_LOAD_SLOT: the main menu loads it as its load s
 reports 100 frames into the game is listed: the player's position and area, the clock, the money.
 
 matrix (#4689): each scene by each build and renderer against the cl 13 exe's D3D9 under wine (cl13-d3d9): the clang
-exe's d3d9, opengl and vulkan under wine (clang-*, --clang; clang-o2-* for modern.py --opt's, --clang-o2: the renderer
+exe's d3d9, opengl and vulkan under wine (clang-*, --clang; clang-o2-* for a second build's, --clang-o2: the renderer
 by $GTASA_SCENE_RENDERER, its dialog OK'd by $GTASA_SCENE_NODIALOG, wine's Vulkan on lavapipe), the port's gles2 and
 vulkan on Xvfb (linux-*: llvmpipe and lavapipe, /dev/dri hidden by the sandbox) and with --gpu on the machine's GPU
 (linux-*-gpu: SDL's offscreen driver, /dev/dri alone in the sandbox, Vulkan on $GTASA_GPU_VK_DRIVER_FILES if set). A
@@ -650,8 +650,8 @@ def main():
     p.add_argument("--work", default="side-by-side/work")
     p = sub.add_parser("matrix")
     p.add_argument("reference", help="the cl 13 exe with the hook (build/link7/gta_sa_nonmatching.exe)")
-    p.add_argument("--clang", help="the clang exe with the hook (modern.py --link: build/modern/gta_sa.exe)")
-    p.add_argument("--clang-o2", help="the -O2 clang exe with the hook (modern.py --link --opt)")
+    p.add_argument("--clang", help="the clang exe with the hook (a Windows build of the hooked tree: tools/windows.py --arch x86)")
+    p.add_argument("--clang-o2", help="a second Windows exe with the hook (another build of it)")
     p.add_argument("--clang-renderers", default="d3d9,opengl,vulkan")
     p.add_argument("--linux", help="the port with the hook")
     p.add_argument("--linux-renderers", default="gles2,vulkan")

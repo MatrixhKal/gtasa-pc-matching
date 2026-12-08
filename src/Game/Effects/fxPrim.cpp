@@ -5,6 +5,9 @@
 #include "fxManager.h"
 #include "fxUtils.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: m_matVals_i16's twelve values, the matrix's
+// right, up, at and position three by three
+
 // Android's (its fxPrim.cpp:7): the file's .data (8a6230)
 RwBlendFunction g_blendFunctions[FX_NUM_BLEND_FUNCTIONS] = {
     rwBLENDZERO,      rwBLENDONE,          rwBLENDSRCCOLOR,    rwBLENDINVSRCCOLOR,

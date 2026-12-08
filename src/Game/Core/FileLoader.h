@@ -67,7 +67,7 @@ public:
         int32 areaCodeAndFlags;
         struct
         {
-            int32 areacode : 8;
+            int32 areacode : 8;  // #4452: the area code in the low byte, the flags in the rest
             int32 flags : 24;
         } aaf;
     };
@@ -202,10 +202,8 @@ public:
     static void LoadCarGenerator(CFileCarGenerator *pFileCarGen, int32 level);
     static void LoadStuntJump(const char *pLine);
     static void LoadTimeCyclesModifier(const char *pLine);
-#if defined(GTA_FIXES)
     // a New Game's: the text IPLs' pickups, car generators and stunt jumps again (LoadScene keeps their lines)
     static void ReloadSceneEntriesForNewGame();
-#endif
 };
 
 // FileLoader.cpp's: a frame name's object name, and whether it's a damage model

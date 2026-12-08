@@ -11,6 +11,14 @@
 #define D3DSGR_NO_CALIBRATION 0x00000000L
 #define D3DSGR_CALIBRATE 0x00000001L
 
+/* GTA_FIXES's moon phases (Renderer/clouds.cpp) write only alpha, through RwD3D9SetRenderState (stubs/render_null.cpp:
+   RWMBR's colour write mask) */
+#define D3DRS_COLORWRITEENABLE 168
+#define D3DCOLORWRITEENABLE_RED (1L << 0)
+#define D3DCOLORWRITEENABLE_GREEN (1L << 1)
+#define D3DCOLORWRITEENABLE_BLUE (1L << 2)
+#define D3DCOLORWRITEENABLE_ALPHA (1L << 3)
+
 typedef struct _D3DGAMMARAMP {
     WORD red[256];
     WORD green[256];

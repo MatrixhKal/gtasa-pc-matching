@@ -34,6 +34,10 @@
 #define EMPTY_NODE_REGION 0xffff
 #define EMPTY_LINK_ADDRESS 0xffff
 
+// A link address packs its region into the top 6 bits and its index in the region's link list into the low 10
+#define PF_LINK_INDEX_BITS 10  // real name unknown
+#define PF_LINK_INDEX_MASK 0x3ff  // real name unknown
+
 // InteriorID's value for a free interior slot
 #define PF_EMPTY_INTERIOR_ID 0xffffffff  // real name unknown
 
@@ -50,6 +54,9 @@
 #define PF_HUGE_DIST 999999.9f  // real name unknown
 #define PF_NO_PATH_DIST 100000.0f  // real name unknown
 #define PF_NODE_SEARCH_START_DIST 10000.0f  // real name unknown
+
+// ComputeRoute's search takes as many nodes as a CNodeRoute holds (its MAX_NUM_ROUTE_ELEMENTS, private to it)
+#define PF_ROUTE_MAX_NODES 8  // real name unknown
 
 // DoPathSearch: it gives up this many nodes short of aNodesToBeCleared's end, and a backtracking step sets its
 // neighbour counter past any node's count to end the loop
@@ -176,8 +183,8 @@ class CLinkAddress
     UInt16 Address;
 public:
     CLinkAddress() { SetEmpty(); }
-    UInt32 GetRegion() const { return Address >> 10; }
-    UInt32 GetIndex() const { return Address & 0x3ff; }
+    UInt32 GetRegion() const { return Address >> PF_LINK_INDEX_BITS; }
+    UInt32 GetIndex() const { return Address & PF_LINK_INDEX_MASK; }
     void Set(UInt32, UInt32);
     void SetEmpty() { Address = EMPTY_LINK_ADDRESS; }
     bool IsEmpty() const { return Address == EMPTY_LINK_ADDRESS; }
@@ -191,6 +198,8 @@ public:
 // real name unknown: named as Android's pathfind.h names it (itself invented, #2577), 11 characters as the columns give
 // with the member as the argument in carctrl.cpp, Route.cpp and trafficlights.cpp alike (was UNK_MACRO_422760)
 #define DIRB_TO_FLT(d) ((d) * 0.01f)
+
+// The numbers left bare in this header (#4452) are bit-field widths, as Android's pathfind.h has them
 
 // CPathNode ahead of CCarPathLink, as libGTASA's DWARF (pathfind.h:263, :343) and Android's pathfind.h have them, and as
 // the original's copies of their GetCoors come (carctrl.obj 420a10, 420a60)
@@ -245,15 +254,21 @@ public:
     void SetNext(CPathNode *pPtr);
     void SetCoors(float X, float Y, float Z)
     {
-        CoorsX = X * 8.0f;
-        CoorsY = Y * 8.0f;
-        CoorsZ = Z * 8.0f;
+        CoorsX = X * PF_COORS_SCALE;
+        CoorsY = Y * PF_COORS_SCALE;
+        CoorsZ = Z * PF_COORS_SCALE;
     }
     void SetCoors(CVector);
     // The parentheses round each coordinate: CWorld::RemoveFallenPeds and RemoveFallenCars only store the copy of the
     // position in the original's order with them, and the CVector & form's copy (667310) only gives its order with them
-    CVector GetCoors() { return CVector((CoorsX / 8.0f), (CoorsY / 8.0f), (CoorsZ / 8.0f)); }
-    void GetCoors(CVector &v) const { v = CVector((CoorsX / 8.0f), (CoorsY / 8.0f), (CoorsZ / 8.0f)); }
+    CVector GetCoors()
+    {
+        return CVector((CoorsX / PF_COORS_SCALE), (CoorsY / PF_COORS_SCALE), (CoorsZ / PF_COORS_SCALE));
+    }
+    void GetCoors(CVector &v) const
+    {
+        v = CVector((CoorsX / PF_COORS_SCALE), (CoorsY / PF_COORS_SCALE), (CoorsZ / PF_COORS_SCALE));
+    }
 };
 
 class CCarPathLink
@@ -274,8 +289,8 @@ public:
     float OneWayLaneOffset();
     void SetCoorsX(float);
     void SetCoorsY(float);
-    float GetCoorsX() { return (CoorsX / 8.0f); }
-    float GetCoorsY() { return (CoorsY / 8.0f); }
+    float GetCoorsX() { return (CoorsX / PF_COORS_SCALE); }
+    float GetCoorsY() { return (CoorsY / PF_COORS_SCALE); }
     // inline in Android; PC calls an out-of-line copy (420a60). It needs its body: with a bare declaration
     // GenerateOneRandomCar reloads AutoPilot's nodes and links after each call, which the original doesn't
     CVector GetCoors() { return CVector(GetCoorsX(), GetCoorsY(), 0.0f); }
@@ -291,7 +306,7 @@ public:
     void SetLinksBridgeLights(float MinX, float MaxX, float MinY, float MaxY, bool Value);
     void AllocatePathFindInfoMem();
     UInt8 ColourGroups[2];
-    CPathNode *apHashTable[512];
+    CPathNode *apHashTable[PF_HASH_TABLE_SIZE];
     CPathNode *pNodes[NUM_PATH_MAP_AREAS + NUM_PATH_INTERIOR_AREAS];
     CCarPathLink *pLinks[NUM_PATH_MAP_AREAS + NUM_PATH_INTERIOR_AREAS];
     CNodeAddress *pAdjacentNodes[NUM_PATH_MAP_AREAS + NUM_PATH_INTERIOR_AREAS];

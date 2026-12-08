@@ -34,7 +34,7 @@
 #include "../Task/TaskManager.h"
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (8499e0-849a80, #383)
 #include "../Vehicles/handlingMgr.h"
-// The DirectX 9.0b SDK's dsound.h (#3339's way to deps; the Platform SDK's prerelease one has another
+// The DirectX dsound.h (the Windows SDK's; the Platform SDK's prerelease one has another
 // IID_IDirectSoundCaptureFXAec): its 52 GUIDs, as <initguid.h> makes them (selectany), are the original's, ahead of its
 // MAX_HORIZ_MOUSE_ACCEL (859160-8594a0), GUID_DSCFX_SYSTEM_NS first and CLSID_DirectSound last, cl's reverse
 // definition order. After the game's headers, as the precompiled header writes the file's data last defined first
@@ -43,7 +43,7 @@
 #ifndef PLATFORM_LINUX // the Linux port defines no DirectX GUIDs (docs/linux-port.md)
 #include <windows.h>
 #include <initguid.h>
-#include "../../../deps/dx90bsdk/sdk/Include/dsound.h"
+#include <dsound.h>
 // GUID_NULL (859150, dsound.h's DS3DALG_DEFAULT): the 16 zeros ahead of dsound.h's GUIDs, so after them. No DirectX
 // 9.0b, Platform or WMF SDK header defines it as data (CGuid.h only declares it extern, ks.h has it only as a
 // DEFINE_GUIDSTRUCT; Uuid.lib's copy would be with the libraries' data). Written out, spelling unknown (aud98, #2746)
@@ -51,6 +51,12 @@ DEFINE_GUID(GUID_NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 #endif
 
 #include "../Renderer/font.h"
+
+// The numbers left bare in this file (#4452) are Android's literals too: the subtitles' colour argument (1 for the
+// ped's line, 3 for the answers), the car ratings GetVehicleList gives back as `case`s (carctrl.h's CARRATING_*, a
+// header this unit doesn't include: 2, 3 and 9 rich family, executive and leisure boat, liked; 1, 4, 5 and 6 poor
+// family, worker, big and taxi, disliked), the eyeing chance's one value out of the mask, the attack rolls out of
+// GetRandomNumberInRange(0, 100) and the stand-still task's blend delta
 
 // Android's definitions, with m_State first: the precompiled header lays out the last defined first, and the
 // original has it after the arrays (969a20)
@@ -158,9 +164,15 @@ void CConversationForPed::Update()
     {
         if (IsPlayerInPositionForConversation(false))
         {
-            if (CTimer::GetTimeInMilliseconds() > m_LastTimeWeWereCloseEnough + CONVERSATION_RESTART_TIME ||
+            // A fix of PC's own (#4427, wrapA): PC tests `now > last + time` (and `now < last + time`) throughout this
+            // file. The game clock is saved with the game and wraps to 0 after 2^32 ms (49.7 days), so a time from
+            // before the wrap stayed ahead of it: a line on screen never ended and the answers were ignored, a ped hurt
+            // before it wouldn't talk, random peds never started a conversation for 49.7 days; and a time in the last
+            // seconds before it restarted the opening line every frame. The time since is the clock's unsigned
+            // difference, PC's answer wherever PC's is right
+            if (CTimer::GetTimeInMilliseconds() - m_LastTimeWeWereCloseEnough > CONVERSATION_RESTART_TIME ||
                 (m_Status == STATUS_PLAYER_SPEAKING &&
-                 (CTimer::GetTimeInMilliseconds() > m_LastChange + CONVERSATION_LINE_TIME ||
+                 (CTimer::GetTimeInMilliseconds() - m_LastChange > CONVERSATION_LINE_TIME ||
                   CPad::GetPad(0)->ConversationNoJustDown() || CPad::GetPad(0)->ConversationYesJustDown())))
             {
                 if (!m_bSuppressSubtitles)
@@ -178,7 +190,8 @@ void CConversationForPed::Update()
             }
             else
             {
-                if (CTimer::GetTimeInMilliseconds() > m_LastChange + CONVERSATION_ANSWER_DELAY &&
+                // PC: now > last + delay
+                if (CTimer::GetTimeInMilliseconds() - m_LastChange > CONVERSATION_ANSWER_DELAY &&
                     (m_Status == STATUS_PED_SPEAKING || m_Status == STATUS_WAITINGFORINPUT ||
                      m_Status == STATUS_INACTIVE))
                 {
@@ -233,7 +246,8 @@ void CConversationForPed::Update()
             m_LastTimeWeWereCloseEnough = CTimer::GetTimeInMilliseconds();
 
             if (m_Status == STATUS_PED_SPEAKING &&
-                CTimer::GetTimeInMilliseconds() > m_LastChange + CONVERSATION_LINE_TIME)
+                // PC: now > last + time (#4427)
+                CTimer::GetTimeInMilliseconds() - m_LastChange > CONVERSATION_LINE_TIME)
             {
                 m_Status = STATUS_WAITINGFORINPUT;
             }
@@ -280,7 +294,8 @@ bool CConversationForPed::IsPlayerInPositionForConversation(bool bRandomConversa
             return false;
 
         if (m_pPed->pLastDamageEntity == FindPlayerPed() &&
-            CTimer::GetTimeInMilliseconds() < m_pPed->LastDamagedTime + CONVERSATION_DAMAGED_TIME)
+            // PC: now < hurt + time
+            CTimer::GetTimeInMilliseconds() - m_pPed->LastDamagedTime < CONVERSATION_DAMAGED_TIME)
             return false;
 
         if (bRandomConversation)
@@ -326,9 +341,28 @@ void CConversations::DoneSettingUpConversation(bool bSuppressSubtitles)
 
     CConversationForPed *pConv = FindFreeConversationSlot();
 
+    // A fix of PC's own (#4427, the wiki's Fixes page). PC, as Android, didn't test either finder: with the 14
+    // conversations taken it wrote the new one through NULL, and with the 50 nodes taken FindFreeNodeSlot gave 0, so
+    // every node left over went into node 0, over another conversation's, and a link between two of them made node 0
+    // its own answer, which ClearRecursively then followed without end when either conversation was removed. Now a
+    // conversation that doesn't fit isn't set up (the nodes it took are given back): the script's queries find none
+    bool bFits = pConv != NULL;
     for (Int32 Node = 0; Node < m_SettingUpConversationNumNodes; Node++)
     {
-        m_aTempNodes[Node].m_FinalSlot = FindFreeNodeSlot();
+        m_aTempNodes[Node].m_FinalSlot = bFits ? FindFreeNodeSlot() : -1;
+        if (m_aTempNodes[Node].m_FinalSlot < 0)
+            bFits = false;
+    }
+    if (!bFits)
+    {
+        for (Int32 Node = 0; Node < m_SettingUpConversationNumNodes; Node++)
+        {
+            if (m_aTempNodes[Node].m_FinalSlot >= 0)
+                m_aNodes[m_aTempNodes[Node].m_FinalSlot].Clear();
+        }
+        m_SettingUpConversationNumNodes = 0;
+        m_bSettingUpConversation = false;
+        return;
     }
 
     for (Int32 Node = 0; Node < m_SettingUpConversationNumNodes; Node++)
@@ -374,6 +408,11 @@ void CConversations::DoneSettingUpConversation(bool bSuppressSubtitles)
 void CConversations::SetUpConversationNode(char *pName, char *pLinkYes, char *pLinkNo, Int32 Speech, Int32 SpeechY,
                                            Int32 SpeechN)
 {
+    // A fix of PC's own out-of-bounds write (#4427): a conversation has room for 12 nodes while it's set up, and PC, as
+    // Android, wrote a 13th past m_aTempNodes (the game's scripts set up 7 at most). It's left out now
+    if (m_SettingUpConversationNumNodes >= NUM_TEMP_CONVERSATION_NODES)
+        return;
+
     strncpy(m_aTempNodes[m_SettingUpConversationNumNodes].m_Name, pName, CONVERSATION_NODE_NAME_LEN);
     MakeUpperCase(m_aTempNodes[m_SettingUpConversationNumNodes].m_Name);
     m_aTempNodes[m_SettingUpConversationNumNodes].m_Speech = Speech;
@@ -410,6 +449,9 @@ bool CConversations::IsConversationAtNode(char *pName, CPed *pPed)
 {
     CConversationForPed *pConv = FindConversationForPed(pPed);
 
+    // none when it didn't fit (#4427, see DoneSettingUpConversation)
+    if (pConv == NULL)
+        return false;
     if (pConv->m_CurrentNode < 0)
         return false;
     if (pConv->m_Status == CConversationForPed::STATUS_PLAYER_SPEAKING)
@@ -461,25 +503,34 @@ Int32 CConversations::FindFreeNodeSlot()
             return C;
         }
     }
-    return 0;
+    // -1 when all are taken: PC gave 0, a node in use (#4427, see DoneSettingUpConversation)
+    return -1;
 }
 
 // the bytes are right but for the padding, 3 nops in the original where cl gives lea ecx, [ecx]
 bool CConversations::IsPlayerInPositionForConversation(CPed *pPed, bool bRandomConversation)
 {
     CConversationForPed *pConv = FindConversationForPed(pPed);
+    // none when it didn't fit (#4427, see DoneSettingUpConversation)
+    if (pConv == NULL)
+        return false;
     return pConv->IsPlayerInPositionForConversation(bRandomConversation);
 }
 
 void CConversations::EnableConversation(CPed *pPed, bool bEnable)
 {
     CConversationForPed *pConv = FindConversationForPed(pPed);
-    pConv->m_bEnabled = bEnable;
+    // none when it didn't fit (#4427, see DoneSettingUpConversation)
+    if (pConv != NULL)
+        pConv->m_bEnabled = bEnable;
 }
 
 Int32 CConversations::GetConversationStatus(CPed *pPed)
 {
     CConversationForPed *pConv = FindConversationForPed(pPed);
+    // none when it didn't fit (#4427, see DoneSettingUpConversation)
+    if (pConv == NULL)
+        return CConversationForPed::STATUS_INACTIVE;
     return pConv->m_Status;
 }
 
@@ -522,7 +573,8 @@ void CPedToPlayerConversations::Update()
     switch (m_State)
     {
     case P2PSTATE_INACTIVE:
-        if (CTimer::GetTimeInMilliseconds() > m_TimeOfLastPlayerConversation + P2P_CONVERSATION_INTERVAL &&
+        // PC: now > last + interval (#4427, wrapA; CConversationForPed::Update's note)
+        if (CTimer::GetTimeInMilliseconds() - m_TimeOfLastPlayerConversation > P2P_CONVERSATION_INTERVAL &&
             !FindPlayerVehicle() && FindPlayerPed()->GetWantedLevel() == 0 &&
             !CConversations::IsConversationGoingOn() && pPlayerPed->PedIsReadyForConversation(true))
         {
@@ -547,13 +599,9 @@ void CPedToPlayerConversations::Update()
                             (pPed->GetPedType() >= PEDTYPE_GANG3 && pPed->GetPedType() <= PEDTYPE_GANG10))
                             m_Topic = CGeneral::GetRandomNumberInRange(P2P_TOPIC_WHERE_YOU_FROM, NUM_P2P_TOPICS);
                         else
-#if defined(GTA_FIXES)
                             // Fix from SilentPatch (MIT, by Silent): the range's top is exclusive, so PC's
                             // (CAR, WEATHER) never picked the weather, and its lines were never heard
                             m_Topic = CGeneral::GetRandomNumberInRange(P2P_TOPIC_CAR, P2P_TOPIC_WEATHER + 1);
-#else
-                            m_Topic = CGeneral::GetRandomNumberInRange(P2P_TOPIC_CAR, P2P_TOPIC_WEATHER);
-#endif
 
                         if (pPed->m_PedSpeechAudioEntity.WillPedChatAboutTopic(m_Topic))
                         {
@@ -797,10 +845,10 @@ void CPedToPlayerConversations::Update()
                                 pPed->DisablePedSpeech(false);
                                 g_ikChainMan.LookAt("Ped2Pl_Conversation", pPed, pPlayerPed, P2P_LOOK_AT_TIME,
                                                     BONETAG_HEAD, NULL, false, LOOK_AT_DEFAULT_SPEED,
-                                                    LOOK_AT_DEFAULT_BLEND_TIME, 8, false);
+                                                    LOOK_AT_DEFAULT_BLEND_TIME, P2P_LOOK_AT_PRIORITY, false);
                                 g_ikChainMan.LookAt("Ped2Pl_ConversationP", pPlayerPed, pPed, P2P_LOOK_AT_TIME,
                                                     BONETAG_HEAD, NULL, false, LOOK_AT_DEFAULT_SPEED,
-                                                    LOOK_AT_DEFAULT_BLEND_TIME, 8, false);
+                                                    LOOK_AT_DEFAULT_BLEND_TIME, P2P_LOOK_AT_PRIORITY, false);
                                 return;
                             }
 
@@ -825,7 +873,7 @@ void CPedToPlayerConversations::Update()
                 g_ikChainMan.AbortLookAt(pPlayerPed);
             }
         }
-        else if (CTimer::GetTimeInMilliseconds() > m_StartTime + P2P_REPLY_TIME)
+        else if (CTimer::GetTimeInMilliseconds() - m_StartTime > P2P_REPLY_TIME)  // PC: now > start + time (#4427)
         {
             m_State = P2PSTATE_INACTIVE;
             CAEPedSpeechAudioEntity::ReleasePlayerConversation();
@@ -881,15 +929,11 @@ void CPedToPlayerConversations::Update()
                         CEventScriptCommand event(TASK_PRIORITY_PRIMARY, pSeq, false);
                         m_pPed->GetPedIntelligence()->AddEvent(event, false);
                     }
-#if defined(GTA_FIXES)
                     // Fix from SilentPatch (MIT, by Silent): the gang member answers CJ's "where you from" reply
                     // (CONTEXT_GLOBAL_WHERE_YOU_FROM_POS_REPLY, below, recorded for 23 gang voices and never used): the
                     // conversation waits for his final word instead of ending here
                     m_State = P2PSTATE_WAITINGFORFINALWORD;
                     m_StartTime = CTimer::GetTimeInMilliseconds();
-#else
-                    EndConversation();
-#endif
                     return;
                 case P2P_TOPIC_GANGBANG:
                     pPlayerPed->Say(CONTEXT_GLOBAL_GANGBANG_YES, 0, 1.0f, true, false, false);
@@ -907,13 +951,11 @@ void CPedToPlayerConversations::Update()
             }
             else
             {
-#if defined(GTA_FIXES)
                 // Fix from SilentPatch (MIT, by Silent): agreeing that the weather is bad has its own reply. PC
                 // answered with the dismissal lines meant for the other topics' negative openings
                 if (m_Topic == P2P_TOPIC_WEATHER)
                     pPlayerPed->Say(CONTEXT_GLOBAL_WEATHER_DISL_REPLY, 0, 1.0f, true, false, false);
                 else
-#endif
                 if (CPedType::IsFemaleType(m_pPed->GetPedType()))
                     pPlayerPed->Say(CONTEXT_GLOBAL_LIKE_DISMISS_FEMALE, 0, 1.0f, true, false, false);
                 else
@@ -979,16 +1021,15 @@ void CPedToPlayerConversations::Update()
                 g_ikChainMan.AbortLookAt(pPlayerPed);
             }
         }
-        else if (CTimer::GetTimeInMilliseconds() > m_StartTime + P2P_FINAL_WORD_DELAY)
+        // PC: now > start + delay (#4427)
+        else if (CTimer::GetTimeInMilliseconds() - m_StartTime > P2P_FINAL_WORD_DELAY)
         {
             if (!m_pPed->GetPedTalking())
             {
-#if defined(GTA_FIXES)
                 // Fix from SilentPatch (MIT, by Silent): the reply to "where you from" (above)
                 if (m_Topic == P2P_TOPIC_WHERE_YOU_FROM)
                     m_pPed->Say(CONTEXT_GLOBAL_WHERE_YOU_FROM_POS_REPLY, 0, 1.0f, true, false, false);
                 else
-#endif
                 m_pPed->Say(CONTEXT_GLOBAL_LIKE_DISMISS_REPLY, 0, 1.0f, true, false, false);
                 m_State = P2PSTATE_WAITINGTOFINISH;
                 m_StartTime = CTimer::GetTimeInMilliseconds();
@@ -996,7 +1037,8 @@ void CPedToPlayerConversations::Update()
         }
         break;
     case P2PSTATE_WAITINGTOFINISH:
-        if (CTimer::GetTimeInMilliseconds() > m_StartTime + P2P_FINISH_TIME || m_pPed == NULL)
+        // PC: now > start + time
+        if (CTimer::GetTimeInMilliseconds() - m_StartTime > P2P_FINISH_TIME || m_pPed == NULL)
         {
             EndConversation();
         }

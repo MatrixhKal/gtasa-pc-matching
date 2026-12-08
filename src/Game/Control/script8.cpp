@@ -6,11 +6,6 @@
 #include "../Core/ModelIds.h"
 #include "script.h"
 #include "commands.h"
-
-#if defined(GTA_PORT)
-extern "C" void PortMissionNotePassed(void);  // port/linux/platform/mission_tools.cpp
-#endif
-
 #include "Route.h"
 #include "../Event/Events.h"
 // PedGroup.h right after Events.h: the original has Events.h's copies (48e1b0..), then CPedGroup::SetGroupCreatedBy
@@ -259,9 +254,6 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         CStats::IncrementStat(TOTAL_LEGITIMATE_KILLS, CStats::GetStatValue(KILLS_SINCE_LAST_CHECKPOINT));
         CStats::SetStatValue(KILLS_SINCE_LAST_CHECKPOINT, 0.0f);
         CTheScripts::LastMissionPassedTime = CTimer::GetTimeInMilliseconds();
-#if defined(GTA_PORT)
-        PortMissionNotePassed();
-#endif
         return 0;
     case COMMAND_IS_PLAYER_IN_SHORTCUT_TAXI:
         CollectParameters(1);
@@ -378,7 +370,6 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         XComponent = *(float *)&ScriptParams[1];
         YComponent = *(float *)&ScriptParams[2];
         ZComponent = *(float *)&ScriptParams[3];
-#if defined(GTA_FIXES)
         // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC scales the rotation
         // speed it sets by the frame's time step, so the faster the frame rate, the less the object spins (where
         // GET_OBJECT_ROTATION_VELOCITY gives the speed back unscaled): 2.0 times the asked speed at 25 fps, 0.36 at
@@ -387,11 +378,6 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         XComponent *= SCRIPT_ONE_OFF_TIME_STEP;
         YComponent *= SCRIPT_ONE_OFF_TIME_STEP;
         ZComponent *= SCRIPT_ONE_OFF_TIME_STEP;
-#else
-        XComponent *= CTimer::GetTimeStep();
-        YComponent *= CTimer::GetTimeStep();
-        ZComponent *= CTimer::GetTimeStep();
-#endif
         VelocityVector = CVector(XComponent, YComponent, ZComponent);
         VelocityVector = Multiply3x3(pObj->GetMatrix(), VelocityVector);
         if (pObj->m_nFlags.bIsStatic)
@@ -476,15 +462,11 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         TempCoors.x = *(float *)&ScriptParams[1];
         TempCoors.y = *(float *)&ScriptParams[2];
         TempCoors.z = *(float *)&ScriptParams[3];
-#if defined(GTA_FIXES)
         // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC scales the speed it
         // adds by the frame's time step, as if it were an acceleration, but its one user, the pool game, adds it once:
         // the cue ball's "english" (draw, follow and side spin) when it first touches a ball, 2.0 times the asked speed
         // at 25 fps, 0.37 at 140, 0.18 at 300. Here it is 25 fps's at every rate
         TempCoors *= SCRIPT_ONE_OFF_TIME_STEP;
-#else
-        TempCoors *= CTimer::GetTimeStep();
-#endif
         TempCoors /= TIMER_STEPS_PER_SECOND;
         if (!pObj->m_nFlags.bIsStatic)
         {
@@ -755,7 +737,11 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
             RwV3d offset = {0.0f, 0.0f, 0.0f};
             pTask = new CTaskSimpleTriggerLookAt(pOtherPed, iTime, BONETAG_HEAD, offset, true, LOOK_AT_DEFAULT_SPEED,
                                                  1000, LOOK_AT_DEFAULT_PRIORITY);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            else
+                delete pTask;
         }
         return 0;
     }
@@ -784,7 +770,11 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
             RwV3d offset = {0.0f, 0.0f, 0.0f};
             pTask = new CTaskSimpleTriggerLookAt(pVehicle, iTime, -1, offset, true, LOOK_AT_DEFAULT_SPEED, 1000,
                                                  LOOK_AT_DEFAULT_PRIORITY);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            else
+                delete pTask;
         }
         return 0;
     }
@@ -803,7 +793,11 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         else
         {
             pTaskSecond = new CTaskSimpleAffectSecondaryBehaviour(true, TASK_SECONDARY_SAY, pTask);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTaskSecond);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTaskSecond);
+            else
+                delete pTaskSecond;
         }
         return 0;
     }
@@ -821,7 +815,11 @@ Int8 CRunningScript::ProcessCommands1400To1499(Int32 CurrCommand)
         else
         {
             pTask = new CTaskSimpleAffectSecondaryBehaviour(true, TASK_SECONDARY_PARTIAL_ANIM, pTaskSecond);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            else
+                delete pTask;
         }
         return 0;
     }
@@ -1389,7 +1387,8 @@ Int8 CRunningScript::ProcessCommands1500To1599(Int32 CurrCommand)
         UniqueID = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CTheScripts::GetActualScriptThingIndex(UniqueID, SCRIPT_THING_DECISION_MAKER);
         const int dm = CDecisionMakerTypesFileLoader::LoadDecisionMaker(dmName, 0, IsThisAMissionScript);
-        ScriptParams[0] = CTheScripts::GetNewUniqueScriptThingIndex(dm, SCRIPT_THING_DECISION_MAKER);
+        // -1 when the decision makers are taken: PC wrote ScriptReferenceIndex[-1] (#4427, see AddDecisionMaker)
+        ScriptParams[0] = dm >= 0 ? CTheScripts::GetNewUniqueScriptThingIndex(dm, SCRIPT_THING_DECISION_MAKER) : -1;
         StoreParameters(1);
         if (IsThisAMissionScript)
             CTheScripts::MissionCleanUp.AddEntityToList(ScriptParams[0], CLEANUP_DECISION_MAKER);
@@ -1614,6 +1613,11 @@ Int8 CRunningScript::ProcessCommands1500To1599(Int32 CurrCommand)
         }
         else
         {
+            // A fix of PC's own leak (#4427, GTA_FIXES: the wiki's Fixes page). The effect was taken above, but with no
+            // sequence to go with it the script is given -1, so nothing can return it: each such call keeps one of the
+            // 64 for good. Once all are kept, every ADD_ATTRACTOR fails, missions' too. Here it goes back
+            if (iAttractorID >= 0 && iAttractorID < CScripted2dEffects::MAX_NUM_SCRIPTED_EFFECTS)
+                CScripted2dEffects::ms_activated[iAttractorID] = false;
             ScriptParams[0] = -1;
         }
         StoreParameters(1);
@@ -1674,8 +1678,11 @@ Int8 CRunningScript::ProcessCommands1500To1599(Int32 CurrCommand)
             CTask *pTask = new CTaskComplexUseEffect((C2dEffect *)&effect, NULL);
             CEventScriptCommand event(TASK_PRIORITY_PRIMARY, pTask, false);
             CEvent *pEvent = pPed->GetPedIntelligence()->AddEvent(event, false);
+            // -1 when the table is full: PC wrote the record before the array (#4427, see GetVacantSlot)
             const int iVacantSlot = CPedScriptedTaskRecord::GetVacantSlot();
-            CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand, (CEventScriptCommand *)pEvent);
+            if (iVacantSlot >= 0)
+                CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand,
+                                                                          (CEventScriptCommand *)pEvent);
             CPopulation::ms_nTotalMissionPeds++;
             ScriptParams[0] = CPools::GetPedPool().GetIndex(pPed);
             if (IsThisAMissionScript)
@@ -1759,11 +1766,25 @@ Int8 CRunningScript::ProcessCommands1500To1599(Int32 CurrCommand)
         UniqueID = CollectNextParameterWithoutIncreasingPC();
         ActualIndex = CTheScripts::GetActualScriptThingIndex(UniqueID, SCRIPT_THING_PED_GROUP);
         const int iGroupID = CPedGroups::AddGroup();
-        CPedGroups::ms_groups[iGroupID].GetGroupIntelligence()->SetDefaultTaskAllocatorType(iDefaultTaskType);
-        CPedGroups::ms_groups[iGroupID].SetGroupCreatedBy(CPedGroup::MISSION_GROUP);
-        ScriptParams[0] = CTheScripts::GetNewUniqueScriptThingIndex(iGroupID, SCRIPT_THING_PED_GROUP);
+        // A fix of PC's own out-of-bounds write (#4427, the wiki's Fixes page). AddGroup gives -1 when all 8 groups are
+        // taken (the player's, the gangs' random groups and the missions'), and PC, as Android, went on with
+        // ms_groups[-1]: in PC's .bss its default task allocator pointer is ms_followAnyMeansAllocator's vtable and its
+        // created-by byte ms_sitInLeaderCarAllocator's, so the next group with either allocator called through a
+        // broken vtable, and ScriptReferenceIndex[-1]'s add went into PedGeometryAnalyser.cpp's data. The script got
+        // -1 all the same (the reference index ORed with -1). Now only that is done: nothing is written, -1 goes to
+        // the script and not to the mission's cleanup, and the group commands that test the index skip it
+        if (iGroupID >= 0)
+        {
+            CPedGroups::ms_groups[iGroupID].GetGroupIntelligence()->SetDefaultTaskAllocatorType(iDefaultTaskType);
+            CPedGroups::ms_groups[iGroupID].SetGroupCreatedBy(CPedGroup::MISSION_GROUP);
+            ScriptParams[0] = CTheScripts::GetNewUniqueScriptThingIndex(iGroupID, SCRIPT_THING_PED_GROUP);
+        }
+        else
+        {
+            ScriptParams[0] = -1;
+        }
         StoreParameters(1);
-        if (IsThisAMissionScript)
+        if (IsThisAMissionScript && ScriptParams[0] != -1)
             CTheScripts::MissionCleanUp.AddEntityToList(ScriptParams[0], CLEANUP_PEDGROUP);
         return 0;
     }
@@ -1957,7 +1978,11 @@ Int8 CRunningScript::ProcessCommands1500To1599(Int32 CurrCommand)
         else
         {
             pTask = new CTaskSimpleSetStayInSamePlace(ScriptParams[1] != 0);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            else
+                delete pTask;
         }
         return 0;
     }

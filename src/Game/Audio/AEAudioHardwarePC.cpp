@@ -8,6 +8,10 @@
 #include "AEStreamingChannel.h"
 #include "AEStaticChannel.h"
 #include "../FrontEnd/Frontend.h"
+#include "../Core/Timer.h"
+// GetBeatInfo's input delay (#4956): half a frame, in milliseconds a time step (PC's took a fixed 50 ms)
+#define BEAT_INPUT_DELAY_MS_PER_STEP (1000.0f / TIMER_STEPS_PER_SECOND / 2.0f)
+#include "../Core/Timer.h"
 #include "../Maths/Maths.h"
 #include "../skeleton/skeleton.h"
 #include "../win/win.h"
@@ -15,9 +19,8 @@
 // IsForeground (Android's has IsForegroundApp in its place)
 #include "AEUserRadioTrackManager.h"
 
-// the EAX 4.0 SDK's eax.h (deps/eax40): EAXDirectSoundCreate8, EAX.DLL's, and the property sets InitialiseEAX sets,
-// which AEAudioChannel.cpp defines
-#include "../../../deps/eax40/include/eax.h"
+// EAX 4.0 (eax.h): EAXDirectSoundCreate8 and the property sets InitialiseEAX sets, which AEAudioChannel.cpp defines
+#include "eax.h"
 
 #include "AESmoothFadeThread.h"
 
@@ -310,6 +313,13 @@ void CAEAudioHardware::SetChannelFrequencyScalingFactor(Int16 ClientHandle, UInt
         m_fRequestedChannelFrequencyScalingFactors[ClientHandle + Channel] = fScalingFactor;
 }
 
+// A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). RescaleChannelVolumes, once a
+// frame from Service, ducks every other sound under the loudest one above 0 dB (an explosion, a gunshot's crack,
+// mission dialogue) and lets them back up by 1.2 dB a frame once it's gone (0.5 dB for a sound with
+// AE_CHANNEL_SMOOTH_DUCKING), so 6 dB came back in 0.2 s at 25 fps, 0.04 s at 140 and 0.02 s at 300. Here the steps are
+// a time step's, half PC's a frame, so at 25 fps (2.0 of time step) nothing changes
+#define AE_DUCKING_RELEASE(step) ((step)*0.5f * CTimer::GetTimeStep())
+
 void CAEAudioHardware::RescaleChannelVolumes()
 {
     Bool8 bLoudestIsSmoothDucking = false, bLoudestFrontendIsSmoothDucking = false;
@@ -347,28 +357,28 @@ void CAEAudioHardware::RescaleChannelVolumes()
     {
         if (m_bLoudestOverallSoundWasSmoothDucking)
         {
-            if (m_fLoudestOverallSoundVolumeLastFrame - 0.5f > fLoudest)
+            if (m_fLoudestOverallSoundVolumeLastFrame - AE_DUCKING_RELEASE(0.5f) > fLoudest)
             {
-                fLoudest = m_fLoudestOverallSoundVolumeLastFrame - 0.5f;
+                fLoudest = m_fLoudestOverallSoundVolumeLastFrame - AE_DUCKING_RELEASE(0.5f);
                 bLoudestIsSmoothDucking = true;
             }
         }
         else
-            fLoudest = CMaths::Max(m_fLoudestOverallSoundVolumeLastFrame - 1.2f, fLoudest);
+            fLoudest = CMaths::Max(m_fLoudestOverallSoundVolumeLastFrame - AE_DUCKING_RELEASE(1.2f), fLoudest);
     }
 
     if (fLoudestFrontend < m_fLoudestFrontendSoundVolumeLastFrame)
     {
         if (m_bLoudestFrontendSoundWasSmoothDucking)
         {
-            if (m_fLoudestFrontendSoundVolumeLastFrame - 0.5f > fLoudestFrontend)
+            if (m_fLoudestFrontendSoundVolumeLastFrame - AE_DUCKING_RELEASE(0.5f) > fLoudestFrontend)
             {
-                fLoudestFrontend = m_fLoudestFrontendSoundVolumeLastFrame - 0.5f;
+                fLoudestFrontend = m_fLoudestFrontendSoundVolumeLastFrame - AE_DUCKING_RELEASE(0.5f);
                 bLoudestFrontendIsSmoothDucking = true;
             }
         }
         else
-            fLoudestFrontend = MAX(m_fLoudestFrontendSoundVolumeLastFrame - 1.2f, fLoudestFrontend);
+            fLoudestFrontend = MAX(m_fLoudestFrontendSoundVolumeLastFrame - AE_DUCKING_RELEASE(1.2f), fLoudestFrontend);
     }
 
     for (Channel = 0; Channel < m_nNumAudioChannels; Channel++)
@@ -597,9 +607,14 @@ void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
     {
         LastBeatIndex = gBeatInfo.BeatNumber;
         if (LastBeatIndex >= 0)
-            // RV (#3296): libGTASA inlines CMaths::Max here (1364, Android's float `CMaths::Max(0.0f, PlayTimeMs -
-            // 50)`), but PC clamps the int: CMaths::Max gives other bytes (4d8fa0 differs) (mth, 2026-11-21)
-            PlayTimeMs = MAX(0, PlayTimeMs - 50);
+            // A behaviour change at the user's request (#4956, "re-centre and widen slightly"; the scripts' wider
+            // windows are sa_scm_sources'): PC judged the beat minigames' presses against the play time less a fixed
+            // 50 ms, so a press on the beat counted as 50 ms early less the frame's input delay: up to 46 ms early at
+            // the 25-30 fps the minigames are held to, against the Perfect window's 35 ms. A press is seen at the pad
+            // update after it, on average half a frame late, so that half frame is taken off instead: a press on
+            // the beat is judged on it, at any frame rate. The arrows, drawn from the same times, now reach the ring
+            // half a frame after the beat where they reached it 50 ms after
+            PlayTimeMs = MAX(0, PlayTimeMs - (int)(CTimer::ms_fTimeStepNonClipped * BEAT_INPUT_DELAY_MS_PER_STEP));
 
         gBeatInfo.bBeatInfoPresent = true;
         gBeatInfo.BeatTypeThisFrame = 0;

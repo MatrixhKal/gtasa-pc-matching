@@ -127,7 +127,7 @@ class CAERadioTrackManager
     static Int8 m_nStatsStartedBadlands;
     static Int8 m_nStatsStartedCat2;
     static Int8 m_nStatsStartedCrash1;
-    // each [14] is NUM_RADIO_STATIONS (RadioStations.h, which this header doesn't include)
+    // each [14] is NUM_RADIO_STATIONS (RadioStations.h, which this header doesn't include) (#4452)
     static Int8 m_nMusicTrackIndexHistory[14][RADIO_MUSIC_TRACK_HISTORY_SIZE];
     Int8 m_nTracksSinceLastAdvertOrDJList[14];
     Int8 m_nLastVehicleExitGameClockDays;
@@ -167,7 +167,6 @@ public:
     void StartRadio(Int8 Station, Int8 BassSetting, float BassFactor, Bool8 bSkipTrack);
     void StartRadio(tVehicleAudioSettings *pSettings);
     void StopRadio(tVehicleAudioSettings *pSettings, Bool8 bForceStop);
-    void ForceStop();  // the port's timeout in CAudioEngine's waits: report off at once
     void RetuneRadio(Int8 Station);
     void SetRadioAutoRetuneOnOff(Bool8 On);
     void SetBassEnhanceOnOff(Bool8 On);

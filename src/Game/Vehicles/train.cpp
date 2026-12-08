@@ -2076,20 +2076,28 @@ void CTrain::ProcessControl()
                 fDistanceLimit = 0.005f;
             }
 
-            m_vecAverageMoveSpeed = (m_vecAverageMoveSpeed + m_vecMoveSpeed) / 2.0f;
-            m_vecAverageTurnSpeed = (m_vecAverageTurnSpeed + m_vecTurnSpeed) / 2.0f;
-            if ((m_vecAverageMoveSpeed.MagnitudeSqr()) <= CMaths::Sqr(fMoveSpeedLimit * CTimer::GetTimeStep()) &&
-                (m_vecAverageTurnSpeed.MagnitudeSqr()) <= CMaths::Sqr(fTurnSpeedLimit * CTimer::GetTimeStep()) &&
-                GetDistanceTravelled() < fDistanceLimit &&
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page): the still test that
+            // puts a derailed train to sleep is 25 fps's whatever the frame, as CAutomobile::ProcessControl's (its comment)
+            float fAverageKept =
+                CMaths::Pow(STATIC_TEST_AVERAGE_KEPT, CTimer::GetTimeStep() / STATIC_TEST_FRAME_TIME_STEP);
+            m_vecAverageMoveSpeed = m_vecAverageMoveSpeed * fAverageKept + m_vecMoveSpeed * (1.0f - fAverageKept);
+            m_vecAverageTurnSpeed = m_vecAverageTurnSpeed * fAverageKept + m_vecTurnSpeed * (1.0f - fAverageKept);
+            if ((m_vecAverageMoveSpeed.MagnitudeSqr()) <= CMaths::Sqr(fMoveSpeedLimit * STATIC_TEST_FRAME_TIME_STEP) &&
+                (m_vecAverageTurnSpeed.MagnitudeSqr()) <= CMaths::Sqr(fTurnSpeedLimit * STATIC_TEST_FRAME_TIME_STEP) &&
+                GetDistanceTravelled() < fDistanceLimit * CTimer::GetTimeStep() / STATIC_TEST_FRAME_TIME_STEP &&
                 !(GetDamageImpulseMagnitude() > 0.0f && GetDamageEntity() && GetDamageEntity()->GetIsTypePed()))
             {
-                m_nNoOfStaticFrames++;
+                if (CTimer::GetTimeInMilliseconds() / STATIC_TEST_FRAME_MS !=
+                    CTimer::GetPreviousTimeInMilliseconds() / STATIC_TEST_FRAME_MS)
+                    m_nNoOfStaticFrames++;
                 if (m_nNoOfStaticFrames > 10)
                 {
                     if (!CCarCtrl::MapCouldMoveInThisArea(GetPosition().x, GetPosition().y))
                     {
                         if (m_nNoOfStaticFrames > 10)
-                            m_nNoOfStaticFrames = 10;
+                            // a derailed train put to sleep stays asleep through the frames that don't count (#5401),
+                            // as a car does (CAutomobile::ProcessControl's comment)
+                            m_nNoOfStaticFrames = STATIC_TEST_ASLEEP_FRAMES;
                         m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
                         m_vecTurnSpeed = CVector(0.0f, 0.0f, 0.0f);
                         bSkipPhysics = true;

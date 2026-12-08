@@ -56,7 +56,7 @@ public:
     Int32 GetScanResult()
     {
         Int32 Result = m_nScanState;
-        if (Result >= 2 && Result <= 3)
+        if (Result >= USER_TRACKS_SCAN_DONE && Result <= USER_TRACKS_SCAN_FAILED)
             m_nScanState = 0;
         return Result;
     }

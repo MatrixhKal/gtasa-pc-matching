@@ -5,14 +5,18 @@
 // for MIN_HORIZONTAL_ACCEL: the original's file works it out at startup (84d5f0)
 #include "../Core/Camera.h"
 
-CAudioSphere CAudioZones::m_aSpheres[3];
-CAudioBox CAudioZones::m_aBoxes[158];
+// The numbers left bare in this file (#4452) are Android's literals too: Update looks again every 16 frames (on frame
+// 6 of them) or once the camera has moved 20 metres. Named since: the zones' arrays and the active zones' limits
+// (audiozones.h, numH's #5280)
+
+CAudioSphere CAudioZones::m_aSpheres[NUM_AUDIO_SPHERES];
+CAudioBox CAudioZones::m_aBoxes[NUM_AUDIO_BOXES];
 Int32 CAudioZones::m_NumSpheres;
 Int32 CAudioZones::m_NumBoxes;
 Int32 CAudioZones::m_NumActiveSpheres;
 Int32 CAudioZones::m_NumActiveBoxes;
-Int32 CAudioZones::m_aActiveSpheres[10];
-Int32 CAudioZones::m_aActiveBoxes[10];
+Int32 CAudioZones::m_aActiveSpheres[NUM_ACTIVE_AUDIO_ZONES];
+Int32 CAudioZones::m_aActiveBoxes[NUM_ACTIVE_AUDIO_ZONES];
 bool CAudioZones::m_bRenderAudioZones;
 
 CVector LastUpdateCoors;
@@ -39,7 +43,8 @@ void CAudioZones::Update(bool bForceUpdate, CVector TestCoors)
     {
         if (m_aSpheres[s].m_bActive)
         {
-            if ((TestCoors - m_aSpheres[s].m_Coors).Magnitude() < m_aSpheres[s].m_Range && m_NumActiveSpheres < 10)
+            if ((TestCoors - m_aSpheres[s].m_Coors).Magnitude() < m_aSpheres[s].m_Range &&
+                m_NumActiveSpheres < NUM_ACTIVE_AUDIO_ZONES)
             {
                 m_aActiveSpheres[m_NumActiveSpheres++] = s;
             }
@@ -55,7 +60,7 @@ void CAudioZones::Update(bool bForceUpdate, CVector TestCoors)
                 if (m_aBoxes[b].GetMinY() < TestCoors.y && m_aBoxes[b].GetMaxY() > TestCoors.y)
                 {
                     if (m_aBoxes[b].GetMinZ() < TestCoors.z && m_aBoxes[b].GetMaxZ() > TestCoors.z &&
-                        m_NumActiveBoxes < 10)
+                        m_NumActiveBoxes < NUM_ACTIVE_AUDIO_ZONES)
                     {
                         m_aActiveBoxes[m_NumActiveBoxes++] = b;
                     }

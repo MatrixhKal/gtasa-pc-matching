@@ -1,18 +1,18 @@
 #include <windows.h>
-#include <prerelease/ddraw.h>
-#include <prerelease/dsound.h>
-#include <prerelease/evcode.h>
+// SHGetFolderPathA, for the user folder when the registry's documents folder can't be used (InitUserDirectories)
+#include <shlobj.h>
+#include <ddraw.h>
+#include <dsound.h>
+#include <evcode.h>
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
 #include <rwcore.h>
 #include <rwplcore.h>
 #include <stdio.h>
-#if defined(GTA_PORT)
 #include "../../RenderWare/driver/common/portcpu.h"
-#endif
 // Direct3D 9 (the DirectX 9.0b SDK's), ahead of <initguid.h> below so that its IIDs are only declared
-#include "../../../deps/dx90bsdk/sdk/Include/d3d9.h"
+#include <d3d9.h>
 
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (855f00-855fa0, #383); Camera.h first
 // for MIN_HORIZONTAL_ACCEL's place among them
@@ -39,19 +39,19 @@
 #include "../Audio/AEAudioHardware.h"
 #include "../Animation/CutsceneMgr.h"
 #include "../Control/replay.h"
-// The DirectX 9.0b SDK's strmif.h (#3339's way to deps): its one EXTERN_GUID, IID_IAMFilterGraphCallback, is defined
+// Direct3D 9's strmif.h (the Windows SDK's): its one EXTERN_GUID, IID_IAMFilterGraphCallback, is defined
 // wherever it's included (selectany, with or without <initguid.h>), and the original's file has it ahead of its
 // MAX_HORIZ_MOUSE_ACCEL (874738). After the game's headers, as the precompiled header writes the file's data last
 // defined first. Nothing reads it
-#include "../../../deps/dx90bsdk/sdk/Include/strmif.h"
+#include <strmif.h>
 // The original's file defines control.h's 18 GUIDs and uuids.h's 370 (ksuuids.h's among them) at 872ef8-874738,
 // between its AppClassName string and IID_IAMFilterGraphCallback, in its .rdata's run: the DirectX 9.0b SDK's
 // control.h and uuids.h read under INITGUID after strmif.h give exactly those, in that order (cl writes the last
 // defined first, so control.h's come last), and uuids.h leaves out its DirectDraw GUIDs as ddraw.h came in first.
 // strmiids.lib has the same GUIDs, which LINK would pull and put among the libraries' data
 #include <initguid.h>
-#include "../../../deps/dx90bsdk/sdk/Include/control.h"
-#include "../../../deps/dx90bsdk/sdk/Include/uuids.h"
+#include <control.h>
+#include <uuids.h>
 
 #include "../Renderer/PostEffects.h"
 
@@ -110,18 +110,11 @@ psGlobalType PsGlobal;
 DWORD dwAvailVideoMemory;
 // real name unknown: named from its use in psInitialize (ddrawGetAvailableVidMem) (was unk_c8cf80)
 RwUInt32 dwTotalVideoMemory;
-#if defined(GTA_PORT)
 // MEMORYSTATUS's fields are SIZE_T, which a 64-bit build has 64 bits wide (#4471)
 SIZE_T dwAvailVirtualMemory;
 SIZE_T dwTotalVirtualMemory;
 SIZE_T dwAvailPhysMemory;
 SIZE_T dwTotalPhysMemory;
-#else
-DWORD dwAvailVirtualMemory;
-DWORD dwTotalVirtualMemory;
-DWORD dwAvailPhysMemory;
-DWORD dwTotalPhysMemory;
-#endif
 extern "C"
 {
 DWORD DXVersion;
@@ -297,78 +290,156 @@ void CreateDirectoryIfMissing(const char *path) // real name unknown: named from
     }
 }
 
+// The user folder ("GTA San Andreas User Files": the saves, gta_sa.set, stats.html, replay.rep, Gallery, User Tracks).
+// (fix) PC took the documents folder from the registry's Explorer "Shell Folders" key ("Personal") and made the user
+// folder in it. With no such value (or, since #5507, one too long for the user folder's paths) it gave "data", the
+// game's own data folder by a name relative to the current folder, and it gave the documents' user folder even when it
+// couldn't be made. The game is usually in Program Files, which a player who isn't an administrator can't write: the
+// x64 exe never (Windows' UAC virtualisation is for 32-bit processes only), and no exe with a manifest asking for an
+// execution level (link's and Visual Studio's asInvoker) either. Every save, the settings, stats.html, the replay and
+// the gallery's photos then failed, and since #5518 the writers skip silently when CFileMgr::SetDirMyDocuments
+// fails (#4427, wdatA). A documents folder that couldn't be written (Controlled Folder Access, a redirected folder
+// that is offline, its permissions) did the same.
+// Here the first of these where the user folder can be made and a file written in it is taken, once:
+// 1. PC's: the registry's "Personal";
+// 2. the shell's documents folder (SHGetFolderPathA), when the registry has no "Personal" or another one;
+// 3. the local application data folder: %LOCALAPPDATA%\GTA San Andreas User Files;
+// 4. PC's "data", in the game's folder, which an install outside Program Files can write.
+// Where PC's documents folder works it is the one taken, as PC's. When none can be written, the player is told once,
+// and the documents' user folder is given (or "data" with no documents folder at all), where the writes then fail.
+// The folders under it are made on every call, as PC made them
+static const char gUserFilesName[] = "\\GTA San Andreas User Files"; // the fix's own: PC's literal, once
+
+// the fix's own: whether pFolder's user folder fits with its "User Tracks" (the longest of PC's folder names) in a
+// MAX_PATH path, as #5507's check; then its name in pUserFiles (MAX_PATH long). pName is appended to pFolder
+static bool UserFolderName(char *pUserFiles, const char *pFolder, const char *pName)
+{
+    if (!pFolder[0] || strlen(pFolder) + strlen(pName) + sizeof("\\User Tracks") > MAX_PATH)
+        return false;
+
+    strcpy(pUserFiles, pFolder);
+    strcat(pUserFiles, pName);
+    return true;
+}
+
+// the fix's own: makes pUserFiles and its Gallery and User Tracks if missing, as PC did on every call (pGallery and
+// pUserTracks get their names)
+static void MakeUserFolders(const char *pUserFiles, char *pGallery, char *pUserTracks)
+{
+    CreateDirectoryIfMissing(pUserFiles);
+
+    strcpy(pGallery, pUserFiles);
+    strcat(pGallery, "\\Gallery");
+    CreateDirectoryIfMissing(pGallery);
+
+    strcpy(pUserTracks, pUserFiles);
+    strcat(pUserTracks, "\\User Tracks");
+    CreateDirectoryIfMissing(pUserTracks);
+}
+
+// the fix's own: whether a file can be made in pFolder (made and deleted at once; nothing is left)
+static bool CanWriteInFolder(const char *pFolder)
+{
+    char path[MAX_PATH];
+
+    if (snprintf(path, sizeof(path), "%s\\gta_sa.wtest", pFolder) >= (int)sizeof(path))
+        return false;
+
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+
+    CloseHandle(file);
+    return true;
+}
+
 char *InitUserDirectories()
 {
     // the original has these after the file's .bss, each 8-aligned, as a function's statics are
-    static char gUserTracksDir[256]; // real name unknown: named from its use here (was unk_c92168)
-    static char gGalleryDir[256]; // real name unknown: named from its use here (was unk_c92268)
-    static char gUserFilesDir[256]; // real name unknown: named from its use here (was unk_c92368)
-    HKEY key = NULL;
-    DWORD size;
-    DWORD type;
+    // (fix) MAX_PATH long, PC's 256: the folders are opened by the A file functions, which take MAX_PATH
+    static char gUserTracksDir[MAX_PATH]; // real name unknown: named from its use here (was unk_c92168)
+    static char gGalleryDir[MAX_PATH]; // real name unknown: named from its use here (was unk_c92268)
+    static char gUserFilesDir[MAX_PATH]; // real name unknown: named from its use here (was unk_c92368)
+    static int32 gUserFolderState; // the fix's own: 0 not chosen yet, 1 one that can be written, 2 none can
 
-    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", 0, KEY_READ,
-                      &key) == ERROR_SUCCESS)
+    if (gUserFolderState == 0)
     {
-        size = sizeof(gUserFilesDir);
+        // the candidates, in order; [0] is the documents', the one given when none can be written
+        char candidates[4][MAX_PATH];
+        char folder[MAX_PATH];
+        int32 numCandidates = 0;
+        HKEY key = NULL;
+        DWORD size;
+        DWORD type;
 
-        if (RegQueryValueExA(key, "Personal", NULL, &type, (LPBYTE)gUserFilesDir, &size) == ERROR_SUCCESS)
+        // 1. PC's: the registry's documents folder. The value is ended here, as the registry keeps a REG_SZ without its
+        // 0 if it was written so (#5507)
+        if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", 0,
+                          KEY_READ, &key) == ERROR_SUCCESS)
         {
-            HANDLE file;
+            size = sizeof(folder) - 1;
+
+            if (RegQueryValueExA(key, "Personal", NULL, &type, (LPBYTE)folder, &size) == ERROR_SUCCESS)
+            {
+                folder[size] = '\0';
+
+                if (UserFolderName(candidates[numCandidates], folder, gUserFilesName))
+                    numCandidates++;
+            }
 
             RegCloseKey(key);
-
-            strcat(gUserFilesDir, "\\GTA San Andreas User Files");
-
-            file = CreateFileA(gUserFilesDir, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
-                               FILE_FLAG_BACKUP_SEMANTICS | FILE_ATTRIBUTE_NORMAL, NULL);
-
-            if (file == INVALID_HANDLE_VALUE)
-            {
-                CreateDirectoryA(gUserFilesDir, NULL);
-            }
-            else
-            {
-                CloseHandle(file);
-            }
-
-            strcpy(gGalleryDir, gUserFilesDir);
-            strcat(gGalleryDir, "\\Gallery");
-
-            file = CreateFileA(gGalleryDir, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
-                               FILE_FLAG_BACKUP_SEMANTICS | FILE_ATTRIBUTE_NORMAL, NULL);
-
-            if (file == INVALID_HANDLE_VALUE)
-            {
-                CreateDirectoryA(gGalleryDir, NULL);
-            }
-            else
-            {
-                CloseHandle(file);
-            }
-
-            strcpy(gUserTracksDir, gUserFilesDir);
-            strcat(gUserTracksDir, "\\User Tracks");
-
-            file = CreateFileA(gUserTracksDir, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
-                               FILE_FLAG_BACKUP_SEMANTICS | FILE_ATTRIBUTE_NORMAL, NULL);
-
-            if (file == INVALID_HANDLE_VALUE)
-            {
-                CreateDirectoryA(gUserTracksDir, NULL);
-            }
-            else
-            {
-                CloseHandle(file);
-            }
-
-            return gUserFilesDir;
         }
 
-        RegCloseKey(key);
+        // 2. the shell's documents folder, when the registry had none, one too long, or another (a stale value)
+        if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, folder)) &&
+            UserFolderName(candidates[numCandidates], folder, gUserFilesName) &&
+            (numCandidates == 0 || lstrcmpiA(candidates[0], candidates[numCandidates]) != 0))
+            numCandidates++;
+
+        // 3. the local application data folder
+        if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE, NULL, SHGFP_TYPE_CURRENT, folder)) &&
+            UserFolderName(candidates[numCandidates], folder, gUserFilesName))
+            numCandidates++;
+
+        // 4. PC's "data", by its full name in the game's folder (CFileMgr::Initialise's, the current folder at start)
+        if (UserFolderName(candidates[numCandidates], CFileMgr::GetRootDirectory(), "data"))
+            numCandidates++;
+
+        for (int32 i = 0; i < numCandidates && gUserFolderState == 0; i++)
+        {
+            CreateDirectoryIfMissing(candidates[i]);
+
+            if (CanWriteInFolder(candidates[i]))
+            {
+                strcpy(gUserFilesDir, candidates[i]);
+                gUserFolderState = 1;
+            }
+        }
+
+        if (gUserFolderState == 0)
+        {
+            char message[MAX_PATH * 4 + 512];
+            int32 length = snprintf(message, sizeof(message),
+                                    "GTA: San Andreas can't write its user files (saves, settings, gallery photos) in "
+                                    "any of these folders:\n\n");
+
+            for (int32 i = 0; i < numCandidates && length < (int32)sizeof(message); i++)
+                length += snprintf(message + length, sizeof(message) - length, "%s\n", candidates[i]);
+            if (length < (int32)sizeof(message))
+                snprintf(message + length, sizeof(message) - length,
+                         "\nThe game will run, but nothing will be saved. Check that one of them can be written "
+                         "(its permissions, or Windows Security's Controlled folder access).");
+
+            strcpy(gUserFilesDir, numCandidates ? candidates[0] : "data");
+            gUserFolderState = 2;
+            psWarningMessage(message);
+        }
     }
 
-    strcpy(gUserFilesDir, "data");
+    // PC made the three folders on every call (the saves call this before each save), and none in "data"
+    MakeUserFolders(gUserFilesDir, gGalleryDir, gUserTracksDir);
 
     return gUserFilesDir;
 }
@@ -400,25 +471,32 @@ RwBool psCameraBeginUpdate(RwCamera *pCamera)
     return TRUE;
 }
 
-#if defined(GTA_FIXES)
 int32 GetFrameLimit();  // Frontend_PC.cpp's: the menu's frame limit, 0 uncapped (#4932)
 
-// The frame limit's wait (#4932, GTA_FIXES; PC's is the main loop's test of CTimer's time since its last update and
-// Idle's MIN_FRAME_TIME, which together make frames of 33 and 47 ms, or 1 and 15 ms with the limiter off): each frame
-// starts 1000 / limit ms after the one before, on QueryPerformanceCounter, sleeping to the last millisecond or two
-// and spinning through those. A frame later than that by more than a frame starts the count again, so a long frame
-// isn't followed by a burst of short ones. Uncapped: no wait. A replay's playback and a dance's or lowrider's beat
-// keep PC's 30 at most, as PC's limiter does with the limiter off
-static void WaitForFrameLimit()
+// The frame limit in use (#4932, GTA_FIXES): the menu's, 0 uncapped. A replay's playback and a dance's or lowrider's
+// beat keep PC's 30 at most, as PC's limiter does with the limiter off
+static int32 FrameLimitInUse()
 {
-    static LARGE_INTEGER frequency;
-    static LONGLONG next;
-    LARGE_INTEGER now;
     int32 limit = GetFrameLimit();
 
     if ((limit == 0 || limit > RsGlobal.maxFPS) &&
         (CReplay::Mode == REPLAY_MODE_PLAYBACK || AudioEngine.IsBeatInfoPresent()))
         limit = RsGlobal.maxFPS;
+    return limit;
+}
+
+// The frame limit's wait (#4932, GTA_FIXES; PC's is the main loop's test of CTimer's time since its last update and
+// Idle's MIN_FRAME_TIME, which together make frames of 33 and 47 ms, or 1 and 15 ms with the limiter off): each frame
+// starts 1000 / limit ms after the one before, on QueryPerformanceCounter, sleeping to the last millisecond or two
+// and spinning through those. A frame later than that by more than a frame starts the count again, so a long frame
+// isn't followed by a burst of short ones. Uncapped: no wait
+static void WaitForFrameLimit()
+{
+    static LARGE_INTEGER frequency;
+    static LONGLONG next;
+    LARGE_INTEGER now;
+    int32 limit = FrameLimitInUse();
+
     QueryPerformanceCounter(&now);
     if (limit <= 0)
     {
@@ -445,22 +523,113 @@ static void WaitForFrameLimit()
     }
     next += period;
 }
-#endif
+
+// The port renderers' flag for a present that doesn't tear and doesn't wait for the refresh, given with
+// rwRASTERFLIPWAITVSYNC (the ports' platform.h has it): Vulkan's MAILBOX where the driver has it. RenderWare's D3D9
+// driver doesn't know it and sees rwRASTERFLIPWAITVSYNC (D3DPRESENT_INTERVAL_ONE); GL's swap interval is 1 or -1
+#define PORT_RASTERFLIPMAILBOX 0x100
+
+// The refresh rate (Hz) of the display the game's window is on, read again once a second (a mode change, the window
+// moved to another monitor); 0 when the display doesn't say (EnumDisplaySettings' 0 and 1 are the hardware's default)
+static int DisplayRefreshRate()
+{
+    static int rate;
+    static DWORD readAt;
+    DWORD now = GetTickCount();
+
+    if (readAt == 0 || now - readAt >= 1000)
+    {
+        MONITORINFOEXA monitor;
+        DEVMODEA mode;
+
+        rate = 0;
+        monitor.cbSize = sizeof(monitor);
+        memset(&mode, 0, sizeof(mode));
+        mode.dmSize = sizeof(mode);
+        if (GetMonitorInfoA(MonitorFromWindow((HWND)PSGLOBAL(m_field0), MONITOR_DEFAULTTOPRIMARY), &monitor) &&
+            EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+            rate = (int)mode.dmDisplayFrequency;
+        readAt = now ? now : 1;
+    }
+    return rate;
+}
+
+// The registry's AllowTearing (the ports' settings.ini; #5486): 1 lets the flip in play tear (PlayFlipFlags), anything
+// else or none doesn't. Read once, at the first flip that isn't a loading screen's; a registry without it gets "0"
+// written, so the choice is there to find
+static BOOL AllowTearingSetting()
+{
+    char value[16];
+    DWORD type = 0;
+
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue("AllowTearing", value, &type, sizeof(value) - 1) != ERROR_SUCCESS)
+    {
+        WriteRegistryString("AllowTearing", "0");
+        return FALSE;
+    }
+    if (type == REG_DWORD)
+    {
+        return *(DWORD *)value == 1;
+    }
+    return atoi(value) == 1;
+}
+
+// The flip outside the loading screens (GTA_FIXES), which never tears. PC's frame limiter had its vsync from the flip
+// (rwRASTERFLIPWAITVSYNC, D3D9's D3DPRESENT_INTERVAL_ONE); #4932's limit is WaitForFrameLimit's and left the flip
+// without it, which tore (the ports' Vulkan presented IMMEDIATE, GL swapped with interval 0; the user's report,
+// 2026-12-05). A limit at or below the display's refresh rate waits for the refresh; one above it, or none, adds
+// PORT_RASTERFLIPMAILBOX: Vulkan's MAILBOX where the driver has it, so the game keeps its limit, while D3D9 and GL wait
+// for the refresh, capping it there. The refresh is the window's display's (60 when it isn't known).
+// $GTASA_PORT_VSYNC, as in the Linux port (osw_linux.cpp): 0 is PC's flip without vsync (it tears; for a test), 1
+// always waits for the refresh, anything else (auto) chooses as above. The registry's AllowTearing=1 (#5486, the
+// player's choice, read at start; AllowTearingSetting) is the flip without vsync at every limit and refresh, for the
+// least latency: D3D9's D3DPRESENT_INTERVAL_IMMEDIATE, GL's swap interval 0, Vulkan's IMMEDIATE (else MAILBOX,
+// FIFO_RELAXED, FIFO). $GTASA_PORT_VSYNC, when set, goes first
+static RwUInt32 PlayFlipFlags()
+{
+    static int chosen = -1;  // 0, 1, 2 (auto), 3 (AllowTearing)
+    int32 limit;
+    int refresh;
+    RwUInt32 flags;
+
+    if (chosen < 0)
+    {
+        const char *vsync = getenv("GTASA_PORT_VSYNC");
+
+        chosen = 2;
+        if (vsync && strcmp(vsync, "0") == 0)
+            chosen = 0;
+        else if (vsync && strcmp(vsync, "1") == 0)
+            chosen = 1;
+        else if (AllowTearingSetting())
+            chosen = 3;
+        if (getenv("GTASA_PORT_TRACE") && chosen == 3)
+            fprintf(stderr, "port: the flip in play: no vsync (AllowTearing=1)\n");
+    }
+    if (chosen == 0 || chosen == 3)
+        return 0;
+    flags = rwRASTERFLIPWAITVSYNC;
+    limit = FrameLimitInUse();
+    refresh = DisplayRefreshRate();
+    if (refresh <= 0)
+        refresh = 60;
+    if (chosen == 2 && (limit <= 0 || limit > refresh))
+        flags |= PORT_RASTERFLIPMAILBOX;
+    return flags;
+}
 
 void psCameraShowRaster(RwCamera *camera)
 {
-#if defined(GTA_FIXES)
-    // the limit is kept by WaitForFrameLimit (#4932): vsync only for the loading screens, as with PC's limiter off
+    // the limit is kept by WaitForFrameLimit (#4932); the loading screens wait for the refresh as on PC, and play
+    // presents as PlayFlipFlags says, never tearing
     if (CLoadingScreen::IsActive())
-#else
-    if (FrontEndMenuManager.m_PrefsFrameLimiter || CLoadingScreen::IsActive())
-#endif
     {
         RwCameraShowRaster(camera, PSGLOBAL(m_field0), rwRASTERFLIPWAITVSYNC);
     }
     else
     {
-        RwCameraShowRaster(camera, PSGLOBAL(m_field0), 0);
+        RwCameraShowRaster(camera, PSGLOBAL(m_field0), PlayFlipFlags());
     }
 }
 
@@ -481,7 +650,7 @@ RwUInt32 psTimer()
 // after it, so defined here osw.cpp asks for GetWindowRect between MessageBoxA and ShowCursor, the original's IAT
 // order (#3736)
 #if defined(GTASA_RENDER_SETS)
-// modern.py --link's renderers (tools/modernrender.py): the one in use
+// the Windows exes' renderers (tools/windowsrender.py): the one in use
 extern "C" const char *PortRenderSetSelected();
 
 // The clang-built exe's OpenGL (and RWMBR's other renderers, #4725): no D3D9 front buffer to read. The camera raster's
@@ -561,22 +730,18 @@ RwImage *psGrabScreen(RwCamera *camera)
 
             locked.pBits = (RwUInt8 *)locked.pBits + locked.Pitch;
         }
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the copy of the front buffer is unlocked and released. PC returns
         // with the surface still locked and never releases it, so every grab (a photo with the camera, the gallery's
         // JPegCompressScreen; a screenshot, RwGrabScreen) leaked a system-memory surface of the display mode's size
         // (8 MB at 1920x1080)
         surface->UnlockRect();
         surface->Release();
-#endif
         return image;
     }
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): released when there's no image too
     surface->UnlockRect();
     surface->Release();
-#endif
     return NULL;
 }
 
@@ -678,7 +843,7 @@ HRESULT ddrawGetAvailableVidMem(LPDWORD total, LPDWORD available)
     DDSCAPS2 caps;
     HRESULT hr;
 
-#if defined(GTA_PORT) && defined(_WIN64)
+#if defined(_WIN64)
     // the ports' (#4900): DirectDrawCreateEx from DDRAW.DLL at run time, as GetDirectXVersion gets it, so that x64
     // links no ddraw.lib (Windows SDK 7.0A/7.1, VS2010's, and the DirectX SDK have no x64 one)
     typedef HRESULT(WINAPI * DirectDrawCreateExFunc)(GUID *, void **, REFIID, IUnknown *);
@@ -711,7 +876,7 @@ HRESULT ddrawGetAvailableVidMem(LPDWORD total, LPDWORD available)
     caps.dwCaps = DDSCAPS_VIDEOMEMORY;
     hr = ddraw->GetAvailableVidMem(&caps, total, available);
     ddraw->Release();
-#if defined(GTA_PORT) && defined(_WIN64)
+#if defined(_WIN64)
     FreeLibrary(ddrawDll);
 #endif
 
@@ -755,7 +920,7 @@ DWORD GetDirectXVersion()
 
     ddraw->Release();
 
-#if defined(GTA_PORT) && defined(_WIN64)
+#if defined(_WIN64)
     // the ports' (#4835): Direct3D 8 never had a 64-bit DLL (64-bit Windows has D3D8.DLL in SysWOW64 only), so a
     // 64-bit process can't load it on any Windows: the test is left out, and D3D9.DLL's below decides
     d3d8Dll = NULL;
@@ -800,16 +965,6 @@ DWORD GetDirectXVersion()
 
 char *GetCPUVendor() // real name unknown: named from what it does (PC only) (was sub_745780)
 {
-#if !defined(GTA_PORT)
-    __asm
-    {
-        xor eax, eax
-        cpuid
-        mov dword ptr cpuVendor, ebx
-        mov dword ptr cpuVendor + 4, edx
-        mov dword ptr cpuVendor + 8, ecx
-    }
-#else
     // the ports' (#4472): cpuid as an intrinsic
     {
         unsigned int regs[4];
@@ -819,7 +974,6 @@ char *GetCPUVendor() // real name unknown: named from what it does (PC only) (wa
         memcpy(cpuVendor + 4, &regs[3], 4);
         memcpy(cpuVendor + 8, &regs[2], 4);
     }
-#endif
 
     return cpuVendor;
 }
@@ -829,21 +983,12 @@ DWORD GetCPUFeatures() // real name unknown: named from what it does (PC only) (
 {
     DWORD features;
 
-#if !defined(GTA_PORT)
-    __asm
-    {
-        mov eax, 1
-        cpuid
-        mov features, edx
-    }
-#else
     {
         unsigned int regs[4];
 
         _rwPortCPUID(1, regs);
         features = regs[3];
     }
-#endif
 
     return features;
 }
@@ -853,30 +998,12 @@ DWORD GetCPUExtendedFeatures() // real name unknown: named from what it does (PC
 {
     DWORD features;
 
-#if !defined(GTA_PORT)
-    __asm
-    {
-        mov eax, 0x80000000
-        cpuid
-        cmp eax, 0x80000000
-        jbe noExtended
-        mov eax, 0x80000001
-        cpuid
-        mov features, edx
-        jmp done
-    noExtended:
-        xor eax, eax
-        mov features, eax
-    done:
-    }
-#else
     {
         unsigned int regs[4];
 
         _rwPortCPUID(0x80000001, regs);
         features = regs[3];
     }
-#endif
 
     return features;
 }
@@ -885,31 +1012,6 @@ void ReadCPUInfo() // real name unknown: named from what it does (PC only) (was 
 {
     DWORD features;
 
-#if !defined(GTA_PORT)
-    __asm
-    {
-        mov eax, 1
-        cpuid
-        mov features, edx
-        mov eax, 0x80000000
-        cpuid
-        cmp eax, 0x80000000
-        jbe noExtended
-        mov eax, 0x80000001
-        cpuid
-        mov features, edx
-        jmp done
-    noExtended:
-        xor eax, eax
-        mov features, eax
-    done:
-        xor eax, eax
-        cpuid
-        mov dword ptr cpuVendor, ebx
-        mov dword ptr cpuVendor + 4, edx
-        mov dword ptr cpuVendor + 8, ecx
-    }
-#else
     {
         unsigned int regs[4];
 
@@ -922,7 +1024,6 @@ void ReadCPUInfo() // real name unknown: named from what it does (PC only) (was 
         memcpy(cpuVendor + 4, &regs[3], 4);
         memcpy(cpuVendor + 8, &regs[2], 4);
     }
-#endif
 }
 
 RwBool checkDirectSound()
@@ -1106,7 +1207,6 @@ extern "C" char **GetVideoModeStringArray_()
 extern "C" void CSettings__SetCurrentVideoMode(RwInt32 Mode)
 {
     RwD3D9ChangeVideoMode(Mode);
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the heat haze is set up again for the new resolution. PC sets up the post
     // effects before the screen's new size is in RsGlobal, and HeatHazeFXInit, which sizes the haze's scan and render
     // squares by the HUD scale, does nothing while the haze's type is the one it last set up, so after a change of
@@ -1115,11 +1215,6 @@ extern "C" void CSettings__SetCurrentVideoMode(RwInt32 Mode)
     RsGlobal.screenHeight = RwRasterGetHeight(RwCameraGetRaster(Scene.camera));
     CPostEffects::m_HeatHazeFXTypeLast = -1;
     CPostEffects::SetupBackBufferVertex();
-#else
-    CPostEffects::SetupBackBufferVertex();
-    RsGlobal.screenWidth = RwRasterGetWidth(RwCameraGetRaster(Scene.camera));
-    RsGlobal.screenHeight = RwRasterGetHeight(RwCameraGetRaster(Scene.camera));
-#endif
 }
 
 RwUInt8 isCurrentModeFullscreen()
@@ -1132,7 +1227,6 @@ RwUInt8 isCurrentModeFullscreen()
 }
 
 // real name unknown: named from its use: DialogFunc's WM_INITDIALOG (was sub_745cc0)
-#if defined(NONMATCHING)
 // The non-matching builds' renderer choice (#4685, #4686): a third list in the device selection dialog (gta_sa.rc's
 // NONMATCHING resource 104, control 1003), saved as the registry's "Renderer" beside the adapter's "Adapter". Windows
 // offers D3D9, OpenGL and Vulkan. The clang-built exe links RWMBR's renderer beside RenderWare's D3D9 driver
@@ -1149,7 +1243,7 @@ static const struct
 };
 
 #if defined(GTASA_RENDER_SETS)
-// modern.py --link's dispatcher between the renderers (tools/modernrender.py)
+// the Windows exes' dispatcher between the renderers (tools/windowsrender.py)
 extern "C" int PortRenderSetLinked(const char *name);
 extern "C" int PortRenderSetSelect(const char *name);
 extern "C" const char *PortRenderSetFailure();
@@ -1408,7 +1502,6 @@ static void RendererChanged(HWND hWndRenderer)
         SendMessageA(hWndRenderer, CB_SETCURSEL, selectedRenderer, 0);
     }
 }
-#endif
 
 static void DialogInitDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
@@ -1444,7 +1537,6 @@ static void DialogInitDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
         GcurSelVM = RwEngineGetCurrentVideoMode();
     }
 
-#if defined(NONMATCHING)
     // no saved resolution (the menu's 0, a first start): 800x600x32, psSelectDevice's own choice without the dialog
     if (FrontEndMenuManager.m_PrefsResolutionDisp == 0)
     {
@@ -1463,13 +1555,10 @@ static void DialogInitDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
             }
         }
     }
-#endif
 
     SendMessageA(hWndVM, CB_SETCURSEL, GcurSelVM, 0);
-#if defined(NONMATCHING)
     RendererList(GetDlgItem(hDlg, IDC_RENDERER_LIST));
     ShowRendererNote(hDlg);
-#endif
     SetFocus(hWndDevice);
 }
 
@@ -1523,13 +1612,11 @@ INT_PTR CALLBACK DialogFunc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
 
             return TRUE;
 
-#if defined(NONMATCHING)
         case IDC_RENDERER_LIST:
             if (HIWORD(wParam) == CBN_SELCHANGE)
                 RendererChanged(GetDlgItem(hDlg, IDC_RENDERER_LIST));
 
             return TRUE;
-#endif
 
         case IDOK:
             if (HIWORD(wParam) == BN_CLICKED)
@@ -1538,10 +1625,8 @@ INT_PTR CALLBACK DialogFunc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
                 RwInt32 selection = (RwInt32)SendMessageA(hWndVM, CB_GETCURSEL, 0, 0);
 
                 GcurSelVM = (RwInt32)SendMessageA(hWndVM, CB_GETITEMDATA, selection, 0);
-#if defined(NONMATCHING)
                 WriteRegistryString("Renderer", rendererOptions[selectedRenderer].name);
                 WriteRegistryDword("Adapter", uiAdapter);
-#endif
                 EndDialog(hDlg, TRUE);
             }
 
@@ -1612,9 +1697,14 @@ bool IsForeground()
     return ForegroundApp;
 }
 
+// A fix of an alt-tab skipping the cutscene (focA, the user's choice). PC returns bWindowActive, which the main loop
+// sets again only after the first frame back has played, so in that frame CCutsceneMgr::IsCutsceneSkipButtonBeingPressed
+// (the only caller) took the window's return for a skip press. ForegroundApp is back before that frame, as the Linux
+// and macOS ports have it, and the cutscene goes on, in step with its audio now the clocks leave the time away out
+// (CTimer::EndWindowAway)
 bool isForegroundWindow()
 {
-    return bWindowActive;
+    return ForegroundApp;
 }
 
 RwBool IsForegroundAndInactive() // real name unknown: named from what it does (PC only) (was sub_746080)
@@ -1704,16 +1794,6 @@ RwBool psSelectDevice()
 
         uiAdapter = RwEngineGetCurrentSubSystem();
 
-#if !defined(GTA_PORT)
-        __asm
-        {
-            mov edx, dword ptr dwTimeStampHigh
-            mov eax, dword ptr dwTimeStampLow
-            rdtsc
-            mov dword ptr dwTimeStampHigh, edx
-            mov dword ptr dwTimeStampLow, eax
-        }
-#else
         // the ports' (#4472): rdtsc as an intrinsic
         {
             unsigned long long timeStamp = _rwPortReadTimeStamp();
@@ -1721,10 +1801,8 @@ RwBool psSelectDevice()
             dwTimeStampHigh = (RwUInt32)(timeStamp >> 32);
             dwTimeStampLow = (RwUInt32)timeStamp;
         }
-#endif
     }
 
-#if defined(NONMATCHING)
     // the non-matching builds show the dialog on every start, with the renderer's list (#4686), where PC shows it
     // only with more than one adapter; its adapter and renderer are the saved ones, its mode the menu's (gta_sa.set),
     // and the choices are saved again on OK
@@ -1779,20 +1857,6 @@ RwBool psSelectDevice()
 
         RwEngineGetVideoModeInfo(&vm, GcurSelVM);
     }
-#else
-    if (monitorCount > 1)
-    {
-        bMultipleMonitors = TRUE;
-
-        if (!multiMonitor && !DialogBoxParamA(hInstance, MAKEINTRESOURCE(IDD_DEVICE_SELECTION), hWnd, DialogFunc, 0))
-            return FALSE;
-
-        if (!RwEngineSetSubSystem(uiAdapter))
-            return FALSE;
-
-        RwEngineGetVideoModeInfo(&vm, GcurSelVM);
-    }
-#endif
     else
     {
         bMultipleMonitors = FALSE;
@@ -2021,7 +2085,13 @@ void InitialiseLanguage()
         break;
     }
 
-    FrontEndMenuManager.m_PrefsLanguage = language == LANG_SPANISH ? LANGUAGE_SPANISH : LANGUAGE_ENGLISH;
+    // the ports: the user's language when its GXT is in text\ (Frontend_PC.cpp's InitialiseLanguages, which also lists
+    // the languages there in the language screen), where PC's US exe takes Spanish or English
+    InitialiseLanguages(language == LANG_FRENCH    ? LANGUAGE_FRENCH
+                        : language == LANG_GERMAN  ? LANGUAGE_GERMAN
+                        : language == LANG_ITALIAN ? LANGUAGE_ITALIAN
+                        : language == LANG_SPANISH ? LANGUAGE_SPANISH
+                                                   : LANGUAGE_ENGLISH);
 
     TheText.Unload(false);
     TheText.Load(false);
@@ -2118,67 +2188,10 @@ void CheckCodeSum() // real name unknown: named from what it does (PC only) (was
     UInt32 *range[2];
     UInt32 sum;
 
-#if !defined(GTA_PORT)
-    range[0] = NULL;
-    range[1] = NULL;
-
-    __asm
-    {
-    startLabel:
-        push eax
-        push ebx
-#if defined(__clang__)
-        // clang leaves `offset label` an undefined __MSASMLABEL_ symbol; lea gives it the same address
-        lea eax, startLabel
-#else
-        mov eax, offset startLabel
-#endif
-        lea ebx, range[0]
-        mov dword ptr [ebx], eax
-        pop ebx
-        pop eax
-    }
-
-    if (nCodeCheckEnabled != 0)
-    {
-        __asm
-        {
-            push eax
-            push ebx
-            push ecx
-            lea ebx, nCodeCheckEnabled
-            mov eax, 0x937502A4
-            mov ecx, 0xCC2F0AB3
-            call dword ptr [GetCurrentThread]
-            pop ecx
-            pop ebx
-            pop eax
-        }
-    }
-
-    __asm
-    {
-    endLabel:
-        push eax
-        push ebx
-#if defined(__clang__)
-        lea eax, endLabel
-#else
-        mov eax, offset endLabel
-#endif
-        lea ebx, range[4]
-        mov dword ptr [ebx], eax
-        pop ebx
-        pop eax
-    }
-
-    sum = SumCodeDwords(range[0], range[1]);
-#else
     // the ports' (#4472): no code-range check, which reads the exe's own code and calls SecuROM's API
     (void)range;
     sum = 0;
     (void)sum;
-#endif
 }
 
 void MessageLoop()
@@ -2201,7 +2214,6 @@ void MessageLoop()
 
 RwBool isAlreadyRunning()
 {
-#if defined(GTA_FIXES)
     // A fix of PC's own bug (#4894): the original (below) brings the other instance's window to the front, or, when
     // it finds the event but no window, PSGLOBAL(m_field0): this process's own window, which doesn't exist yet, read
     // through RsGlobal.ps, which is still NULL (RsEventHandler(rsINITIALIZE) sets it after this), so it crashes. That
@@ -2236,27 +2248,6 @@ RwBool isAlreadyRunning()
     }
 
     return FALSE;
-#else
-    CreateEventA(NULL, FALSE, TRUE, AppClassName);
-
-    if (GetLastError() == ERROR_ALREADY_EXISTS)
-    {
-        HWND window = FindWindowA(AppClassName, RsGlobal.appName);
-
-        if (window)
-        {
-            SetForegroundWindow(window);
-        }
-        else
-        {
-            SetForegroundWindow((HWND)PSGLOBAL(m_field0));
-        }
-
-        return TRUE;
-    }
-
-    return FALSE;
-#endif
 }
 
 void isAnisotropySupported()
@@ -2877,31 +2868,6 @@ RwBool psInitialize()
 
     gGameState = GS_START_UP;
 
-#if !defined(GTA_PORT)
-    __asm
-    {
-        mov eax, 1
-        cpuid
-        mov features, edx
-        mov eax, 0x80000000
-        cpuid
-        cmp eax, 0x80000000
-        jbe noExtended
-        mov eax, 0x80000001
-        cpuid
-        mov features, edx
-        jmp done
-    noExtended:
-        xor eax, eax
-        mov features, eax
-    done:
-        xor eax, eax
-        cpuid
-        mov dword ptr cpuVendor, ebx
-        mov dword ptr cpuVendor + 4, edx
-        mov dword ptr cpuVendor + 8, ecx
-    }
-#else
     // the ports' (#4472): cpuid as an intrinsic, as ReadCPUInfo
     {
         unsigned int regs[4];
@@ -2915,7 +2881,6 @@ RwBool psInitialize()
         memcpy(cpuVendor + 4, &regs[3], 4);
         memcpy(cpuVendor + 8, &regs[2], 4);
     }
-#endif
 
     version.dwOSVersionInfoSize = sizeof(version);
     GetVersionExA(&version);
@@ -2983,6 +2948,16 @@ RwBool psInitialize()
     TheText.Unload(false);
 
     return TRUE;
+}
+
+// whether a movie the title sequence asks for is there (GTA_FIXES: the localised titles, below)
+static bool IntroMovieExists(const char *file)
+{
+    FILE *f = fopen(file, "rb");
+    if (!f)
+        return false;
+    fclose(f);
+    return true;
 }
 
 void CreateVideoPlayer(int cmdShow, const char *file)
@@ -3501,6 +3476,7 @@ LRESULT CALLBACK MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         if (LOWORD(wParam) == WA_INACTIVE)
         {
             AudioEngine.PauseAllSounds();
+            CTimer::StartWindowAway();  // the game's clocks leave out the time away, as the audio does (focA)
             ForegroundApp = FALSE;
             SetTimer(window, 1, (UINT)(1000.0f / RsGlobal.maxFPS), NULL);
             RsEventHandler(rsACTIVATE, (void *)FALSE);
@@ -3508,6 +3484,7 @@ LRESULT CALLBACK MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         else
         {
             AudioEngine.ResumeAllSounds();
+            CTimer::EndWindowAway();
             ShowCursor(FALSE);
             RsEventHandler(rsACTIVATE, (void *)TRUE);
             ForegroundApp = TRUE;
@@ -3615,12 +3592,10 @@ LRESULT CALLBACK MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             gtaTranslateShiftKey(&ck, TRUE);
         }
 
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the system keys go on to DefWindowProcA too, so Alt+F4 closes the
         // game. PC kept every key message from Windows, so Alt+F4 never became WM_CLOSE
         if (message == WM_SYSKEYDOWN)
             break;
-#endif
         return 0;
     }
 
@@ -3639,11 +3614,9 @@ LRESULT CALLBACK MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             gtaTranslateShiftKey(&ck, FALSE);
         }
 
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): to DefWindowProcA, as WM_SYSKEYDOWN above
         if (message == WM_SYSKEYUP)
             break;
-#endif
         return 0;
     }
 
@@ -3856,10 +3829,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, in
 
     SystemParametersInfoA(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, 0, SPIF_SENDCHANGE);
 
-#if defined(NONMATCHING)
     // a restart for another renderer (#4688): the old process gone first
     WaitForRestartedProcess();
-#endif
 
     if (isAlreadyRunning())
     {
@@ -3906,25 +3877,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, in
     ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp(),
                                                   FrontEndMenuManager.m_ControlMethod == CONTROL_METHOD_MOUSE_KEYBOARD);
 
-#if defined(NONMATCHING)
     // the saved renderer's driver, before RenderWare starts (#4688)
     SelectSavedRenderer();
-#endif
 
     if (!RsEventHandler(rsRWINITIALIZE, PSGLOBAL(m_field0)))
     {
         DestroyWindow((HWND)PSGLOBAL(m_field0));
-#if defined(NONMATCHING)
         // a renderer that didn't start (no OpenGL 4.1, say): why, now and in the next start's dialog; after the
         // window's gone, which would hide the message
         RendererStartFailed();
-#endif
         RsEventHandler(rsTERMINATE, NULL);
         return FALSE;
     }
-#if defined(NONMATCHING)
     RendererStarted();
-#endif
 
     if (bMultipleMonitors)
     {
@@ -4084,7 +4049,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, in
 
                     ReleaseVideoPlayer();
 
-                    if (FrontEndMenuManager.OS_Language == LANG_FRENCH || FrontEndMenuManager.OS_Language == LANG_GERMAN)
+                    // PC plays GTAtitlesGER.mpg on a French or German Windows whether it's there or not: the US
+                    // release has GTAtitles.mpg only, and its graph fails, a black screen until a key is pressed.
+                    // The titles the files have then
+                    if ((FrontEndMenuManager.OS_Language == LANG_FRENCH || FrontEndMenuManager.OS_Language == LANG_GERMAN) &&
+                        IntroMovieExists("movies\\GTAtitlesGER.mpg"))
                     {
                         CreateVideoPlayer(cmdShow, "movies\\GTAtitlesGER.mpg");
                     }
@@ -4165,26 +4134,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, in
 
                 case GS_PLAYING_GAME:
                 {
-#if defined(GTA_FIXES)
                     if (bRWInitialised)  // the frame limit (#4932)
                     {
                         WaitForFrameLimit();
                         RsEventHandler(rsIDLE, (void *)TRUE);
                     }
-#else
-                    float cycles = (float)CTimer::GetCurrentTimeInCycles();
-                    float ms = cycles / (float)CTimer::GetCyclesPerMillisecond();
-
-                    if (bRWInitialised)
-                    {
-                        if ((!FrontEndMenuManager.m_PrefsFrameLimiter && CReplay::Mode != REPLAY_MODE_PLAYBACK &&
-                             !AudioEngine.IsBeatInfoPresent()) ||
-                            1000.0f / RsGlobal.maxFPS < ms)
-                        {
-                            RsEventHandler(rsIDLE, (void *)TRUE);
-                        }
-                    }
-#endif
 
                     break;
                 }

@@ -44,6 +44,11 @@
 
 #define AUDIO_EVENT_VOLUMES_SIZE 45401
 
+// The numbers left bare in this file (#4452) are Android's literals too: CAESoundManager::Initialise wants more than 10
+// hardware channels, the log lookup's 1.2 steps down from 10 by rows (the `49 - i`, kept as Android writes it) above its
+// 0.00001f floor, the global speech contexts' first plays 3 to 7 seconds in, and the four loading tracks' random pick
+// (two sounds each, the bank's even and odd ids)
+
 signed char *CAEAudioEntity::m_pAudioEventVolumes;
 
 Int16 CAEAudioHardware::AllocateChannels(UInt16 NumChannels)
@@ -320,9 +325,7 @@ void CAEPedSpeechAudioEntity::StaticInitialise()
     s_nCJGangBanging = -1;
     s_nCJFat = -1;
     s_nCJWellDressed = -1;
-#if defined(GTA_FIXES)
     FixSpeechLookups();
-#endif
 }
 
 void CAEVehicleAudioEntity::StaticInitialise()

@@ -27,6 +27,9 @@
 // Android's strncasecmp, as the CRT's old name (General.h has strcasecmp)
 #define strncasecmp strnicmp
 
+// The numbers left bare in this file (#4452) are Android's literals too: a new slot's empty model range (Int16's
+// highest first and lowest last, as IplStore.cpp's AddIplSlot has them) and the interior names' prefix lengths
+
 // Android's order but for m_onlyBB, which the original has after ms_pColPool (965564)
 bool CColStore::m_onlyBB;
 CPool<ColDef, ColDef> *CColStore::ms_pColPool;
@@ -280,7 +283,7 @@ void CColStore::LoadCollision(CVector posn, bool bLoadScene)
 
     cleanup_entity_struct *pMissionEntities = CTheScripts::MissionCleanUp.GetMissionEntities();
 
-    for (int32 j = 0; j < 75; j++)
+    for (int32 j = 0; j < NUM_MISSION_CLEANUP_ENTITIES; j++)
     {
         cleanup_entity_struct *pMissionEntity = &pMissionEntities[j];
         CPhysical *pEntity = NULL;

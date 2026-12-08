@@ -311,6 +311,15 @@ void CCam::Process_FlyBy(const CVector &ThisCamsTarget, float TargetOrientation,
 
         if (Timer < m_uiFinishTime)
         {
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The while loops keep
+            // each marker at the first point after the timer. FindSplinePathPosition* then steps past a segment of
+            // MAX_CUTJUMP_TIME or less (a camera cut) to show the cut's far side at once, but it stepped the static
+            // marker, so the step stayed for the next frame. A second frame before the segment's end then stepped past
+            // the next segment too: where a short segment comes just ahead of a cut (Sweet's Girl's first cutscene's
+            // look-at points at 9.933-9.949-9.950 s and 17.900-17.916-17.936 s), the cut came up to 16 ms early, the
+            // look-at point on the far side with the camera still on the near side. At 25 fps two frames never fall
+            // in one such segment; with frames under 16 ms they can. The step is now taken on a copy, for this frame
+            UInt32 CutMarker;
             TheCamera.m_fPositionAlongSpline = Timer / m_uiFinishTime;
 
             while ((TheCamera.m_arrPathArray[SPLINE_SOURCE].m_arr_PathData[ArrayMarkerSource] -
@@ -320,8 +329,9 @@ void CCam::Process_FlyBy(const CVector &ThisCamsTarget, float TargetOrientation,
             {
                 ArrayMarkerSource += NO_OF_ELEMENTS_IN_VECTOR_PATH;
             }
+            CutMarker = ArrayMarkerSource;
             FindSplinePathPositionVector(&Source, TheCamera.m_arrPathArray[SPLINE_SOURCE].m_arr_PathData, Timer,
-                                         ArrayMarkerSource);
+                                         CutMarker);
 
             while ((TheCamera.m_arrPathArray[SPLINE_FRONT].m_arr_PathData[ArrayMarkerFront] -
                     TheCamera.m_arrPathArray[SPLINE_FRONT].m_arr_PathData[1]) *
@@ -330,8 +340,9 @@ void CCam::Process_FlyBy(const CVector &ThisCamsTarget, float TargetOrientation,
             {
                 ArrayMarkerFront += NO_OF_ELEMENTS_IN_VECTOR_PATH;
             }
+            CutMarker = ArrayMarkerFront;
             FindSplinePathPositionVector(&Front, TheCamera.m_arrPathArray[SPLINE_FRONT].m_arr_PathData, Timer,
-                                         ArrayMarkerFront);
+                                         CutMarker);
 
             while ((TheCamera.m_arrPathArray[SPLINE_UP].m_arr_PathData[ArrayMarkerUp] -
                     TheCamera.m_arrPathArray[SPLINE_UP].m_arr_PathData[1]) *
@@ -340,8 +351,9 @@ void CCam::Process_FlyBy(const CVector &ThisCamsTarget, float TargetOrientation,
             {
                 ArrayMarkerUp += NO_OF_ELEMENTS_IN_FLOAT_PATH;
             }
+            CutMarker = ArrayMarkerUp;
             FindSplinePathPositionFloat(&RollValue, TheCamera.m_arrPathArray[SPLINE_UP].m_arr_PathData, Timer,
-                                        ArrayMarkerUp);
+                                        CutMarker);
             // Android stores the angle back in RollValue (RollValue = RollValue * PI / 180.0f, then + HALFPI;
             // libGTASA's rows 425:13/462:13 put that multiply and divide at one column, the macro), which has to go
             // through memory here, as its address is taken: the original keeps it on the FPU stack
@@ -355,8 +367,9 @@ void CCam::Process_FlyBy(const CVector &ThisCamsTarget, float TargetOrientation,
             {
                 ArrayMarkerFOV += NO_OF_ELEMENTS_IN_FLOAT_PATH;
             }
+            CutMarker = ArrayMarkerFOV;
             FindSplinePathPositionFloat(&PsuedoFOV, TheCamera.m_arrPathArray[SPLINE_FOV].m_arr_PathData, Timer,
-                                        ArrayMarkerFOV);
+                                        CutMarker);
 
             m_cvecTargetCoorsForFudgeInter = Front;
             Front = Front - Source;

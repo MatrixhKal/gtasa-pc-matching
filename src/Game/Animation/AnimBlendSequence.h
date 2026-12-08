@@ -104,7 +104,9 @@ inline float DecompressKeyframeTimeFloat(const CompressedFloat i)
 
 inline CompressedFloat CompressAnimTranslationFloat(const float f)
 {
-    return f * COMPRESSED_ANIM_TRANSLATION_SCALE;
+    // the ports (#4427, ubG): PC's __ftol2 keeps the low 16 bits of its 64-bit integer (dma.h's ClFtol), so a
+    // translation past the 16 bits wraps (UBSan saw -56876 and 7e25), as in CompressedFloat.h's compressions
+    return (CompressedFloat)ClFtol(f * COMPRESSED_ANIM_TRANSLATION_SCALE);
 }
 
 inline float DecompressAnimTranslationFloat(const CompressedFloat i)

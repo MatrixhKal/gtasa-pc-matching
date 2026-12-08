@@ -56,6 +56,7 @@ public:
     // libGTASA's DWARF declares this (PlayerPed.h:141); no libGTASA unit defines it: a payment (#3499)
     void SetNearbyPedsToInteractWithPlayer();
     // the body is from its inlined copy (CTaskComplexWaitForBus::CreateNextSubTask)
+    // a fare is $5, Android's literal (#4452)
     void CollectBusFare() { m_pPlayerData->m_busFaresCollected += 5; }
     // libGTASA's DWARF declares these (PlayerPed.h:144-145); no libGTASA unit defines them: a payment (#3499)
     UInt32 GetCollectedBusFare();

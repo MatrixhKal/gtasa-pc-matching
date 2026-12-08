@@ -17,6 +17,9 @@
 // FAKEMATCH (#4955): declared here for Get2DEffectAtomicCallback, which comes ahead of 2DEffect.h
 extern RwInt32 g2dEffectPluginOffset;
 
+// The numbers left bare in this file (#4452): the render states' colours as RWRGBALONG literals (opaque black, the sky's
+// bottom colour at full alpha) and the alpha test's reference 2, as Android has them
+
 void CreateDebugFont()
 {
 }
@@ -335,7 +338,12 @@ struct _boneTranslation
     RwV3d offset;  // 0x4
 };
 
-static _boneTranslation BoneTranslations[64];
+// SkinGetBonePositions' table of bone offsets, and the bone stack it and SkinGetBonePositionsToTable walk the hierarchy
+// with. Real names unknown: Android has the literals
+#define MAX_BONE_TRANSLATIONS 64  // real name unknown
+#define BONE_STACK_SIZE 32  // real name unknown
+
+static _boneTranslation BoneTranslations[MAX_BONE_TRANSLATIONS];
 
 void SkinGetBonePositions(RpClump *pClump)
 {
@@ -350,7 +358,7 @@ void SkinGetBonePositions(RpClump *pClump)
     RpSkin *pSkin = GETSKINFROMATOMIC(pAtomic);
     RpHAnimHierarchy *pHierarchy = GETANIMHIERARCHYFROMSKINCLUMP(pClump);
 
-    uint32 stack[32];
+    uint32 stack[BONE_STACK_SIZE];
     uint32 nStack = 0;
     int32 parentIndex = 0;
 
@@ -410,7 +418,7 @@ void SkinGetBonePositionsToTable(RpClump *pClump, RwV3d *TransTable)
     RpSkin *pSkin = GETSKINFROMATOMIC(pAtomic);
     RpHAnimHierarchy *pHierarchy = GETANIMHIERARCHYFROMSKINCLUMP(pClump);
 
-    uint32 stack[32];
+    uint32 stack[BONE_STACK_SIZE];
     uint32 nStack = 0;
     int32 parentIndex = 0;
 

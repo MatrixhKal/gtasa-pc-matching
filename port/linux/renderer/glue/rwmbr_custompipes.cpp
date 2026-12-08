@@ -202,13 +202,6 @@ void PortPipeSetSpecular(const RwV3d *direction, const RwRGBAReal *lightSpecular
 
     emu_PCSetSpecular(toLight, color, lightAmbient, lightDiffuse, power);
 
-#if !defined(GTA_FIXES)
-    // PC D3D9: the specular light is device light 1 (RwD3D9SetLight(1, ...)), in place of RenderWare's light with that
-    // index, which stays off after the mesh (RwD3D9EnableLight(1, FALSE)) until the next atomic's lights are set.
-    // GTA_FIXES (SilentPatch's fix, CustomCarEnvMapPipeline.cpp's SPECULAR_LIGHT_INDEX): the specular light has a device
-    // light of its own, so RenderWare's light 1 stays on
-    _rwOpenGLLightEnableIndex(1, FALSE);
-#endif
 }
 
 void PortPipeResetSpecular()

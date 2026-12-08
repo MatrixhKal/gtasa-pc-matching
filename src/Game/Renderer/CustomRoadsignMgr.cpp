@@ -6,6 +6,12 @@
 #include "../Maths/Vector.h"
 #include "../RwStuff/TxdStore.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the text's colours (RwRGBA components) and
+// the full alpha, the material's lighting (0.3f, 0.3f, 0.7f), a line's 0.95f of its share of the height, each line's
+// place on the sign by how many there are (the switch below), the quad's corner subscripts and unit corners (explained
+// at ROADSIGN_LINE_VERTICES), getCharPXPY's font cells, the dummy line's 16 characters (2DEffect.h's
+// ROADSIGN_LINE_LENGTH, not included here) and the texture name's 10
+
 // in the reverse of the original's .bss order, as the precompiled header lays out the last defined first
 // PC only: Shutdown unlocks the charset's palette if this is set, but nothing in this build sets it
 // real name unknown: libGTASA's DWARF has a pLockedCharsetPalette (uint32 *) in this file; matched by use in Shutdown (was unk_c3ef8c)
@@ -131,7 +137,7 @@ RpAtomic *CCustomRoadsignMgr::SetAtomicAlpha(RpAtomic *pAtomic, uint8 alpha)
 #define DESTROY_ROADSIGN_PARTS()                                                                                       \
     do                                                                                                                 \
     {                                                                                                                  \
-        for (int32 i = 0; i < 4; i++)                                                                                  \
+        for (int32 i = 0; i < ROADSIGN_MAX_LINES; i++)                                                                 \
         {                                                                                                              \
             if (pMaterials[i])                                                                                         \
                 RpMaterialDestroy(pMaterials[i]);                                                                      \
@@ -162,8 +168,8 @@ RpAtomic *CCustomRoadsignMgr::CreateRoadsignAtomicA(float fRsWidth, float fRsHei
     RpAtomic *pAtomic = NULL;
     RwFrame *pFrame;
 
-    char *pTextsTab[4] = {RoadsignText1, RoadsignText2, RoadsignText3, RoadsignText4};
-    RpMaterial *pMaterials[4] = {NULL};
+    char *pTextsTab[ROADSIGN_MAX_LINES] = {RoadsignText1, RoadsignText2, RoadsignText3, RoadsignText4};
+    RpMaterial *pMaterials[ROADSIGN_MAX_LINES] = {NULL};
     RpGeometry *pGeometry = NULL;
 
     for (int32 i = 0; i < nNumLines; i++)
@@ -227,7 +233,7 @@ RpAtomic *CCustomRoadsignMgr::CreateRoadsignAtomicA(float fRsWidth, float fRsHei
     }
 
     const int32 numVerts = nNumLines * ROADSIGN_LINE_VERTICES;
-    const int32 numTris = nNumLines * 2;
+    const int32 numTris = nNumLines * ROADSIGN_LINE_TRIANGLES;
     pGeometry =
         RpGeometryCreate(numVerts, numTris,
                          rpGEOMETRYPOSITIONS | rpGEOMETRYTEXTURED | rpGEOMETRYPRELIT | rpGEOMETRYMODULATEMATERIALCOLOR);
@@ -365,13 +371,14 @@ RpAtomic *CCustomRoadsignMgr::CreateRoadsignAtomicA(float fRsWidth, float fRsHei
     RpTriangle *tlist = RpGeometryGetTriangles(pGeometry);
     for (int32 i = 0; i < nNumLines; i++)
     {
-        RpGeometryTriangleSetVertexIndices(pGeometry, &tlist[i * 2], i * ROADSIGN_LINE_VERTICES,
+        RpGeometryTriangleSetVertexIndices(pGeometry, &tlist[i * ROADSIGN_LINE_TRIANGLES], i * ROADSIGN_LINE_VERTICES,
                                            i * ROADSIGN_LINE_VERTICES + 1, i * ROADSIGN_LINE_VERTICES + 2);
-        RpGeometryTriangleSetMaterial(pGeometry, &tlist[i * 2], pMaterials[i]);
+        RpGeometryTriangleSetMaterial(pGeometry, &tlist[i * ROADSIGN_LINE_TRIANGLES], pMaterials[i]);
 
-        RpGeometryTriangleSetVertexIndices(pGeometry, &tlist[i * 2 + 1], i * ROADSIGN_LINE_VERTICES,
-                                           i * ROADSIGN_LINE_VERTICES + 2, i * ROADSIGN_LINE_VERTICES + 3);
-        RpGeometryTriangleSetMaterial(pGeometry, &tlist[i * 2 + 1], pMaterials[i]);
+        RpGeometryTriangleSetVertexIndices(pGeometry, &tlist[i * ROADSIGN_LINE_TRIANGLES + 1],
+                                           i * ROADSIGN_LINE_VERTICES, i * ROADSIGN_LINE_VERTICES + 2,
+                                           i * ROADSIGN_LINE_VERTICES + 3);
+        RpGeometryTriangleSetMaterial(pGeometry, &tlist[i * ROADSIGN_LINE_TRIANGLES + 1], pMaterials[i]);
 
         RpMaterialDestroy(pMaterials[i]);
         pMaterials[i] = NULL;

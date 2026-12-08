@@ -2,6 +2,10 @@
 
 #include "AEDataStream.h"
 
+// the shortest track a decoder takes (ms): the wave, WMA and QuickTime decoders' Initialise refuse anything shorter.
+// Real name unknown: named as Android's AEWaveDecoder.h, which marks it its own (was 7000)
+#define MIN_STREAM_LENGTH_MS 7000
+
 class CAEStreamingDecoder
 {
 protected:

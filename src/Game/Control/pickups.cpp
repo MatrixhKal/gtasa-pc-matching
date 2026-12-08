@@ -498,7 +498,13 @@ bool CPickup::Update(CPlayerPed *pPlayerPed, CVehicle *pPlayerVehicle, Int32 Pla
                 case PICKUP_MINE_ARMED:
                 {
                     bMineExplodes = false;
-                    if (CTimer::GetTimeInMilliseconds() > RegenerationTime)
+                    // A fix of PC's own (#4427, wrapA): PC tests only `now > RegenerationTime` here and below.
+                    // RegenerationTime is saved, and the clock wraps to 0 after 2^32 ms (49.7 days) or starts again
+                    // from 1 when a save's is over 4140000000 (savegame_overlay.cpp): a mine armed then stayed safe,
+                    // and a pickup taken then didn't come back, for 49.7 days. The clock's signed difference counts
+                    // too; PC's own test still holds for a mine armed long before
+                    if (CTimer::GetTimeInMilliseconds() > RegenerationTime ||
+                        (Int32)(CTimer::GetTimeInMilliseconds() - RegenerationTime) > 0)
                         bMineExplodes = true;
 
                     CVehiclePool &VehiclePool = CPools::GetVehiclePool();
@@ -939,13 +945,20 @@ bool CPickup::Update(CPlayerPed *pPlayerPed, CVehicle *pPlayerVehicle, Int32 Pla
 
             if (State == PUSTATE_ON)
             {
+                // PC: `now > RegenerationTime`: a dropped weapon or money made in the 20-120 s before the clock's
+                // wrap went at once (the sum came out small), and one made before it stayed for 49.7 days. Its time
+                // is always fresh, so the clock's signed difference alone; 0 (CPickups::PassTime's) still counts as
+                // passed (#4427)
                 if ((Type == PICKUP_ONCE_TIMEOUT || Type == PICKUP_ONCE_TIMEOUT_SLOW || Type == PICKUP_MONEY) &&
-                    CTimer::GetTimeInMilliseconds() > RegenerationTime)
+                    (RegenerationTime == 0 || (Int32)(CTimer::GetTimeInMilliseconds() - RegenerationTime) > 0))
                     Remove();
             }
         }
     }
-    else if (CTimer::GetTimeInMilliseconds() > RegenerationTime)
+    // PC: `now > RegenerationTime`: a pickup taken in the 30 s-6 min before the clock's wrap came back at once, and one
+    // taken before it not for 49.7 days, nor any taken before a load that started the clock again from 1. The time is
+    // set when it's taken, so the clock's signed difference alone; 0 (CPickups::PassTime's) still counts (#4427)
+    else if (RegenerationTime == 0 || (Int32)(CTimer::GetTimeInMilliseconds() - RegenerationTime) > 0)
     {
         // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #3091).
         // the brackets round the first `.x` order the calls and the GetCoorsX() stores as the original
@@ -1664,14 +1677,10 @@ bool CPickups::GivePlayerGoodiesWithPickUpMI(UInt16 MI, Int32 Player)
     }
     else if (MI == MI_PICKUP_HEALTH)
     {
-#if defined(GTA_PORT)
         // the ports (#4670): cl converts the float to the unsigned parameter through __ftol2's 64-bit integer, so a
         // health over the maximum (a negative difference) wraps to a huge count, which raises max health at once; clang
         // leaves it undefined, and arm64 makes it 0
         CStats::UpdateStatsAddToHealth((uint32)(Int64)(CWorld::Players[Player].MaxHealth - pPlayerPed->m_nHealth));
-#else
-        CStats::UpdateStatsAddToHealth(CWorld::Players[Player].MaxHealth - pPlayerPed->m_nHealth);
-#endif
         pPlayerPed->m_nHealth = CWorld::Players[Player].MaxHealth;
         AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_PICKUP_HEALTH, 0.0f, 1.0f);
         return true;

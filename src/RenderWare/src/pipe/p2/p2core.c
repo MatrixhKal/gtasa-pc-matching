@@ -4,6 +4,9 @@
 
 #include "../../plcore/baerr.h"
 
+/* The numbers left in this file: the pipeline heap's first 4096 bytes, a pipeline's 64 nodes at most and the free
+   list's block size (#4452) */
+
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/src/pipe/p2/p2core.c#1 $";
 

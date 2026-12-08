@@ -14,15 +14,19 @@ typedef struct
     short SoundID;
 } tScannerSlot;
 
+// a report's slots, each sound in a scanner bank slot of its own (SND_BANK_SLOT_SCANNER_INSTRUCTION on). Real name
+// unknown: Android has the literal
+#define AE_PS_NUM_SLOTS 5  // real name unknown
+
 class CAEPoliceScannerAudioEntity : public CAEAudioEntity
 {
     static uint32 s_NextNewScannerDialogueTime;
     static Bool8 s_bScannerDisabled;
     static Int16 s_nScannerPlaybackState;
     static CAEPoliceScannerAudioEntity *s_pPSControlling;
-    static tScannerSlot s_ScannerSlotFirst[5];
-    static tScannerSlot s_ScannerSlotSecond[5];
-    static Int16 s_SlotState[5];
+    static tScannerSlot s_ScannerSlotFirst[AE_PS_NUM_SLOTS];
+    static tScannerSlot s_ScannerSlotSecond[AE_PS_NUM_SLOTS];
+    static Int16 s_SlotState[AE_PS_NUM_SLOTS];
     static tScannerSlot *s_pCurrentSlots;
     static uint32 s_nPlaybackStartTime;
     static uint32 s_nAbortPlaybackTime;

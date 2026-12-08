@@ -202,7 +202,6 @@ void CVisibilityPlugins::Shutdown()
     ms_weaponPedsForPC.Shutdown();
 }
 
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): weapons are visible through a vehicle window, and holding a weapon no longer
 // lights other objects wrongly. The original draws every ped's weapon here, after the whole scene: a vehicle's windows,
 // drawn with the vehicle (RenderOneNonRoad's RenderAlphaAtomics), had written their depth by then, so a weapon behind
@@ -291,96 +290,6 @@ void CVisibilityPlugins::RenderWeaponPedsForPC()
         pPed->RemoveLighting(bResetLighting);
     }
 }
-#else
-void CVisibilityPlugins::RenderWeaponPedsForPC()
-{
-    CLink<CPed *> *pLink = ms_weaponPedsForPC.GetLast()->GetPrevious();
-    int32 boneTag;
-    CPed *pPed;
-    RwMatrix *pNodeMatrix;
-    RwFrame *pWeaponFrame;
-    RwMatrix *pWeaponMatrix;
-    RpHAnimHierarchy *pHierarchy;
-
-    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)TRUE);
-    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)TRUE);
-    RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void *)TRUE);
-    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDSRCALPHA);
-    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
-
-    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTIONREF, (void *)20);
-
-    // Each path steps on its own, where Android's for has one step for both: the original has two steps (one reloads
-    // pLink, one uses esi), and cl never copies a block that doesn't end the function (one step stays one block in
-    // the blocks log), so the source had a step on each path. libGTASA's rows give the first an early-out arm: its
-    // test at 566 has the `||` at :13 and m_pWeaponClump at :23 (`!pPed || !pPed->m_pWeaponClump`, where Android's
-    // `pPed && pPed->m_pWeaponClump` gives :12 and :21), the step is inlined at 568 inside the loop body's block, the
-    // rest of the body (SetupLighting 572:9, ResetGunFlashAlpha 622:9) is at the loop body's depth, and pWeaponFrame and
-    // pWeaponMatrix (583, 584) are in the block that starts at 563's pLink->item, not in an if's. An r15c splice of this
-    // form gives libGTASA's code and those columns; LLVM merges the two steps into one, and where libGTASA keeps the
-    // arm's (568) the splice keeps the second's line, as it does for the old if/else form: the rows can't place the
-    // second step
-    while (pLink != ms_weaponPedsForPC.GetFirst())
-    {
-        pPed = pLink->item;
-
-        if (!pPed || !pPed->m_pWeaponClump)
-        {
-            pLink = pLink->GetPrevious();
-            continue;
-        }
-
-        pPed->SetupLighting();
-        if (pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_PARACHUTE)
-            boneTag = BONETAG_SPINE1;
-        else
-            boneTag = BONETAG_R_HAND;
-
-        pHierarchy = GetAnimHierarchyFromSkinClump((RpClump *)pPed->m_pRwObject);
-        pNodeMatrix = &RpHAnimHierarchyGetMatrixArray(pHierarchy)[RpHAnimIDGetIndex(pHierarchy, boneTag)];
-
-        // PC's: the bone can't be 0 here, as it's BONETAG_SPINE1 or BONETAG_R_HAND
-        if (boneTag == 0)
-            pNodeMatrix = pPed->m_pRwObject ? RwFrameGetMatrix(RpClumpGetFrame((RpClump *)pPed->m_pRwObject)) : NULL;
-
-        RwFrame *pWeaponFrame = RpClumpGetFrame(pPed->m_pWeaponClump);
-        RwMatrix *pWeaponMatrix = RwFrameGetMatrix(pWeaponFrame);
-
-        *pWeaponMatrix = *pNodeMatrix;
-
-        if (pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_PARACHUTE)
-        {
-            static RwV3d parachuteOffset = {0.1f, -0.15f, 0.0f};
-            RwMatrixTranslate(pWeaponMatrix, &parachuteOffset, rwCOMBINEPRECONCAT);
-            RwMatrixRotate(pWeaponMatrix, &CPedIK::YaxisIK, 90.0f, rwCOMBINEPRECONCAT);
-        }
-
-        pPed->SetGunFlashAlpha(false);
-        RwFrameUpdateObjects(pWeaponFrame);
-        RpClumpRender(pPed->m_pWeaponClump);
-
-        if (CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), pPed->GetWeaponSkill())
-                ->IsWeaponFlagSet(WEAPONINFO_TWIN_PISTOL))
-        {
-            *pWeaponMatrix =
-                RpHAnimHierarchyGetMatrixArray(pHierarchy)[RpHAnimIDGetIndex(pHierarchy, BONETAG_L_HAND)];
-
-            static RwV3d axis = {1.0f, 0.0f, 0.0f};
-            RwMatrixRotate(pWeaponMatrix, &axis, 180.0f, rwCOMBINEPRECONCAT);
-
-            static RwV3d trans = {0.04f, -0.05f, 0.0f};
-            RwMatrixTranslate(pWeaponMatrix, &trans, rwCOMBINEPRECONCAT);
-
-            pPed->SetGunFlashAlpha(true);
-            RwFrameUpdateObjects(pWeaponFrame);
-            RpClumpRender(pPed->m_pWeaponClump);
-        }
-
-        pPed->ResetGunFlashAlpha();
-        pLink = pLink->GetPrevious();
-    }
-}
-#endif
 
 void CVisibilityPlugins::SetModelInfoIndex(RpAtomic *pAtomic, int32 index)
 {

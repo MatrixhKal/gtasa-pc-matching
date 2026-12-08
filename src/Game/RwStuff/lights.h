@@ -10,6 +10,11 @@ extern RpLight *pAmbient;
 extern RpLight *pDirect;
 // real name unknown: pExtraDirectionals' size, the extra directional lights AddAnExtraDirectionalLight fills
 #define NUM_EXTRA_DIRECTIONALS 6  // real name unknown
+// the extra directionals AddAnExtraDirectionalLight takes on the main map (an interior takes all of them). Real name
+// unknown: Android has the literal
+#define NUM_EXTRA_DIRECTIONALS_MAIN_MAP 4  // real name unknown
+// SetAmbientColoursToIndicateRoadGroup's debug colours, a road group's number wrapping round them. Real name unknown
+#define NUM_ROAD_GROUP_COLOURS 7  // real name unknown
 
 extern RpLight *pExtraDirectionals[NUM_EXTRA_DIRECTIONALS];
 extern RwRGBAReal AmbientLightColourForFrame;

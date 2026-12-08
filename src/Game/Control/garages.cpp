@@ -45,9 +45,7 @@
 #include "../Vehicles/Planes.h"
 #include "../Vehicles/QuadBike.h"
 #include "../Vehicles/Trailer.h"
-#if defined(GTA_FIXES)
 #include "../Vehicles/train.h"
-#endif
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponInfo.h"
 #include "../Audio/AERadioTrackManager.h"
@@ -510,13 +508,9 @@ void CGarage::Update(Int32 MyIndex)
                         {
                             SetState(GSTATE_CLOSING);
                             CPad::GetPad(0)->DisableControlsGarages();
-#if defined(GTA_FIXES)
                             // Fix from SilentPatch (MIT, by Silent): PC cleaned the car here, as the doors start to
                             // close, so it came out clean in front of the player. GSTATE_CLOSED's respray cleans it
                             // again anyway, behind the closed doors, so this one is dropped
-#else
-                            FindPlayerVehicle()->SetBodyDirtLevel(0.0f);
-#endif
                         }
                         else
                         {
@@ -590,7 +584,13 @@ void CGarage::Update(Int32 MyIndex)
             case GSTATE_CLOSED:
                 if (!CGarages::NoResprays)
                 {
-                    if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent)
+                    // A fix of PC's own (#4427, wrapA): PC tests only `GetTimeInMilliseconds() > TimeOfNextEvent`, 2 s
+                    // after the door shut. TimeOfNextEvent is saved, and the clock wraps to 0 after 2^32 ms (49.7
+                    // days) or starts again from 1 when a save's is over 4140000000 (savegame_overlay.cpp), so a
+                    // garage shut then stayed shut for 49.7 days, the player and car inside. The clock's signed
+                    // difference counts too; PC's own test still holds for a time far behind
+                    if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent ||
+                        (Int32)(CTimer::GetTimeInMilliseconds() - TimeOfNextEvent) > 0)
                     {
                         SetState(GSTATE_OPENING);
                         bChargeMoney = false;
@@ -819,7 +819,9 @@ void CGarage::Update(Int32 MyIndex)
             break;
 
         case GSTATE_CLOSED:
-            if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent)
+            // PC: only `now > TimeOfNextEvent`, shut for 49.7 days after the clock's wrap or a load's restart (#4427)
+            if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent ||
+                (Int32)(CTimer::GetTimeInMilliseconds() - TimeOfNextEvent) > 0)
             {
                 if (Type != GARAGE_BOMBSHOP3 || CStreaming::HasModelLoaded(MODEL_BOMB))
                 {
@@ -1117,7 +1119,9 @@ void CGarage::Update(Int32 MyIndex)
         case GSTATE_MISSIONCOMPLETED:
             if (Type == GARAGE_MISSION_KEEPCAR)
             {
-                if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent)
+                // PC: only `now > TimeOfNextEvent`, shut for 49.7 days after the clock's wrap or a load's restart (#4427)
+                if (CTimer::GetTimeInMilliseconds() > TimeOfNextEvent ||
+                    (Int32)(CTimer::GetTimeInMilliseconds() - TimeOfNextEvent) > 0)
                 {
                     SetState(GSTATE_OPENING);
                 }
@@ -1858,7 +1862,10 @@ void CGarage::RemoveCarsBlockingDoorNotInside()
 
 void CGarages::PrintMessages()
 {
-    if (CTimer::GetTimeInMilliseconds() >= MessageStartTime && CTimer::GetTimeInMilliseconds() < MessageEndTime)
+    // PC: `now >= MessageStartTime && now < MessageEndTime`, which dropped a message on show at the clock's wrap past
+    // 2^32 ms and never showed one whose end came out past it (#4427, wrapA): the clock's signed differences instead
+    if ((Int32)(CTimer::GetTimeInMilliseconds() - MessageStartTime) >= 0 &&
+        (Int32)(CTimer::GetTimeInMilliseconds() - MessageEndTime) < 0)
     {
         // the original's DWARF declares pString here (Android's text nests TheText.Get in each call): cl evaluates
         // arguments right to left, and the original calls Get before the numbers are pushed
@@ -1947,8 +1954,9 @@ void CGarage::BuildRotatedDoorMatrix(CEntity *pDoor, float RotationAmount)
 // the inlined strcmp's first `cmp al, bl` is 38 D8 here, where cl gives 3A C3: nothing else differs
 void CGarages::TriggerMessage(char *pMessageID, Int16 NumberInString, UInt16 Duration, Int16 NumberInString2)
 {
-    if (strcmp(pMessageID, MessageIDString) == 0 && CTimer::GetTimeInMilliseconds() >= MessageStartTime &&
-        CTimer::GetTimeInMilliseconds() <= MessageEndTime)
+    // PC: `now >= MessageStartTime && now <= MessageEndTime`, as PrintMessages (#4427)
+    if (strcmp(pMessageID, MessageIDString) == 0 && (Int32)(CTimer::GetTimeInMilliseconds() - MessageStartTime) >= 0 &&
+        (Int32)(CTimer::GetTimeInMilliseconds() - MessageEndTime) <= 0)
     {
         if (CTimer::GetTimeInMilliseconds() - MessageStartTime > GARAGE_MESSAGE_REPEAT_AGE)
         {
@@ -2184,7 +2192,6 @@ CVehicle *CStoredCar::RestoreCar()
         case VEHICLE_TYPE_BOAT:
             pNewVehicle = new CBoat(ModelIndex, RANDOM_VEHICLE);
             break;
-#if defined(GTA_FIXES)
         case VEHICLE_TYPE_TRAIN:
             // Fix from SilentPatch (MIT, by Silent): a train stored in a garage (StoreAndRemoveCarsForThisHideOut
             // stores whatever vehicle is inside) came back as a CAutomobile, the default below, built from a train's
@@ -2195,7 +2202,6 @@ CVehicle *CStoredCar::RestoreCar()
             pNewVehicle->m_nPhysicalFlags.bInfiniteMass = false;
             pNewVehicle->m_nPhysicalFlags.bDontProcessCollisionOurSelves = false;
             break;
-#endif
         default:
             pNewVehicle = new CAutomobile(ModelIndex, RANDOM_VEHICLE, true);
             break;
@@ -2225,7 +2231,6 @@ CVehicle *CStoredCar::RestoreCar()
         pNewVehicle->m_nVehicleFlags.bHasBeenOwnedByPlayer = true;
         pNewVehicle->m_eDoorLockState = CARLOCK_UNLOCKED;
 
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): a stored car's bomb didn't work once the car came back. StoreCar keeps
         // a car's or a bike's bomb, but this gave it back to cars only, and to nobody: the bomb shop makes the player
         // its owner (pBombOwner), and CWorld::UseDetonator sets off only the remote bombs its user owns, so the bomb
@@ -2236,10 +2241,6 @@ CVehicle *CStoredCar::RestoreCar()
             if (BombOnBoard != CARBOMB_NONE)
                 pNewVehicle->pBombOwner = FindPlayerPed();
         }
-#else
-        if (pNewVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR)
-            pNewVehicle->BombOnBoard = BombOnBoard;
-#endif
 
         if (Bits & STOREDCAR_BULLETPROOF)
             pNewVehicle->m_nPhysicalFlags.bNotDamagedByBullets = true;
@@ -2384,7 +2385,11 @@ void CGarage::NeatlyLineUpStoredCars(CStoredCar *aStoredCars)
     Offset *= GARAGE_IMPOUND_CAR_SPACING;
     StartCoors -= Offset;
 
-    while (aStoredCars[Cars].ModelIndex && Cars < MAX_STORED_CARS_IN_IMPOUND)
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). The entry is read before the bound is tested, so
+    // with the impound full the loop reads aStoredCars[MAX_STORED_CARS_IN_IMPOUND], past the garage's cars. That read
+    // is undefined behaviour, which newer compilers may take as proof that the loop ends before the bound. The bound
+    // first
+    while (Cars < MAX_STORED_CARS_IN_IMPOUND && aStoredCars[Cars].ModelIndex)
     {
         aStoredCars[Cars].CoorX = StartCoors.x + Offset.x * Cars;
         aStoredCars[Cars].CoorY = StartCoors.y + Offset.y * Cars;

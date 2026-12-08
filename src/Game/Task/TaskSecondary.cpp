@@ -34,6 +34,7 @@
 // (TaskSecondary.cpp:708-717), the same values in the same order. DUCK_MIN_MOVE_SPEED is defined at its own line
 // (1979), by SetMoveAnim, as the original's .rdata has it after CTaskSimpleDuck::ms_nLengthOfDuck (870a8c, 870a90).
 static const float DEFAULT_PICKUP_SLIDE_SPEED = 0.1f;
+#define PICKUP_SLIDE_TIME_STEP 2.0f  // PC's 25 fps frame in time steps (#4956)
 static const float DEFAULT_PUTDOWN_TIME = 0.6f;
 static const float DEFAULT_PUTDOWN_TIME_05 = 11.0f / 30.0f;
 static const float DEFAULT_PUTDOWN_TIME_105 = 13.0f / 30.0f;
@@ -392,6 +393,14 @@ CTaskSimpleHoldEntity::CTaskSimpleHoldEntity(CEntity *pEntity, const CVector *pV
       m_pAnim(NULL),
       m_bIsFirstTime(true)
 {
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC leaves m_fHeadingOffset as the task pool's
+    // slot held it in this constructor and the next (Android's too); only the third sets it, and ProcessPed's first
+    // frame works it out from the entity's heading. SetPedPosition reads it before that frame: a script's
+    // TASK_PICK_UP_OBJECT (script10.cpp) gives the task, and IS_CHAR_HOLDING_OBJECT and
+    // CPedIntelligence::ProcessAfterPreRender place the object in the same frame, turned from the ped's heading by the
+    // slot's old float. ProcessPed then keeps that turn as the offset, and a NaN made the object's matrix and speed NaN
+    // (DRIV2: a snatched package counted as lost at sea, so the mission failed). It starts at 0, as in the third
+    m_fHeadingOffset = 0.0f;
     if (pVecOffset)
         m_vecAttachOffset = *pVecOffset;
 
@@ -417,6 +426,8 @@ CTaskSimpleHoldEntity::CTaskSimpleHoldEntity(CEntity *pEntity, const CVector *pV
       m_bDontDropWhenAnimDone(false),
       m_pAnim(NULL)
 {
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page): as in the constructor above
+    m_fHeadingOffset = 0.0f;
     if (pVecOffset)
         m_vecAttachOffset = *pVecOffset;
 
@@ -571,10 +582,20 @@ bool CTaskSimpleHoldEntity::ProcessPed(CPed *pPed)
             {
                 CVector vecTargetPos = m_pHoldEntity->GetMatrix() * *pTaskPickUp->GetTargetOffset();
                 vecTargetPos -= pPed->GetPosition();
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The extracted
+                // velocity is the distance the animation moves the ped this frame (CPed divides it by the time step
+                // into a speed), and PC adds the slide to it as a speed, the gap over the time step: so each frame CJ
+                // slides the gap times 0.1 over the time step, 5% at 25 fps, 60% at 300 fps, past the target from
+                // 500 fps, and above 1000 fps each frame's overshoot is bigger than the last, so that he's thrown off
+                // across the room ("Home Invasion": launched picking up a crate). Here the slide is 25 fps's 5% of the
+                // gap a frame (the gap over PICKUP_SLIDE_TIME_STEP) as this time step's share of a frame; at 25 fps
+                // nothing changes
+                const float fSlideShare = DEFAULT_PICKUP_SLIDE_SPEED / PICKUP_SLIDE_TIME_STEP *
+                                          (CTimer::GetTimeStep() / PICKUP_SLIDE_TIME_STEP);
                 float fDotProd = DotProduct(vecTargetPos, pPed->GetMatrix().GetRight());
-                pPed->m_extractedVelocity.x += fDotProd / CTimer::GetTimeStep() * DEFAULT_PICKUP_SLIDE_SPEED;
+                pPed->m_extractedVelocity.x += fDotProd * fSlideShare;
                 fDotProd = DotProduct(vecTargetPos, pPed->GetMatrix().GetForward());
-                pPed->m_extractedVelocity.y += fDotProd / CTimer::GetTimeStep() * DEFAULT_PICKUP_SLIDE_SPEED;
+                pPed->m_extractedVelocity.y += fDotProd * fSlideShare;
 
                 vecTargetPos = m_pHoldEntity->GetPosition() - pPed->GetPosition();
                 pPed->SetDesiredHeading(CMaths::ATan2(-vecTargetPos.x, vecTargetPos.y));
@@ -1064,7 +1085,12 @@ CTask *CTaskComplexGoPickUpEntity::ControlSubTask(CPed *pPed)
         switch (m_pSubTask->GetTaskType())
         {
         case CTaskTypes::TASK_COMPLEX_GO_TO_POINT_AND_STAND_STILL:
-            if (CTimer::GetTimeInMilliseconds() > m_nStartTime + MAX_GOTO_TIME)
+            // A fix of PC's own (#4427, wrapA): PC tests `now > m_nStartTime + MAX_GOTO_TIME` here, and the pick-up's
+            // and the duck's ends the same way below, so once the game clock (saved with the game) wrapped to 0 after
+            // 2^32 ms (49.7 days) a start from before the wrap kept the time-out from ever firing (a ped walking or
+            // ducking for good), and an end that overflowed fired at once. The time since the start is the clock's
+            // unsigned difference, PC's answer wherever PC's is right
+            if (CTimer::GetTimeInMilliseconds() - m_nStartTime > MAX_GOTO_TIME)
             {
                 m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL);
                 return NULL;
@@ -1101,7 +1127,7 @@ CTask *CTaskComplexGoPickUpEntity::ControlSubTask(CPed *pPed)
         case CTaskTypes::TASK_SIMPLE_PICKUP_ENTITY:
             if (!((CTaskSimpleHoldEntity *)m_pSubTask)->GetIsAnimPlaying() &&
                 !((CTaskSimpleHoldEntity *)m_pSubTask)->GetIsFinished() &&
-                CTimer::GetTimeInMilliseconds() > m_nStartTime + MAX_PICKUP_TIME)
+                CTimer::GetTimeInMilliseconds() - m_nStartTime > MAX_PICKUP_TIME)  // PC: now > start + max (#4427)
             {
                 m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL);
                 return NULL;
@@ -1318,7 +1344,8 @@ bool CTaskSimpleDuck::ProcessPed(CPed *pPed)
     if (m_bIsInControl)
     {
         m_nCountDownFrames = DUCK_IN_CONTROL_COUNTDOWN_FRAMES;
-        if (m_nLengthOfDuck > 0 && CTimer::GetTimeInMilliseconds() > m_nStartTime + m_nLengthOfDuck)
+        // PC: now > start + length (#4427, wrapA; ControlSubTask's note in CTaskComplexGoPickUpEntity)
+        if (m_nLengthOfDuck > 0 && CTimer::GetTimeInMilliseconds() - m_nStartTime > m_nLengthOfDuck)
             MakeAbortable(pPed, ABORT_PRIORITY_LEISURE, NULL);
     }
     else

@@ -7,6 +7,9 @@
 #include "Maths.h"
 #include "Quaternion.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the subscripts of the rotations' temporaries
+// (tmp and mat, each explained where it's declared), and 0 and 1 for the unit matrix
+
 CMatrix::CMatrix(const CMatrix &m) : m_pRwMat(NULL), m_owner(false)
 {
     *this = m;
@@ -600,12 +603,14 @@ void CCompressedMatrixNotAligned::DecompressIntoFullMatrix(CMatrix &Matrix)
 
 void CCompressedMatrixNotAligned::CompressFromFullMatrix(CMatrix &Matrix)
 {
-    Matrix_xx = (Int8)(Matrix.xx * COMPRESSED_MATRIX_SCALE);
-    Matrix_yx = (Int8)(Matrix.yx * COMPRESSED_MATRIX_SCALE);
-    Matrix_zx = (Int8)(Matrix.zx * COMPRESSED_MATRIX_SCALE);
-    Matrix_xy = (Int8)(Matrix.xy * COMPRESSED_MATRIX_SCALE);
-    Matrix_yy = (Int8)(Matrix.yy * COMPRESSED_MATRIX_SCALE);
-    Matrix_zy = (Int8)(Matrix.zy * COMPRESSED_MATRIX_SCALE);
+    // the ports (#4427, ubG): PC's low bits of __ftol2's 64-bit integer (dma.h's ClFtol); an axis component past
+    // 1 (a scaled or sheared matrix; 129-370 seen) wraps
+    Matrix_xx = (Int8)ClFtol(Matrix.xx * COMPRESSED_MATRIX_SCALE);
+    Matrix_yx = (Int8)ClFtol(Matrix.yx * COMPRESSED_MATRIX_SCALE);
+    Matrix_zx = (Int8)ClFtol(Matrix.zx * COMPRESSED_MATRIX_SCALE);
+    Matrix_xy = (Int8)ClFtol(Matrix.xy * COMPRESSED_MATRIX_SCALE);
+    Matrix_yy = (Int8)ClFtol(Matrix.yy * COMPRESSED_MATRIX_SCALE);
+    Matrix_zy = (Int8)ClFtol(Matrix.zy * COMPRESSED_MATRIX_SCALE);
     CoorX = Matrix.tx;
     CoorY = Matrix.ty;
     CoorZ = Matrix.tz;

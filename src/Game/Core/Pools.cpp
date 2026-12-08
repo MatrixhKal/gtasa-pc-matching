@@ -203,7 +203,6 @@ Int32 CPools::CheckBuildingAtomics()
     return -1;
 }
 
-#if defined(GTA_PORT)
 // The pools sized by hand in Pools.h hold their largest classes, as measured for x86-64 (#4421): a class that outgrew
 // its pool's slot would be written past it
 #include "../Event/Events.h"
@@ -218,4 +217,3 @@ static_assert(sizeof(CPedTriggerScriptAttractor) <= sizeof(CPedAttractorPool::St
               "CPedAttractorPool's slot is too small");
 static_assert(sizeof(CPlane) <= sizeof(CVehiclePool::StorageType), "CVehiclePool's slot is too small");
 static_assert(sizeof(CHeli) <= sizeof(CVehiclePool::StorageType), "CVehiclePool's slot is too small");
-#endif

@@ -4,6 +4,9 @@
 #include "batextur.h"
 #include "plcore/baerr.h"
 
+/* The numbers left in this file: image depths in bits a pixel (4 and 8 palettised, 32 true colour), the free lists'
+   block sizes (128 textures, 5 dictionaries) and the mip level name's 3 characters (#4452) */
+
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/src/batextur.c#2 $";
 

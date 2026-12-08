@@ -16,6 +16,11 @@
 
 #include "../FrontEnd/hud.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: the timers' 1000 ms a second and 60 seconds a
+// minute (Clock.h's CLOCK_SECONDS_PER_MINUTE, which only the precompiled header brings in: VC10's compile of the
+// file has no Clock.h), the clock's two digits of minutes (% 100), and SetClockBeepCountdownSecs' 4 (its comment says
+// why)
+
 void COnscreenTimerEntry::ProcessForDisplayClock()
 {
     Int32 TotalSeconds, Minutes, Seconds;
@@ -184,6 +189,12 @@ void COnscreenTimer::AddClock(UInt32 NewClockIndex, Char *pTextKey, bool bCountd
         {
             pTempEntry->ClockIndex = NewClockIndex;
             pTempEntry->bCountDown = bCountdown;
+            // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). Only Init (at a new game or load) sets a
+            // timer's SecsToStartBeeping, to ONSCREEN_TIMER_BEEP_SECS; a script's SET_TIMER_BEEP_COUNTDOWN_TIME changes
+            // it and neither ClearClock nor this (nor Android's) sets it back. After a driving school test (DSKOOL sets
+            // 3 s) or FINALEB (32 s), every later mission's countdown beeped over that many seconds rather than 12.
+            // A new timer starts at the default; a script sets its own after displaying it, as both of those do
+            pTempEntry->SecsToStartBeeping = ONSCREEN_TIMER_BEEP_SECS;
             if (pTextKey)
                 strncpy(pTempEntry->ClockTextKey, pTextKey, ONSCREEN_TEXT_KEY_LENGTH);
             else

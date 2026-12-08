@@ -70,6 +70,14 @@
 // file need them; libGTASA's rows 3794:10, 4333:54, 4334:58, 5548:37 and 2207:24 put the multiply and the divide in one
 // column (was `x * (PI / 180.0f)` in 2000To2099's heading)
 
+// The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
+// used once with no meaning beyond it. Android's script11.cpp has 7 of their 7 values as literals too, and no name is
+// known for them, so they stay numbers (#4452).
+// Its ints left are Android's literals too: the local text buffers' sizes, the program counter's steps in
+// ReadStreamedScriptData (past each GOTO's 2-byte command and 1-byte type, 3, then its 4-byte address), a char blip's
+// scale of 3 (as script2.cpp's ADD_BLIP_FOR_* commands), the special hydraulics' four script controls, and
+// GIVE_MELEE_ATTACK_TO_CHAR's attacks: 1 none, 2-5 one bit each (0x1-0x8), 6 all four (0xf, the player's default).
+
 // From Android's source. PC's TASK_PLAY_ANIM and TASK_PLAY_ANIM_SECONDARY only collect their parameters,
 // NON_INTERRUPTABLE clears its flag first, and the sequence test is >= 0. SecuROM moved it, hence equivalent.
 void CRunningScript::PlayAnimScriptCommand(Int32 CurrCommand)
@@ -484,6 +492,9 @@ CRunningScript *CStreamedScripts::StartNewStreamedScript(int32 StreamedScriptInd
     if (pStartOfStreamedScript)
     {
         pNewOne = CTheScripts::StartNewScript(pStartOfStreamedScript);
+        // all the scripts running (CTheScripts::AllScriptsRunning): none started, so not counted as a user
+        if (pNewOne == NULL)
+            return NULL;
         pNewOne->BaseAddressOfThisScript = pStartOfStreamedScript;
         pNewOne->bIsThisAStreamedScript = TRUE;
         SetNumUsersOfStreamedScript(StreamedScriptIndex, GetNumUsersOfStreamedScript(StreamedScriptIndex) + 1);
@@ -751,7 +762,7 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
         TempVec = CVector(NewX, NewY, NewZ);
         pZone = CTheZones::FindSmallestZoneForPosition(&TempVec, TRUE);
         pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
-        strncpy((Char *)pGlobalVar, (Char *)&pZone->TextLabel, 8);
+        strncpy((Char *)pGlobalVar, (Char *)&pZone->TextLabel, SCRIPT_TEXT_LABEL_LENGTH);
         return 0;
     case COMMAND_IS_VAR_TEXT_LABEL_EMPTY:
         pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
@@ -943,7 +954,11 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
         else
         {
             pTask = new CTaskSimpleSetKindaStayInSamePlace(ScriptParams[1] != 0);
-            CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            // A fix of PC's own out-of-bounds write (#4427, GTA_FIXES): see CRunningScript::GivePedScriptedTask
+            if (CTaskSequences::ms_iActiveSequence >= 0)
+                CTaskSequences::ms_taskSequence[CTaskSequences::ms_iActiveSequence].AddTask(pTask);
+            else
+                delete pTask;
         }
     }
         return 0;
@@ -1106,11 +1121,11 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
                 CTheScripts::SwitchDefaultExists = FALSE;
             }
             CTheScripts::SwitchDefaultAddress = ScriptParams[3];
-            MaxPossibleParametersForThisCommand = 14;
+            MaxPossibleParametersForThisCommand = SWITCH_START_MAX_CASES * 2;
         }
         else if (CurrCommand == COMMAND_SWITCH_CONTINUED)
         {
-            MaxPossibleParametersForThisCommand = 18;
+            MaxPossibleParametersForThisCommand = SWITCH_CONTINUED_MAX_CASES * 2;
         }
         CollectParameters(MaxPossibleParametersForThisCommand);
         if (CTheScripts::NumberOfEntriesStillToReadForSwitch > MaxPossibleParametersForThisCommand)
@@ -1164,7 +1179,6 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
         return 0;
     case COMMAND_CREATE_BIRDS:
         CollectParameters(8);
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the six coordinates are floats in the script, as every other
         // command's, but PC converted their bits as integers (fild), so the birds were made millions of units away
         // and never seen (no birds in "Ice Cold Killa", main.scm's only user)
@@ -1174,14 +1188,6 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
         XComponent = *(float *)&ScriptParams[3];
         YComponent = *(float *)&ScriptParams[4];
         ZComponent = *(float *)&ScriptParams[5];
-#else
-        NewX = ScriptParams[0];
-        NewY = ScriptParams[1];
-        NewZ = ScriptParams[2];
-        XComponent = ScriptParams[3];
-        YComponent = ScriptParams[4];
-        ZComponent = ScriptParams[5];
-#endif
         TempVec = CVector(NewX, NewY, NewZ);
         vecTarget = CVector(XComponent, YComponent, ZComponent);
         CBirds::CreateNumberOfBirds(TempVec, vecTarget, ScriptParams[6], ScriptParams[7], false);
@@ -1316,8 +1322,9 @@ Int8 CRunningScript::ProcessCommands2100To2199(Int32 CurrCommand)
 
         CollectParameters(1);
         BlipIndex = CRadar::GetActualBlipArrayIndex(CollectNextParameterWithoutIncreasingPC());
-        BlipIndex = CRadar::SetEntityBlip(BLIPTYPE_CHAR, ScriptParams[0], 1, BLIPDISPLAY_BOTH, ScriptName);
-        CRadar::ChangeBlipScale(BlipIndex, 3);
+        BlipIndex =
+            CRadar::SetEntityBlip(BLIPTYPE_CHAR, ScriptParams[0], BLIP_COLOUR_GREEN, BLIPDISPLAY_BOTH, ScriptName);
+        CRadar::ChangeBlipScale(BlipIndex, BLIP_SCALE_SCRIPT);
         ScriptParams[0] = BlipIndex;
         StoreParameters(1);
     }
@@ -1574,7 +1581,6 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         XComponent /= TIMER_STEPS_PER_SECOND;
         YComponent /= TIMER_STEPS_PER_SECOND;
         ZComponent /= TIMER_STEPS_PER_SECOND;
-#if defined(GTA_FIXES)
         // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC adds the spin once a
         // frame, and LA1FIN2 ("End of the Line") calls this every frame for 800 ms to flip the Ballas' backup van
         // when it's shot, so the faster the frame rate, the harder it tumbles: peak 4.9 rad/s at 25 fps, 38 at 140 and
@@ -1583,7 +1589,6 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         XComponent *= CTimer::GetTimeStep() * SCRIPT_CAR_SPIN_PER_TIME_STEP;
         YComponent *= CTimer::GetTimeStep() * SCRIPT_CAR_SPIN_PER_TIME_STEP;
         ZComponent *= CTimer::GetTimeStep() * SCRIPT_CAR_SPIN_PER_TIME_STEP;
-#endif
         VelocityVector = CVector(XComponent, YComponent, ZComponent);
         VelocityVector = Multiply3x3(pVehicle->GetMatrix(), VelocityVector);
         TempVec.x += VelocityVector.x;
@@ -1602,7 +1607,6 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         XComponent = *(float *)&ScriptParams[1];
         YComponent = *(float *)&ScriptParams[2];
         ZComponent = *(float *)&ScriptParams[3];
-#if defined(GTA_FIXES)
         // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC scales the rotation
         // speed it sets by the frame's time step, so the faster the frame rate, the slower the car spins: 2.0 times
         // the asked speed at 25 fps, 1.7 at 30, 0.35 at 140, 0.15 at 300. Every use in main.scm sets it once, as a
@@ -1611,11 +1615,6 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         XComponent *= SCRIPT_ONE_OFF_TIME_STEP;
         YComponent *= SCRIPT_ONE_OFF_TIME_STEP;
         ZComponent *= SCRIPT_ONE_OFF_TIME_STEP;
-#else
-        XComponent *= CTimer::GetTimeStep();
-        YComponent *= CTimer::GetTimeStep();
-        ZComponent *= CTimer::GetTimeStep();
-#endif
         VelocityVector = CVector(XComponent, YComponent, ZComponent);
         VelocityVector = Multiply3x3(pVehicle->GetMatrix(), VelocityVector);
         if (pVehicle->m_nFlags.bIsStatic)
@@ -1735,7 +1734,9 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         CTheScripts::GetActualScriptThingIndex(ActualIndex, SCRIPT_THING_DECISION_MAKER);
         const int iCopy = CDecisionMakerTypes::GetDecisionMakerTypes()->CopyDecisionMaker(iDecisionMakerIndex, 0,
                                                                                           IsThisAMissionScript);
-        ScriptParams[0] = CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER);
+        // -1 when the decision makers are taken: PC wrote ScriptReferenceIndex[-1] (#4427, see AddDecisionMaker)
+        ScriptParams[0] =
+            iCopy >= 0 ? CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER) : -1;
         StoreParameters(1);
         if (IsThisAMissionScript)
         {
@@ -1755,7 +1756,9 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         CTheScripts::GetActualScriptThingIndex(ActualIndex, SCRIPT_THING_DECISION_MAKER);
         const int iCopy = CDecisionMakerTypes::GetDecisionMakerTypes()->CopyDecisionMaker(iDecisionMakerIndex, 1,
                                                                                           IsThisAMissionScript);
-        ScriptParams[0] = CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER);
+        // -1 when the decision makers are taken: PC wrote ScriptReferenceIndex[-1] (#4427, see AddDecisionMaker)
+        ScriptParams[0] =
+            iCopy >= 0 ? CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER) : -1;
         StoreParameters(1);
         if (IsThisAMissionScript)
         {
@@ -2019,7 +2022,7 @@ Int8 CRunningScript::ProcessCommands2000To2099(Int32 CurrCommand)
         fraction = temp_float - temp_int;
         fraction_int = (Int32)(fraction * CMaths::Pow(10.0f, ScriptParams[1]));
         strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel,
-                8);
+                SCRIPT_TEXT_LABEL_LENGTH);
         CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = temp_int;
         CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = fraction_int;
         CTheScripts::NumberOfIntroTextLinesThisFrame++;

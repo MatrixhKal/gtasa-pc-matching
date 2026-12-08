@@ -18,12 +18,19 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (850060-850100, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: the full alpha, the smallest time step (0.01f),
+// the ground probe's 5 m and the lighting's 0.1f rate
+
 CCutsceneObject::CCutsceneObject()
     : m_vecInitialPos(0.0f, 0.0f, 0.0f),
       m_vecAddPos(0.0f, 0.0f, 0.0f)
 {
     ObjectCreatedBy = CUTSCENE_OBJECT;
-    m_boneIndex = 0;
+    // 64-bit: m_boneIndex is half of the union, so clearing it left the other half of m_pFrame as the pool slot's last
+    // object had it, and IsAttachedToMatrix() true: SetupCutsceneToStart then didn't place the object, nor PreRender
+    // and ProcessControl move it, and cutscene actors and props were missing at random (#5198). PC's 32-bit store
+    // clears the whole pointer
+    m_pFrame = NULL;
     m_pObj = NULL;
     SetStatus(STATUS_SIMPLE);
     SetUsesCollision(false);

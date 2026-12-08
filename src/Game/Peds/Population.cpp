@@ -291,8 +291,12 @@ void CPopulation::ManageObject(CObject *pObj, const CVector &vecCentre)
             }
             else
             {
+                // A fix of PC's own (#4427, wrapA): PC tests `now > m_nEndOfLifeTime`, so once the game clock (saved
+                // with the game) wrapped to 0 after 2^32 ms (49.7 days) a temporary object made before the wrap never
+                // timed out, and one whose end overflowed went at once, on screen too. CTimer::HasPassed takes the
+                // clock's signed difference
                 if (fDistance > 54.5f || (fDistance > 25.0f && !pObj->GetIsOnScreen()) ||
-                    CTimer::GetTimeInMilliseconds() > pObj->m_nEndOfLifeTime)
+                    CTimer::HasPassed(pObj->m_nEndOfLifeTime))
                 {
                     CWorld::Remove(pObj);
                     delete pObj;
@@ -405,7 +409,9 @@ void CPopulation::ManagePed(CPed *pPed, const CVector &vecCentre)
 
                         // the time test comes first (the member at column 54, the `&&` at 81, which the on-screen test
                         // takes): written the other way round, jump threading merges this test with line 667's
-                        if (CTimer::GetTimeInMilliseconds() > pPed->DontUseSmallerRemovalRange && !bPedIsOnScreen)
+                        // PC: now > DontUseSmallerRemovalRange (#4427, wrapA): a keep time from before the clock's
+                        // wrap past 2^32 ms kept roadblock and set-piece peds on the far range for good
+                        if (CTimer::HasPassed(pPed->DontUseSmallerRemovalRange) && !bPedIsOnScreen)
                         {
                             // the Looking* tests are a continuation of the same condition (line 663 starts at the
                             // condition's column, 12)

@@ -83,7 +83,7 @@ Int32 CWeather::LightningStartX;
 Int32 CWeather::LightningStartY;
 Int32 CWeather::CurrentRainParticleStrength;
 // unread on PC, but the original has them: TwisterIndex at c8133c, TwisterPos at c813ec (libGTASA's weather.cpp:79-80)
-CVector CWeather::TwisterPos[3];
+CVector CWeather::TwisterPos[NUM_TWISTERS];
 Int32 CWeather::TwisterIndex = 0;
 float CWeather::Earthquake = 0.0f;
 Int32 CWeather::StreamAfterRainTimer = WEATHER_STREAM_AFTER_RAIN_TIME;
@@ -91,48 +91,361 @@ bool CWeather::bScriptsForceRain;
 float CWeather::TrafficLightsBrightness;
 
 // Each region's weather (WEATHER_* types) for each hour of the cycle
-Int8 WeatherTypesListDefault[WEATHER_LIST_LENGTH] = {
-    13, 13, 13, 13, 13, 13, 13, 13, 14, 15, 9,  9,  15, 14, 13, 14, 14, 13, 13, 13, 13, 14,
-    14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 15, 9,  9,  15,
-    16, 16, 16, 16, 15, 14, 14, 14, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13,
+
+Int8 WeatherTypesListDefault[WEATHER_LIST_LENGTH] = 
+{
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_CLOUDY_COUNTRYSIDE, 
+    WEATHER_FOGGY_SF,  
+    WEATHER_FOGGY_SF,  
+    WEATHER_CLOUDY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE,
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE,
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_CLOUDY_COUNTRYSIDE, 
+    WEATHER_FOGGY_SF,  
+    WEATHER_FOGGY_SF,  
+    WEATHER_CLOUDY_COUNTRYSIDE,
+    WEATHER_RAINY_COUNTRYSIDE, 
+    WEATHER_RAINY_COUNTRYSIDE, 
+    WEATHER_RAINY_COUNTRYSIDE, 
+    WEATHER_RAINY_COUNTRYSIDE, 
+    WEATHER_CLOUDY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_SUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_COUNTRYSIDE,
 };
 
-Int8 WeatherTypesListLA[WEATHER_LIST_LENGTH] = {
-    2, 2, 0, 0, 0, 2, 2, 2, 3, 0, 3, 2, 0, 0, 3,  3, 3, 4, 4, 0, 0, 1, 1, 0, 2, 2, 2, 2, 2, 2, 2, 2,
-    2, 2, 3, 3, 3, 3, 3, 3, 2, 2, 3, 3, 0, 0, 16, 0, 4, 1, 1, 1, 1, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+Int8 WeatherTypesListLA[WEATHER_LIST_LENGTH] = 
+{
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_SUNNY_SMOG_LA,  
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_CLOUDY_LA, 
+    WEATHER_CLOUDY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA,
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_SUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_RAINY_COUNTRYSIDE, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_CLOUDY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_SUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA, 
+    WEATHER_EXTRASUNNY_SMOG_LA,
 };
 
-Int8 WeatherTypesListSF[WEATHER_LIST_LENGTH] = {
-    5, 5, 5, 5, 5, 7, 7, 9, 9, 7, 5, 5, 5, 5, 5, 7, 7, 7, 8, 8, 7, 7, 5, 5, 5, 5, 6, 6, 5, 7, 9, 9,
-    7, 5, 5, 7, 5, 5, 6, 6, 5, 5, 5, 7, 7, 8, 8, 7, 7, 9, 9, 5, 5, 6, 6, 6, 5, 5, 6, 7, 7, 6, 6, 5,
+Int8 WeatherTypesListSF[WEATHER_LIST_LENGTH] = 
+{
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_FOGGY_SF, 
+    WEATHER_FOGGY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_RAINY_SF, 
+    WEATHER_RAINY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_FOGGY_SF, 
+    WEATHER_FOGGY_SF,
+    WEATHER_CLOUDY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF,
+    WEATHER_CLOUDY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_RAINY_SF, 
+    WEATHER_RAINY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_FOGGY_SF, 
+    WEATHER_FOGGY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_SUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_CLOUDY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_EXTRASUNNY_SF, 
+    WEATHER_SUNNY_SF,
 };
 
-Int8 WeatherTypesListVegas[WEATHER_LIST_LENGTH] = {
-    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 10, 10, 10,
-    10, 10, 11, 11, 11, 11, 11, 11, 11, 11, 11, 10, 11, 11, 11, 11, 10, 11, 11, 11, 11, 11,
-    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 10, 10, 12, 12, 10, 12, 10, 10,
+Int8 WeatherTypesListVegas[WEATHER_LIST_LENGTH] = 
+{
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS,
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS,
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_EXTRASUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_CLOUDY_VEGAS,
+    WEATHER_CLOUDY_VEGAS,
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_CLOUDY_VEGAS,
+    WEATHER_SUNNY_VEGAS, 
+    WEATHER_SUNNY_VEGAS,
 };
 
-Int8 WeatherTypesListDesert[WEATHER_LIST_LENGTH] = {
-    17, 17, 17, 19, 19, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 18, 18, 18,
-    18, 18, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 19, 19, 19, 17, 17, 17, 17,
-    17, 17, 17, 17, 17, 17, 18, 18, 18, 17, 17, 17, 17, 17, 17, 17, 19, 19, 19, 17,
+Int8 WeatherTypesListDesert[WEATHER_LIST_LENGTH] = 
+{
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT,
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT,
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT,
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_SUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT,
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_SANDSTORM_DESERT, 
+    WEATHER_EXTRASUNNY_DESERT,
 };
 
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's weather.cpp has 94 of their 94 values as literals too, and no name is
 // known for them, so they stay numbers (#4452).
-// Its ints are Android's literals too: random chances out of 256 or 65536 (lightning's 24 and 200), lightning's 20
-// frames at most and its pad shake, the hours the sun glare shows, the water fog's 95 percent, the twisters' 3, and
-// the wind variation's 1024 and 256 ms steps and table offsets
+// Its ints are Android's literals too: random chances out of 256 or 65536 (lightning's 24 and 200), the lightning's
+// pad shake, the hours the sun glare shows, the water fog's 95 percent, and the wind variation's 1024 and 256 ms steps
+// and table offsets
 
 void CWeather::Init()
 {
-    NewWeatherType = 0;
-    OldWeatherType = 0;
+    NewWeatherType = WEATHER_EXTRASUNNY_LA;
+    OldWeatherType = WEATHER_EXTRASUNNY_LA;
     WeatherRegion = WEATHERREGION_DEFAULT;
     InterpolationValue = 0.0f;
-    WeatherTypeInList = 0;
+    WeatherTypeInList = WEATHER_EXTRASUNNY_LA;
     ForcedWeatherType = -1;  // none: the region's list decides
     WhenToPlayLightningSound = 0;
 
@@ -188,39 +501,50 @@ void CWeather::Update()
     if (IsRainy(NewWeatherType) && IsRainy(OldWeatherType) && !CCullZones::CamNoRain() &&
         !(CCullZones::PlayerNoRain()) && UnderWaterness <= 0.0f && CGame::currArea == AREA_MAIN_MAP)
     {
-        if (LightningBurst)
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC draws a burst's start
+        // (200 in 65536) and end (24 in 256) once a frame and counts its length in frames, so in a storm lightning
+        // came 9 times a minute at 25 fps and 107 at 300, each burst a few frames, with 31 thunders a minute. Here
+        // they're drawn on a frame that starts a new 40 ms of the game clock (PC's 25 fps frame) and the length is
+        // counted in those, so at 25 fps, where every frame starts one, nothing changes
+        if (CTimer::GetTimeInMilliseconds() / LIGHTNING_FRAME_MS !=
+            CTimer::GetPreviousTimeInMilliseconds() / LIGHTNING_FRAME_MS)
         {
-            if ((CGeneral::GetRandomNumber() & 255) < 24)
+            if (LightningBurst)
             {
-                LightningBurst = false;
-                LightningDuration = MIN(20u, CTimer::m_FrameCounter - LightningStart);
-                WhenToPlayLightningSound =
-                    CTimer::GetTimeInMilliseconds() + (20 - LightningDuration) * LIGHTNING_SOUND_DELAY_PER_FRAME;
-                LightningFlash = false;
-            }
-            else
-            {
-                if (CTimer::GetTimeInMilliseconds() - LightningFlashLastChange > LIGHTNING_FLASH_CHANGE_TIME)
+                if ((CGeneral::GetRandomNumber() & 255) < 24)
                 {
-                    bool OldLightingFlash = LightningFlash;
-                    LightningFlash = CGeneral::GetRandomNumber() & 1;
-                    if (OldLightingFlash != LightningFlash)
-                        LightningFlashLastChange = CTimer::GetTimeInMilliseconds();
+                    LightningBurst = false;
+                    LightningDuration = MIN(LIGHTNING_MAX_FRAMES,
+                                            CTimer::GetTimeInMilliseconds() / LIGHTNING_FRAME_MS - LightningStart);
+                    WhenToPlayLightningSound =
+                        CTimer::GetTimeInMilliseconds() +
+                        (LIGHTNING_MAX_FRAMES - LightningDuration) * LIGHTNING_SOUND_DELAY_PER_FRAME;
+                    LightningFlash = false;
+                }
+                else
+                {
+                    if (CTimer::GetTimeInMilliseconds() - LightningFlashLastChange > LIGHTNING_FLASH_CHANGE_TIME)
+                    {
+                        bool OldLightingFlash = LightningFlash;
+                        LightningFlash = CGeneral::GetRandomNumber() & 1;
+                        if (OldLightingFlash != LightningFlash)
+                            LightningFlashLastChange = CTimer::GetTimeInMilliseconds();
+                    }
                 }
             }
-        }
-        else
-        {
-            if ((CGeneral::GetRandomNumber() & 0xffff) < 200)
-            {
-                LightningBurst = true;
-                LightningStart = CTimer::m_FrameCounter;
-                LightningFlash = true;
-                LightningFlashLastChange = CTimer::GetTimeInMilliseconds();
-            }
             else
             {
-                LightningFlash = false;
+                if ((CGeneral::GetRandomNumber() & 0xffff) < 200)
+                {
+                    LightningBurst = true;
+                    LightningStart = CTimer::GetTimeInMilliseconds() / LIGHTNING_FRAME_MS;
+                    LightningFlash = true;
+                    LightningFlashLastChange = CTimer::GetTimeInMilliseconds();
+                }
+                else
+                {
+                    LightningFlash = false;
+                }
             }
         }
     }
@@ -229,7 +553,9 @@ void CWeather::Update()
         LightningBurst = LightningFlash = false;
     }
 
-    if (WhenToPlayLightningSound != 0 && CTimer::GetTimeInMilliseconds() > WhenToPlayLightningSound)
+    // PC: `GetTimeInMilliseconds() > WhenToPlayLightningSound`, so thunder due when the clock wrapped at 2^32 ms
+    // (49.7 days) didn't come until the next lightning (#4427, wrapA): the signed difference
+    if (WhenToPlayLightningSound != 0 && (Int32)(CTimer::GetTimeInMilliseconds() - WhenToPlayLightningSound) > 0)
     {
         m_WeatherAudioEntity.AddAudioEvent(AUDIO_EVENT_THUNDER);
 
@@ -548,6 +874,7 @@ void CWeather::UpdateWeatherRegion(CVector *pCoors)
     if (pCoors)
         Coors = *pCoors;
 
+    // each region's box in world coordinates, tested in this order, as Android writes them
     if (Coors.x > 1000.0f && Coors.y > 910.0f)
         WeatherRegion = WEATHERREGION_VEGAS;
     else if (Coors.x > -850.0f && Coors.x < 1000.0f && Coors.y > 1280.0f)
@@ -640,10 +967,8 @@ void CWeather::AddSandStormParticles()
     }
 }
 
-#if defined(GTA_FIXES)
 // AddRain's particle block a time step (#4799): once a frame at PC's 25 fps, a frame being 2.0 of time step
 #define RAIN_FRAMES_PER_TIME_STEP 0.5f
-#endif
 
 void CWeather::AddRain()
 {
@@ -685,7 +1010,6 @@ void CWeather::AddRain()
 
     static float rainAlpha;
 
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4799, GTA_FIXES: docs/decompiling.md): PC runs the block below once a
     // frame, adding one prt_sand2 haze sprite (5 s life) and Rain * 5 drops of 15 + Rain * 2 prt_splash particles
     // (3.5 s life) each time, and the particles age by the time step, so the number alive, and the haze, go with the
@@ -698,7 +1022,6 @@ void CWeather::AddRain()
     int32 rainFrames = (int32)rainFramesDue;
     rainFramesDue -= rainFrames;
     for (; rainFrames > 0; rainFrames--)
-#endif
     if (Rain > 0.1f || rainAlpha != 0.0f)
     {
         // RV: libGTASA declares unused CRGBA dummyCol (DWARF line 1208); declared, it calls PC's out-of-line
@@ -793,10 +1116,21 @@ void CWeather::RenderRainStreaks()
 
     RainStrength = (64.0f - CTimeCycle::m_FogReduction) / 64.0f * RainStrength;
 
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC steps the streaks once a
+    // frame: the strength 1 toward its target, and each streak down by a random 0.01-0.1 m (to a whole metre, the
+    // coordinates being integers) and its alpha by 2-5. So the faster the frame rate, the faster the streaks fell and
+    // the sooner they were gone: a streak lived 132 ms at 25 fps, 56 at 60, 24 at 140, 11 at 300 and 2 uncapped,
+    // falling 25 m/s at 25 fps and 300 at 300. Here the steps are taken RAIN_FRAMES_PER_TIME_STEP times a time step
+    // (as AddRain's particles are): once a frame at PC's 25 fps, the fraction carried to the next frame, so 0, 1 or
+    // more times a frame. The streaks are still drawn every frame. At 25 fps nothing changes
+    static float rainStreakFramesDue;
+    rainStreakFramesDue += RAIN_FRAMES_PER_TIME_STEP * CTimer::GetTimeStep();
+    Int32 rainStreakFrames = (Int32)rainStreakFramesDue;
+    rainStreakFramesDue -= rainStreakFrames;
     if (CurrentRainParticleStrength < RainStrength)
-        CurrentRainParticleStrength++;
+        CurrentRainParticleStrength = MIN(CurrentRainParticleStrength + rainStreakFrames, RainStrength);
     if (CurrentRainParticleStrength > RainStrength)
-        CurrentRainParticleStrength--;
+        CurrentRainParticleStrength = MAX(CurrentRainParticleStrength - rainStreakFrames, RainStrength);
     CurrentRainParticleStrength = MAX(0, CurrentRainParticleStrength);
     if (CurrentRainParticleStrength == 0)
         return;
@@ -885,13 +1219,17 @@ void CWeather::RenderRainStreaks()
         TempBufferVerticesStored += 2;
         TempBufferIndicesStored += 2;
 
-        zCoor[i] -= CGeneral::GetRandomNumberInRange(0.01f, 0.1f);
+        // the streak's fall and fade, RAIN_FRAMES_PER_TIME_STEP times a time step (above)
+        for (Int32 step = 0; step < rainStreakFrames; step++)
+        {
+            zCoor[i] -= CGeneral::GetRandomNumberInRange(0.01f, 0.1f);
 
-        int32 alphaSub = CGeneral::GetRandomNumberInRange(2, 5);
-        if (rainAlpha[i] <= alphaSub)
-            rainAlpha[i] = 0;
-        else
-            rainAlpha[i] -= alphaSub;
+            int32 alphaSub = CGeneral::GetRandomNumberInRange(2, 5);
+            if (rainAlpha[i] <= alphaSub)
+                rainAlpha[i] = 0;
+            else
+                rainAlpha[i] -= alphaSub;
+        }
     }
 
     if (TempBufferIndicesStored)

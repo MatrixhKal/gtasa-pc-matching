@@ -52,15 +52,11 @@ enum
 #define EXTRA_OBJECTS_DIR_SIZE 550  // real name unknown
 #define STREAMING_DEFAULT_MEMORY (50 * 1024 * 1024)  // real name unknown
 #define STREAMING_DEFAULT_VEHICLES_LOADED 22  // real name unknown
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): 1000 is too few. Looking down from high up with a high draw distance, more
 // than 1000 buildings and objects can be in view, and when the list is full CStreaming::AddEntity deletes the RW object
 // of one not being rendered at that moment to make room, so the world flickered as objects in view lost theirs and got
 // them back
 #define NUM_RW_OBJECT_INSTANCES 1250
-#else
-#define NUM_RW_OBJECT_INSTANCES 1000  // real name unknown
-#endif
 
 // CStreamingInfo::m_status: the DWARF's anonymous enum of Streaming.h
 enum
@@ -113,7 +109,7 @@ public:
 
 struct CStreamingFile
 {
-    char m_name[40];
+    char m_name[40];  // #4452: a streaming file's name, as Android has it
     bool m_bRegister;
     int32 m_lsn;
 };
@@ -282,11 +278,6 @@ public:
     static void StreamPedsForInterior(Int32 InteriorType);
     static Int32 FindMIPedSlotForInterior(Int32 Slot);
     static int32 GetGta3ImageIndex();
-#if defined(PLATFORM_LINUX)
-    // The player's modloader image's slot, or -1 when they have no loose models: it is read before
-    // gta3.img, so a model it holds wins over the same model in the game's archives (platform/modloader.h)
-    static int32 GetModLoaderImageIndex();
-#endif
     static void LoadCdDirectory();
     static void LoadCdDirectory(const char *pDirName, int32 imgIndex);
     static void DeleteRwObjectsInSectorList(CPtrList &list, Int32 x = -1, Int32 y = -1);
@@ -356,7 +347,7 @@ private:
     static bool m_bBoatsNeeded;
 public:
     static int32 ms_numPedsLoaded;
-    static Int32 ms_NextPedToLoadFromGroup[18];  // one per POPCYCLE_TYPEGROUPS (PopCycle.h isn't included here)
+    static Int32 ms_NextPedToLoadFromGroup[18];  // one per POPCYCLE_TYPEGROUPS (PopCycle.h isn't included here, #4452)
     static Int32 ms_pedsLoaded[MAX_PEDS_LOADED];
     static bool m_bStreamHarvesterModelsThisFrame;
     static CLoadedCarGroup ms_vehiclesLoaded;

@@ -1,11 +1,12 @@
 # The Linux port
 
-A native **Linux x32** (i386) build of the PC game, with **CMake**, alongside the matching builds. It is a separate
-effort from the IDE solutions (ROADMAP Phase 3) and changes nothing they build (user, 2026-11-30):
+A native **Linux** build of the PC game (i386, x86-64 and aarch64), with **CMake**. (Until the split of 2026-12-07 it
+was built alongside the matching builds and changed nothing they built; the matching decompilation is
+[gtasa-windows-matching](https://github.com/Almamu/gtasa-windows-matching)'s now, and sa_modern's `src/` holds the
+fixes and the ports' changes without switches.)
 
-- **Compact and NormalMatching stay byte for byte.** Their gates are unchanged. The port's switch is `PLATFORM_LINUX`,
-  defined only by `port/linux/CMakeLists.txt`. Its stand-in headers (`port/linux/include/`) are only on that build's
-  search path, so cl 13 and VC6 see `src/` exactly as before.
+- **The port's switch is `PLATFORM_LINUX`**, defined only by `port/linux/CMakeLists.txt`. Its stand-in headers
+  (`port/linux/include/`) are only on that build's search path.
 - **Android's render and audio code** (`../gtasa-android/src`, the only source we may copy from) supplies the GL and
   OpenAL layers. It is ported **as close to the PC original as possible**: Android's visual and behavioural changes are
   left out (see [What not to take from Android](#what-not-to-take-from-android)).
@@ -13,8 +14,8 @@ effort from the IDE solutions (ROADMAP Phase 3) and changes nothing they build (
 
 Tracking issue: #4427. This page is the plan; `port/linux/` is the skeleton.
 
-The fixes that make the ports behave like PC are listed on the wiki's [Port fixes](https://github.com/Almamu/gtasa-pc-matching/wiki/Port-fixes) page, and the fixes of
-PC's own bugs the ports turn on by default (`GTA_FIXES`) on its [Fixes](https://github.com/Almamu/gtasa-pc-matching/wiki/Fixes) page.
+The fixes that make the ports behave like PC are listed on the wiki's [Port fixes](https://github.com/Almamu/sa_modern/wiki/Port-fixes) page, and the fixes of
+PC's own bugs (once under `GTA_FIXES`, now always built) on its [Fixes](https://github.com/Almamu/sa_modern/wiki/Fixes) page.
 
 ## Status (2026-12-01)
 
@@ -239,15 +240,15 @@ the DirectInput 8 subset PC's input code calls, which the platform layer impleme
 | `paths.cpp` | the install folder, "My Documents" | the [data and user folders](#folders) |
 | `settings.cpp` | the registry | `settings.ini` in the user folder |
 | `cdstream_linux.cpp` | `IOP/cdstream/eecdstream_osw.cpp` | the CD stream on one pthread reader with `pread`, PC's queue and channels; `CdStreamSync` waits on a condition, so it can't miss a read's end as PC's semaphore can (the loading-screen stall under wine) |
-| `win32.cpp` | kernel32 | the Win32 subset (with `MultiByteToWideChar` for the movies' names): a thread procedure may be WINAPI or cdecl (`CAESmoothFadeThread::SmoothFadeProc` is cast to `LPTHREAD_START_ROUTINE`), `SuspendThread` stops a thread at its next `Sleep` (`CAEStreamThread::Pause`), game paths are resolved without case for `fopen`, `chdir`, `mkdir` and `CreateFileA`, a component's trailing spaces and dots dropped as Win32 drops them, and a text-mode `fopen` drops CR LF's CR as MSVC's CRT does (the game's parsers test lines for `"\n"`); a file call given `INVALID_HANDLE_VALUE`, NULL, a closed handle or another kind of handle fails with `ERROR_INVALID_HANDLE` as Windows does (live handles are listed; #4758: `ReadTrackHeader` reads from a failed open), tested by `ctest --test-dir build/linux` (`tests/win32_handles.cpp`); `GTASA_PORT_TRACE` logs each failed `CreateFileA` |
+| `win32.cpp` | kernel32 | the Win32 subset (with `MultiByteToWideChar` for the movies' names): a thread procedure may be WINAPI or cdecl (`CAESmoothFadeThread::SmoothFadeProc` is cast to `LPTHREAD_START_ROUTINE`), `SuspendThread` stops a thread at its next `Sleep` (`CAEStreamThread::Pause`), a thread is a detached pthread whose stack goes when it ends, as Windows', whether or not its handle is closed (#4427: the user track scan never closes its thread's handle, and each scan kept 8 MB mapped), game paths are resolved without case for `fopen`, `chdir`, `mkdir` and `CreateFileA`, a component's trailing spaces and dots dropped as Win32 drops them, and a text-mode `fopen` drops CR LF's CR as MSVC's CRT does (the game's parsers test lines for `"\n"`); a file call given `INVALID_HANDLE_VALUE`, NULL, a closed handle or another kind of handle fails with `ERROR_INVALID_HANDLE` as Windows does (live handles are listed; #4758: `ReadTrackHeader` reads from a failed open), tested by `ctest --test-dir build/linux` (`tests/win32_handles.cpp`); `GTASA_PORT_TRACE` logs each failed `CreateFileA` |
 | `hang_watchdog.cpp` | (Windows' "not responding" and a debugger) | the [hang watchdog](#if-the-game-hangs): a report of every thread's backtrace and wait when the main thread makes no progress for 10 s, or on SIGQUIT/SIGUSR1 (#4843) |
-| `aliases.cpp` | `config/aliases/` (until #4873) | functions the matching build links to another's code: `CPed::GetWantedLevel` (CPlayerPed's), `CMessages::AddMessage`'s GxtChar overload, and `CAEMP3BankLoader`'s constructor and destructor (CAEBankLoader's) |
+| `aliases.cpp` | `config/aliases/` (until #4873) | functions the matching build links to another's code: `CMessages::AddMessage`'s GxtChar overload (`CAEMP3BankLoader`'s constructor and destructor until #4819, `CPed::GetWantedLevel` until #5305) |
 
 What stands for phases 2-5 (`port/linux/stubs/`), each behind the interface its phase replaces:
 
 - `render_null.cpp`: without GL ES 2 (the headless build, or `-DGTASA_PORT_RENDERER=null`), `_rwDeviceGetHandle`'s
-  RenderWare device that draws nothing (rasters with memory, native textures read past as named 1x1 textures,
-  `RwCameraShowRaster` ends the frame there), with empty pipeline nodes and no lights. For both renderers: the video
+  RenderWare device that draws nothing (rasters with memory, native textures read past as named textures of their
+  size, 32-bit, whose memory is made at their first lock, `RwCameraShowRaster` ends the frame there), with empty pipeline nodes and no lights. For both renderers: the video
   modes from the window layer, and the D3D9 driver's and plugins' entry points (anisot, native geometry; matfx and
   skin2 only without GL ES 2) and the game's D3D9 units (TexturePool; Pipes/MBR and `CClouds::RenderHorizon`, which
   PC keeps in CustomCarEnvMapPipeline.cpp, only without GL ES 2: `renderer/pipes/` has them, #4451), and
@@ -274,13 +275,14 @@ python3 port/linux/tools/compile-report.py build/linux
 GTASA_HEADLESS_FRAMES=3000 GTASA_PORT_TRACE=1 build/linux/gta_sa --data <the game's folder>   # GTASA_PORT_PLAY=1: into a game
 # (a shell whose PKG_CONFIG_PATH already lists x86-64 libraries, devenv's for one, can make pkg-config find a 64-bit
 #  libGLESv2: enter with `env -u PKG_CONFIG_PATH nix-shell ...`)
-# the SDL2 build on a virtual display: the window, the modes, the states it passed, how it ended
+# the SDL2 build on a virtual display: the window, the modes, the states it passed, how it ended (this shell builds
+# the port too: it puts Xvfb and the X tools on PATH only, never their x86-64 libraries on the build's paths)
 nix-shell nix/linux-port-shell.nix --arg withXvfb true \
   --run 'python3 port/linux/tools/xvfb-check.py build/linux/gta_sa <the game's folder> --windowed'
 ```
 
-It needs a multilib compiler and the i686 libraries in [Dependencies](#dependencies). The RenderWare 3.6 SDK headers come
-from `deps/` (`GTASA_RW_INCLUDE`). Phase 1 was measured without the nix shell: built with the x86-64 glibc headers and
+It needs a multilib compiler and the i686 libraries in [Dependencies](#dependencies). RenderWare's public headers are
+`src/RenderWare/include`'s ([renderware-headers.md](renderware-headers.md); `GTASA_RW_INCLUDE` to take others). Phase 1 was measured without the nix shell: built with the x86-64 glibc headers and
 linked by hand against the i686 runtimes already in the nix store, headless. Since #4448 the shell is the way: it
 fetches the i686 clang, glibc and libraries from the nix binary cache, and `cmake` finds SDL2 and the rest through
 pkg-config with no toolchain file. `xvfb-check.py` runs the game on Xvfb with `WAYLAND_DISPLAY` dropped and
@@ -389,6 +391,7 @@ Android's RWMBR driver (#4449), built when pkg-config finds SDL2 and an i386 `gl
   the frame limiter on (and on loading screens), and D3D9's `_rwD3D9RasterShowRaster` resets the device with
   `D3DPRESENT_INTERVAL_ONE` for it. The port's `_rwOpenGLRasterShowRaster` hands the flag to the swap, which sets
   `SDL_GL_SetSwapInterval` on the render queue's thread: adaptive (-1) where the driver has it, else 1; 0 without it.
+  Under `GTA_FIXES` the flip in play always has it (below, "The flip never tears").
 - **The frame limiter's wait sleeps** (#4654): osw.cpp's loop spins until `1000 / RsGlobal.maxFPS` ms have gone since
   the timer's last update; the port's (`osw_linux.cpp`) sleeps through all but the last millisecond of it.
 - **Where the frame rate's ceiling is PC's own** (#4654): `Idle` (53e920) waits until `MIN_FRAME_TIME` (14) ms have
@@ -406,11 +409,61 @@ Android's RWMBR driver (#4449), built when pkg-config finds SDL2 and an i386 `gl
   picks a frame limit (25, 30, 60, 90, 120, 140, 300 fps or uncapped) (the entry shows the number, or `FEM_OFF`), and the main loop starts each frame 1000 /
   limit ms after the one before on `CLOCK_MONOTONIC` (a sleep, then a spin through the last millisecond or two);
   uncapped doesn't wait, nor does `Idle`. gta_sa.set keeps PC's on/off byte (on is 30, off any other limit), and the
-  limit itself is settings.ini's `FrameLimit`. The limiter no longer turns vsync on (only the loading screens do, as
-  with PC's limiter off). The alternation was what the user saw as the camera flickering and lagging:
+  limit itself is settings.ini's `FrameLimit`. The limiter no longer turns vsync on by itself; the flip's vsync is
+  chosen from the limit and the display's refresh rate (the next point). The alternation was what the user saw as the camera flickering and lagging:
   `CCam::Process_FollowPed_SA`'s camera trails the player by an amount that depends on the time step, so with time
   steps of 0.05 and 0.75 in turn it was 6 cm nearer and farther every frame. `-DGTASA_FIXES=OFF` gives PC's pacing
   back. `GTASA_PORT_FRAMELIMITER` still sets the on/off byte (on: 30; off: settings.ini's limit, else uncapped).
+- **The flip never tears** (`GTA_FIXES`, 2026-12-05): #4932 asked for vsync only on the loading screens, so in play
+  Vulkan presented IMMEDIATE and GL swapped with interval 0, and the picture tore (the user's report: RADV, RX 5700 XT;
+  `MESA_VK_WSI_PRESENT_MODE=fifo` stopped it). PC's limiter had its vsync from the flip (`D3DPRESENT_INTERVAL_ONE`).
+  Now `osw_linux.cpp`'s `PlayFlipFlags` (and osw.cpp's, for the Windows builds) always passes
+  `rwRASTERFLIPWAITVSYNC` in play, and adds the port's `PORT_RASTERFLIPMAILBOX` (platform.h) when the frame limit is
+  above the refresh rate of the window's display (`PortWindowRefreshRate`: SDL's current mode of that display, so a
+  mode change or a move to another display counts from the next frame; 60 when it isn't known) or uncapped. A
+  replay's playback or a beat counts as its 30. Movie frames (`movie/dshow_ffmpeg.cpp`) wait for the refresh too.
+
+  | frame limit | Vulkan | GL (Linux, Windows) | Metal | D3D9 (Windows) |
+  | --- | --- | --- | --- | --- |
+  | at or below the refresh | FIFO (FIFO_RELAXED where there) | interval -1 where there, else 1 | `displaySyncEnabled` | `D3DPRESENT_INTERVAL_ONE` |
+  | above it, or uncapped | MAILBOX where there, else as above | as above: capped at the refresh | as above: capped at the refresh | as above: capped at the refresh |
+  | loading screens | as at or below | as at or below | as at or below | as at or below |
+
+  IMMEDIATE is never chosen in play, unless the player allows tearing ([below](#allow-tearing)). #4932's timer pacing
+  is unchanged and still sets each frame's start. With FIFO at a limit equal to the refresh, the two don't alternate
+  short and long frames. Measured on RADV against an
+  emulated 60 Hz FIFO display (Mesa's software WSI on Xvfb never blocks), 99.7% of the time steps at 60 were within
+  0.5 ms of 16.67, as with no vsync. Pacing by the vsync alone (uncapped with FIFO) was worse: presents 0.6 and 33 ms
+  apart in bursts (docs/journal/2026-12-05-1624-vsyncA-never-tear-in-game.md). GL has no mailbox,
+  and neither does `CAMetalLayer` or RenderWare's D3D9 (no D3D9Ex flip model), so above the refresh they run at the
+  refresh. Windows' GL takes `WGL_EXT_swap_control_tear`'s -1 where the driver lists it. `$GTASA_PORT_VSYNC` (both
+  ports and the Windows builds): `0` is PC's flip without vsync (it tears; for a test), `1` always waits for the
+  refresh (FIFO, never MAILBOX), anything else is the automatic choice. `$GTASA_PORT_TRACE` prints `the flip in play,
+  frame limit N, refresh N Hz: vsync` (or `vsync, mailbox`) when it changes, Vulkan's `present mode ...` with the
+  driver's modes at each swapchain, GL's `swap interval N`, Metal's `displaySyncEnabled`. Without `GTA_FIXES` the flip
+  is PC's.
+- <a id="allow-tearing"></a>**Allow tearing** (#5486, a player's request): settings.ini's `[GTA:San Andreas]`
+  `AllowTearing=1` (the Windows builds' registry value `AllowTearing`, a string or a DWORD) lets the flip in play
+  tear, for the least input latency: `PlayFlipFlags` passes no `rwRASTERFLIPWAITVSYNC` at any frame limit and refresh
+  rate. That's Vulkan's IMMEDIATE (where the driver hasn't it, MAILBOX, then FIFO_RELAXED, then FIFO), GL's swap
+  interval 0 (Linux, macOS and Windows), Metal's `displaySyncEnabled` NO and D3D9's `D3DPRESENT_INTERVAL_IMMEDIATE`.
+  The default is off: no key, `0` or anything but `1` keeps the choice above, unchanged, and a user folder (or
+  registry) without the key gets `AllowTearing=0` written at the start, so the choice is there to find.
+  It's read once at start (settings.ini is read at start and rewritten from memory), so change it with the game
+  closed; a mode change keeps it, since the flags go with every flip and each new swapchain takes them.
+  `$GTASA_PORT_VSYNC`, when set to 0 or 1, goes first. Unchanged with it on:
+  - the frame limit, which #4932's timer still keeps (`WaitForFrameLimit`): uncapped is the way to the most frames;
+  - the loading screens and the movies, which still wait for the refresh as PC's did. D3D9 resets its device where a
+    loading screen ends, as PC's did with its frame limiter off, and Vulkan makes a new swapchain there.
+
+  It's a settings.ini key rather than a menu entry because the menu has no entry for it: Display Setup > Advanced's
+  entries are PC's own, the port's choices are values of them (the Frame Limiter's limits, Antialiasing's 8x, 16x and
+  FXAA), and an "Allow tearing" entry would need a label in each language's GXT. gta_sa.set keeps PC's 2900 bytes.
+  Whether it tears where it's seen is the window system's: a composited window (Xwayland, a desktop compositor, DWM
+  with a window) may still show whole frames; a full-screen window the compositor passes through, or an exclusive
+  one, tears. The trace says `the flip in play, frame limit N, refresh N Hz: no vsync (AllowTearing=1)` on Linux and
+  macOS, `the flip in play: no vsync (AllowTearing=1)` on Windows, and Vulkan's `present mode IMMEDIATE (the flip: no
+  vsync; ...)`. `VK_EXT_present_timing` (finer pacing from the display's timing) is the request's future work, not done.
 - `GTASA_PORT_RATE=1` prints, once a real second in play, the frame rate and how far the game's clock went
   (`CTimer::m_snTimeInMilliseconds`, clipped and unclipped) and the time step: a low frame rate and a slow clock look
   alike in play. Also the frames by length (under 2 ms, 2-14 ms, 14 ms or longer: `Idle`'s wait above) and the render
@@ -425,7 +478,11 @@ Android's RWMBR driver (#4449), built when pkg-config finds SDL2 and an i386 `gl
   2.2 fps lines. `GTASA_PORT_TRACE` prints the focus changes (`SDL2: focus lost`, `gained`).
 - `GTASA_PORT_SCREENSHOT=<frame>:<file.ppm>` writes that frame's back buffer (counted in swaps) as a PPM, for checks
   on a virtual display; `<frame>,<frame>...:<file-%d.ppm>` writes several, the frame's number in each name. A test
-  pad file's `screenshot <file.ppm>` line writes the next frame's (#4681). With `GTASA_PORT_SCREENSHOT_WINDOW` set
+  pad file's `screenshot <file.ppm>` line writes the next frame's (#4681). A relative name is from the folder the game
+  was started in, as a command's file is (#4427, roA: before, it was the data folder's, which a package's is
+  read-only), taken once (the render thread writes them; the game's thread moves the current folder for its loads);
+  so is `GTASA_PORT_VULKAN_SHADER_LOG`'s and `GTASA_PORT_SELECT_SHOT`'s. A frame that can't be written says so on
+  stderr. With `GTASA_PORT_SCREENSHOT_WINDOW` set
   they're of the window instead, as it's shown: scaled, and through the [gamma ramp](#gamma). SDL's `offscreen`
   driver keeps the EGL surface of the size the window was made at, so on it the window is made at the desktop's size
   (1024x768, the largest mode) and then sized as asked: the whole window is read back in any mode (#4701).
@@ -656,6 +713,29 @@ Android's RWMBR driver (#4449), built when pkg-config finds SDL2 and an i386 `gl
   one, and world sectors' one-pass forms (no second coordinates in their instance; PC's world has no matfx sectors).
   Point and spot lights go through the same light indices but
   no shader draws them (PC's game lights atomics with directionals only).
+- **Shaders built before play** (#4427, pipeA): a shader flag set was built at the first draw that asked for it, and on
+  a cold start (no driver cache yet) that was in play: GL's compile and link took frames of 23-33 ms on radeonsi, and
+  Vulkan's SPIR-V and pipelines up to 100 ms on RADV, where a kind of scene was first met. Android kept the sets in
+  `scache.txt` and built them at its start (`ProcessShaderCache`); the port keeps its own list, the cache folder's
+  `shader-flags.txt` (`PortCacheDirectory()`, never the data folder; `gl2toes2/ImplShaderCache.cpp`, a line added when
+  a set is first built) plus the sets a play-through met, compiled in (`ImplShaderDefaults.h`), and
+  `PortRendererOpen` builds every one of them as the renderer opens (`emu_ShaderListPrebuild`: put in the shader
+  closet, nothing selected or drawn). The build runs on the render queue's thread while the game's thread loads: the
+  114 compiled-in sets took 204 ms on GL and 144 ms on Vulkan (SPIR-V) with every cache cold, 42 and 23 ms warm
+  (radeonsi and RADV, RX 5700). The Metal backend compiles every set in the background itself (#5171) and is left out.
+  `$GTASA_PORT_SHADER_PREBUILD=0` turns the list and the build off. A damaged or huge list costs no more than a missing
+  one (fuzzA's fuzzing, #4427): each line carries a check of its set, a line that fails it or names a bit no PC draw
+  sets (a detail texture, the water shader, the 2D gamma boost) is dropped, the list holds at most 1,200 sets
+  (`scache.txt`'s cap), and a list with dropped lines is written again without them.
+- **GL's program binaries** (#4427, pipeA; `rq/es2/RQES2Shader.cpp`): with GL ES 3.0's `glGetProgramBinary` (or
+  `GL_OES_get_program_binary`) and at least one binary format, each linked program's binary is kept in the cache
+  folder's `gl/<driver>/<key>.bin`, and a later start loads it with `glProgramBinary` instead of compiling. The folder
+  is named by a hash of `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION` and the binary formats, so a new driver starts a new
+  one; the key hashes the program's two sources and the attributes' bindings, so a change to the shaders gives new
+  files. A binary the driver refuses is deleted and the program compiled. `$GTASA_PORT_GL_CACHE=0` turns it off. On
+  radeonsi it saves about what Mesa's own shader cache does (the start's 114 sets: 204 ms from source with both caches
+  cold, 42 ms from the binaries with Mesa's cache cold, 43 ms from Mesa's cache without the binaries); it's for a
+  driver whose own cache is missing, off or evicted.
 
 ### Vulkan
 
@@ -694,7 +774,27 @@ nix-shell nix/linux-port-shell.nix --run 'cmake -S port/linux -B build/linux -DG
   shader's SPIR-V (`spirv/<hash>.spv`, keyed by its GLSL source and stage; a second start compiles nothing), and the
   `VkPipelineCache` (`pipelines-<vendor>-<device>-<pipelineCacheUUID>.bin`, loaded if its header is the device's,
   saved at most every 300 frames when pipelines were made). Files are written under a temporary name and renamed.
-  `$GTASA_PORT_VULKAN_CACHE=0` turns both off.
+  `$GTASA_PORT_VULKAN_CACHE=0` turns both off. shaderc's first compile in a process takes 70 ms more than the others
+  (glslang builds its built-in symbol tables), so a start whose shaders came from the cache paid it in play, at the first
+  shader that wasn't there: an 80 ms frame. The backend's compiler is made as the device opens, and a thread of its own
+  compiles two small shaders with it (`WarmShaderCompiler`, #4427 hitchA), which pays it at start-up, off the render
+  queue's thread. glslang keeps the tables while a compiler lives: one made and released for the warm-up would free
+  them again.
+- **Pipelines made before play** (#4427, pipeA; `RQVKState.cpp`, `RQVKCache.cpp`): each pipeline a draw makes is noted
+  in the cache folder's `vulkan/pipelines.txt`, a line in words that hold between starts and devices (its shader's
+  flags and modules' SPIR-V keys, the topology, depth, sample count, blend, colour mask and vertex layout); the ones a
+  play-through made are compiled in (`RQVKPipelineDefaults.h`). When a shader is built (`rqBuildShader`, which the
+  shader list's build runs for every set as the renderer opens, [above](#the-renderer-portlinuxrenderer)), the list's
+  pipelines of that shader (a builder's set by its flags, a custom shader by its modules' keys) are made by a thread of
+  their own, into the same `VkPipelineCache`, and the render queue's thread takes them into its map at a draw that
+  misses and at each swap. A draw that comes before its pipeline is ready makes it as before (the thread's copy is then
+  destroyed unused). Entries of another sample count's back buffer are left out. So a cold start (the first one, or the
+  first after a driver update changes the `pipelineCacheUUID`) makes its pipelines while the game loads, not in play.
+  A damaged or huge list costs no more than a missing one (fuzzA's fuzzing, #4427): each line carries a check of
+  itself, a line that fails it or holds a value `EntryText` can't write (a topology, sample count, blend factor, mask,
+  vertex format or stride the draws never give) is dropped and the file written again without it, the list holds at
+  most 4,096, and an entry is made only for a shader that reads exactly its attributes, in formats the device reads
+  from a vertex buffer.
 - **Measurement**: `$GTASA_PORT_VULKAN_STATS` prints a line a frame (`vkstats:`): the frame's time on the render
   queue's thread, the live and total `VkDeviceMemory` allocations, shaderc's compiles and SPIR-V cache loads, and the
   pipelines made, with the time in each.
@@ -706,7 +806,8 @@ nix-shell nix/linux-port-shell.nix --run 'cmake -S port/linux -B build/linux -DG
 - **Back buffer and swap:** as `glue/rwmbr_gl.cpp`'s, an image at the video mode (RGBA8, D24S8 or D32S8), drawn to the
   swapchain image scaled with its aspect kept, always through PC's gamma ramp table (the identity's when it's the
   identity; `glue/rwmbr_os.cpp` keeps the table for both backends). FIFO with the flip's vsync (FIFO_RELAXED where
-  there is one), IMMEDIATE or MAILBOX without. The camera's copy (`rqTextureFromBackBuffer`, #4650) is a blit.
+  there is one), MAILBOX where there is one when the flip also has `PORT_RASTERFLIPMAILBOX` (a frame limit above the
+  refresh, `GTA_FIXES`), IMMEDIATE or MAILBOX without vsync. The camera's copy (`rqTextureFromBackBuffer`, #4650) is a blit.
 - **Shaders** (`RQVKShader.cpp`): `RQES2ShaderBuilder.cpp` writes the same GLSL ES for the same flags; it's turned into
   GLSL 4.50 (the uniforms of both stages one std140 block, the samplers Diffuse/EnvMap at units 0/1, the attributes at
   `glBindAttribLocation`'s VAT_ locations, the varyings matched by name, precision qualifiers dropped) and compiled to
@@ -753,13 +854,34 @@ nix-shell nix/linux-port-shell.nix --run 'cmake -S port/linux -B build/linux -DG
   frames: [x86-64](#x86-64)); the journal has the table and a free play (cutscene, photo, driving, save, cross-loads).
 - **Not yet** (#4687's sub-issues): NVIDIA and Intel GPUs; macOS (MoltenVK, on hold; Metal is the plan, #4680): its portability subset has no
   triangle fans, which `rqDraw` uses for `RDM_TriFan` and `RDM_Quads` (`RQVKBuffer.cpp`'s topology), so those must
-  become lists there; a list of the pipelines seen to make them all at the start (on RADV only a cold start's first world
-  frame pays, once); and `VK_EXT_vertex_input_dynamic_state` to cut the
-  pipelines' vertex-layout variants.
+  become lists there; and `VK_EXT_vertex_input_dynamic_state` to cut the pipelines' vertex-layout variants.
 
 Testing runs on Mesa's lavapipe (software Vulkan; the nix shell points `VK_DRIVER_FILES` at it). The validation
 layers are not a dependency (not approved). GL against Vulkan, each built with the scene hook (`side-by-side.py linux`
 on each, then `compare`): see the journal (2026-12-01, rv1).
+
+**A GPU driver, and Xvfb** (#4848's runs, 2026-12-05). Two things the nix-built exe needs that lavapipe hides:
+
+- **The shell's own driver.** The nix exe can't load the distribution's 32-bit RADV: the nix glibc's loader doesn't
+  search `/usr/lib`, so the driver's own libraries aren't found (`VK_LOADER_DEBUG=driver`: "libLLVM.so.23.1: cannot
+  open shared object file", then "Failed loading library associated with ICD JSON /usr/lib/libvulkan_radeon.so").
+  Point `VK_DRIVER_FILES` at the same Mesa's ICD for the GPU, which sits in the lavapipe ICD's folder:
+  `VK_DRIVER_FILES=${VK_DRIVER_FILES%/*}/radeon_icd.i686.json` in the shell (`intel_icd`, `nouveau_icd` likewise;
+  `.x86_64.json` in the `--arg x64 true` one). The shell keeps lavapipe as its default, the tests' driver.
+- **`MESA_VK_WSI_DEBUG=sw` on Xvfb.** Xvfb has no DRI3, and a GPU driver presents through DRI3, so RADV reports no
+  surface it can draw to (the render check: "no Vulkan 1.3 device with push descriptors that draws to the window";
+  RADV's device is dropped). `MESA_VK_WSI_DEBUG=sw` makes Mesa present through X11's software path (each frame
+  copied into the window through the X protocol, PutImage or MIT-SHM), which Xvfb has. lavapipe always presents that
+  way, so it needs nothing. On a real X server or Wayland, leave it unset.
+
+```sh
+# in nix-shell nix/linux-port-shell.nix --arg withXvfb true, on a display from :200 up that you started yourself
+DISPLAY=:<n> SDL_VIDEODRIVER=x11 GTASA_RENDERER=vulkan GTASA_PORT_RENDER_CHECK=1 \
+  VK_DRIVER_FILES=${VK_DRIVER_FILES%/*}/radeon_icd.i686.json MESA_VK_WSI_DEBUG=sw build/linux/gta_sa
+```
+
+`xvfb-check.py` takes both as `--env NAME=VALUE`. Its bwrap sandbox makes a `/dev` of its own, which has no
+`/dev/dri`, so a run on the GPU needs `--no-sandbox` there.
 
 ### Renderer options: the backends and the selection window (#4682)
 
@@ -908,6 +1030,20 @@ software path), the banks' sample rates through `CAEStaticChannel::SetAudioData`
 48000 Hz stereo stream on its two 0x60000-byte slots, and `CAEStreamingChannel`'s play times, which the cutscenes and
 the radio follow. PC's bank and track loaders and its Vorbis decoder are generic code and read PC's data unchanged.
 
+- **In the background** (the window without the focus or minimised) the audio stops as on PC: `WM_ACTIVATE`'s
+  `PauseAllSounds` (the port's focus event, osw_linux.cpp) sets every channel's frequency to 0, and the stream thread
+  pauses the stream and services nothing while `IsForeground` is false (`CAEStreamThread::MainLoop`). The main loop
+  draws nothing and sleeps 100 ms a turn (WinMain's `Sleep(100)`), so the game uses next to no CPU. Quitting in the
+  background used to hang: `CAudioEngine::Shutdown` waited for an ambience track (an interior's, a club's) to stop,
+  which only the stream thread does, so a game closed from a task bar, killed from a terminal or ended with the
+  session spun on one core for ever. It only asks the track to stop there now (#4427, lifeA; PC's code has the same
+  wait). The game's clocks leave out the time away as well (`CTimer::StartWindowAway` and `EndWindowAway`, beside
+  `PauseAllSounds` and `ResumeAllSounds`): the first frame back used to hold all of it in its non-clipped step, which
+  a cutscene's clock and camera go by, so after 10 s away a cutscene was 10 s ahead of its paused track (#4427, focA;
+  PC skipped the cutscene in that frame instead, since its `isForegroundWindow` was false until a frame had played;
+  the Windows builds now return `ForegroundApp` there as the ports do, and carry on with it). A return during a
+  cutscene doesn't ask for the pause menu any more: the request waited for the cutscene's end and hid the subtitles
+  (`CHud::Draw`) all that time (#4427, focB).
 - **A secondary buffer is an OpenAL source** playing a callback buffer (`AL_SOFT_callback_buffer`) that reads the
   buffer's memory at its play cursor. `Lock` hands out that memory, `GetCurrentPosition` and `SetCurrentPosition` are
   the cursor, `Play` with `DSBPLAY_LOOPING` wraps it, and `Stop` pauses the source, as DirectSound's keeps its place.
@@ -917,11 +1053,53 @@ the radio follow. PC's bank and track loaders and its Vorbis decoder are generic
   channel classes are PC's rewritten for its own data (MP3 banks, a 22050 Hz mono stream), so they're not taken: the
   port keeps PC's and gives them OpenAL underneath. Volumes in hundredths of a decibel are `10^(mB/2000)`
   (`DSBVOLUME_MIN` silent), the frequency is the source's pitch over the buffer's own rate, the device mixes at the
-  primary buffer's 48000 Hz with the listener's gain at 1 (items 40-41), basic stereo panning and no HRTF (item 45).
+  primary buffer's 48000 Hz with the listener's gain at 1 (items 40-41), the device's own speakers (stereo, or the
+  surround layout below) and no HRTF (item 45).
   The listener is at the origin facing +y with -z up (`InitialisePrimaryBuffer`) and the roll-off is 0 (the game
   rolls sounds off itself). Every buffer goes to the speakers as it is (`AL_DIRECT_CHANNELS_SOFT`): a 2D buffer (the
   stream, the silence) unchanged, and a 3D one panned by the port with DirectSound's software-3D law from its
   position and the listener's (#4771, [Real Windows results](#real-windows-results-4735)), not by OpenAL Soft.
+- **Surround speakers and headphones** (#4427, surA). On PC, DirectSound's default 3D algorithm, which the game's
+  software 3D buffers use, "pans the sound among the available directional speakers" when Windows' speaker setup is a
+  surround one (DSBUFFERDESC's `DS3DALG_DEFAULT`), and is plain left/right panning on stereo speakers or headphones.
+  Until surA the port always asked OpenAL Soft for stereo (`ALC_STEREO_BASIC_SOFT`), so on quad, 5.1 or 7.1 speakers a
+  sound behind the player was heard ahead of him: OpenAL Soft writes stereo into the front pair of a wider output
+  (WASAPI, CoreAudio, read in its 1.24.3 source), and PulseAudio copies it to every speaker on its side (measured on a
+  5.1 null sink: ahead and behind -7.8 dB in all five speakers, the centre at -10.8 dB for a sound at the side). Now
+  `Device::Open` asks for the device's own layout (`ALC_OUTPUT_MODE_SOFT` `ALC_ANY_SOFT`: the sink's channel map, or
+  OpenAL Soft's `channels` setting) and keeps it if it's quad, 5.1, 6.1 or 7.1; anything else is stereo as before.
+  On a surround layout a mono buffer reaches OpenAL Soft in the device's channels (`AL_FORMAT_51CHN32` and so on, on
+  direct channels): a 3D buffer panned among the speakers by `SurroundGains`, a 2D one (and the stereo streams) in the
+  front pair at unity, and nothing in the LFE. `SurroundGains` is the stereo law between the two speakers either side
+  of the sound, at OpenAL Soft's speaker angles (5.1: 0, ±30, ±110; 7.1: 0, ±30, ±90, ±150; quad ±45, ±135): on a
+  stereo pair at ±90° it's `PanGains` exactly (within 0.004 dB at 200,000 positions), the power is the same -4.8 dB,
+  and what the law takes off the pan above, below and within 2.5 m is spread over every directional speaker, as the
+  stereo law gives it to both channels. DirectSound's own surround law hasn't been measured (dslevels.exe on a Windows
+  with 5.1 speakers would). `GetSpeakerConfig` reports the layout (`DSSPEAKER_5POINT1` and so on); PC stores it and uses
+  nothing of it. `GTASA_PORT_SURROUND=0`, or `channels = stereo` in OpenAL Soft's alsoft.conf, keeps stereo.
+  - Measured with `dslevels` on the port's `dsound_openal.cpp` (OpenAL Soft 1.24.3, a private PulseAudio's null sinks,
+    each made the default sink, its monitor recorded), levels in dB against the source per speaker:
+
+    | case | 5.1 before (FL FR FC SL SR) | 5.1 now | 7.1 now (FL FR FC BL BR SL SR) | quad now (FL FR BL BR) |
+    |---|---|---|---|---|
+    | 2D mono buffer | 0.0 in all five | 0.0 0.0 | 0.0 0.0 | 0.0 0.0 |
+    | 3D ahead, 10 m | -7.8 in all five | FC -4.8 | FC -4.8 | -7.8 -7.8 |
+    | 3D 90° right, 10 m | FR -4.8, FC -10.8, SR -4.8 | FR -10.7, SR -6.1 | SR -4.8 | FR -7.8, BR -7.8 |
+    | 3D 45° right, 10 m | FL -10.1 FR -6.3 FC -8.0 SL -10.1 SR -6.3 | FR -5.8, SR -11.9 | FR -6.1, SR -10.8 | FR -4.8 |
+    | 3D behind, 10 m | -7.8 in all five | SL -7.8, SR -7.8 | BL -7.8, BR -7.8 | BL -7.8, BR -7.8 |
+    | 3D above, 10 m | -7.8 in all five | -11.8 in all five | -13.3 in all seven | -10.8 in all four |
+    | 3D 90° right, 1 m | | FL -14.0 FR -11.3 FC -14.0 SL -14.0 SR -8.6 | SR -8.0, the rest -15.5 | -13.1 -9.4 -13.1 -9.4 |
+
+    The LFE is silent in every case, before and after. Stereo, a headphone sink (`device.form_factor=headphones`)
+    and a mono sink give the same 29 cases as before to 0.1 dB (the stereo output and win1's Windows column above;
+    on mono PulseAudio averages the two channels, so a sound at 90° is at -10.8 dB, in phase). The game itself, on
+    5.1 and 7.1 sinks, opens a 6- and 8-channel stream and keeps the intro's stereo stream in the front pair.
+  - **HRTF stays off, as on PC.** The port asks for `ALC_HRTF_SOFT` false and a basic-stereo output mode, and
+    OpenAL Soft takes the application's attributes over its own settings: on a headphone output, where it would turn
+    HRTF on by itself (`stereo-mode = headphones`, as a headphone port or form factor sets it), and with
+    `stereo-encoding = hrtf` in its config, the port's context has HRTF off (`ALC_HRTF_STATUS_SOFT` 0), where a
+    context without those attributes gets HRTF. PC's software 3D has no HRTF either (`DS3DALG_NO_VIRTUALIZATION`),
+    and the port's sounds reach OpenAL Soft already panned on direct channels, which HRTF wouldn't place anyway.
 - **EAX on EFX** (#4455): a 3D buffer's `IKsPropertySet` takes the EAX 4.0 properties PC sets, so `InitialiseEAX`
   leaves `m_nDA8` at 1 as on a card with EAX, and `UpdateReverbEnvironment`'s zone and interior reverbs
   (`CAEAudioEnvironment::GetReverbEnvironmentAndDepth`) are heard. FXSlot0 is one EFX auxiliary slot holding an EAX
@@ -952,7 +1130,7 @@ the radio follow. PC's bank and track loaders and its Vorbis decoder are generic
   every DirectSound and EAX call at Grove Street, with CJ walking a loop and looking round, gave Room -10000
   throughout, and the same calls replayed through `dsound_openal.cpp` with EAX on and off differ no more than two EAX-off
   replays do (`eaxtail.py` with Room -10000: identical, tail silent). What the trace showed instead is PC's own
-  frame-rate dependence (GTA_FIXES, docs/decompiling.md): with the frame limiter off, `SetFrequency` on a speech
+  frame-rate dependence (GTA_FIXES, now always built): with the frame limiter off, `SetFrequency` on a speech
   line jumped by a median 18 cents (90th percentile 82, up to 2 semitones) from one frame to the next, back and forth
   on 30% of frames, as `CAESound`'s Doppler speed came from the integer milliseconds between frames 0-2 ms apart.
   Fixed, the steps are 0.6 cents (90th percentile 3.6) with no back-and-forth; at 30 fps they were under 4 cents
@@ -965,8 +1143,49 @@ the radio follow. PC's bank and track loaders and its Vorbis decoder are generic
   octaves) run on the samples as the source reads them, as DirectSound runs its effect DMOs on a buffer's data. Not
   EFX: its equalizer's lowest peaking band starts at 200 Hz and its effects are sends beside the dry path, while
   `aBassEqParams` wants 80 and 180 Hz bands on the dry path.
-- Without an OpenAL device, `CAEAudioHardware::Initialise` fails, as it does on PC without DirectSound, and the game
-  stops loading: `ALSOFT_DRIVERS=null` runs it silently.
+- **No output at the start** (#4427, devA): with no output device at all (a headless box, a sound server with no
+  sinks) `alcOpenDevice` fails. Until devA that failed `EAXDirectSoundCreate8`, so `CAEAudioHardware::Initialise`
+  failed, as it does on PC without DirectSound, `CAudioEngine::Initialise` returned before making the event volumes,
+  and WinMain went on (`InitialiseCoreDataAfterRW`'s result isn't read): the game crashed at the menu's first sound
+  (`CAEFrontendAudioEntity::AddAudioEvent` from `SwitchMenuOnAndOff`, SIGSEGV in game state 7), on PC as on the ports.
+  Now the game's device opens without an output: its buffers keep their memory and play silently on the watcher's
+  clock (as a lost device's do, below), EAX takes its properties (the reverb, each source's Room) and keeps them, and
+  once a second the watcher tries the default output again. When one appears, it opens it with the same attributes,
+  gives every buffer its source (volume, pitch and EAX send as set), plays those that are playing and loads the reverb.
+  Measured with no sink at the start, one loaded 40 s in: the game loads fpsF's save and plays at 30 fps in silence,
+  the radio's track running on, and 0.3 s after the sink (the watcher tries once a second) 23 buffers get their
+  sources and the sound plays. The movies' own device still fails without an output, and they play on the monotonic
+  clock (below). `ALSOFT_DRIVERS=null` runs the game silently with a device, as before.
+- **A lost device** (#4427, devA): when the output goes away mid-game (a USB or Bluetooth headset unplugged, HDMI
+  off, the sound server's last sink removed), OpenAL Soft disconnects the device (`ALC_CONNECTED` false) and stops
+  every source. Until devA the port stayed so: silent until the game was restarted, even once the output was back,
+  and the stream's track stood still (the radio, the cutscene's and the ambience's play times froze; the streaming
+  channel sat in `STREAM_STATUS_STARTING`). No hang, no crash, no CPU spin: the game ran on at 30 fps. Now
+  `Device::Watch`, a thread of the device's, checks `ALC_CONNECTED` every 20 ms; while the device is lost it plays
+  each buffer silently (its callback run on the clock at its rate and pitch, the output dropped, so cursors, loops,
+  the ends of sounds and the stream's refills and play times go on as heard), and `GetStatus` reports a buffer
+  played and not stopped as playing, as DirectSound's software buffers do. Once a second it reopens the device on the
+  default output (`alcReopenDeviceSOFT`, OpenAL Soft 1.22 or later; `alcResetDeviceSOFT`, which tries to reconnect
+  since 1.20, before that), then plays the buffers that are playing again, and the silent clock runs until the new
+  output's mixer starts (`ALC_DEVICE_CLOCK_SOFT` moves: about 1.5 s on a fresh PulseAudio null sink). Measured on the
+  x86-64 port with OpenAL Soft 1.24.3 on a private PulseAudio of null sinks, fpsF's save, `pactl` removing every
+  sink for 10 to 20 s and loading one back: in a car with the radio, mid-cutscene (SWEET1's), with the safehouse's
+  ambience and in the menu, the device is reopened within a second of the sink, and the sound plays again from where
+  the track would have been once the output starts (1.7 to 1.9 s on a fresh null sink).
+  With another sink left, or the default sink changed, PulseAudio moves the stream itself and the device is never
+  lost (the same before and after). PC has no such case: its software DirectSound buffers have no lost state
+  (`CAEAudioChannel::Lost` waits out `DSERR_BUFFERLOST`, a lost hardware buffer).
+- **The default output changing** (#4427, devA): a headset plugged in makes it the default output. On Linux the sound
+  server moves the game's stream to it (PulseAudio does, OpenAL Soft opening the default without
+  `PA_STREAM_DONT_MOVE`; measured: the stream follows `pactl set-default-sink` both ways, without a gap). On Windows,
+  PC's DirectSound follows it (Windows 7's automatic stream routing), but OpenAL Soft's WASAPI backend stays on the
+  device it opened: its `OnDefaultDeviceChanged` only notes the new default and sends an event. Its CoreAudio backend
+  (macOS) does the same: it binds a HAL output unit to the default's device id at open. So the game's device listens
+  for `ALC_SOFT_system_events`' default-device change (OpenAL Soft 1.24) and the watcher reopens it on the new default
+  output (`alcReopenDeviceSOFT`; the sources play on, the silent clock covering the new output's start). On by default
+  on Windows and macOS; `GTASA_PORT_AUDIO_FOLLOW=1` turns it on elsewhere, `0` off. On Linux it costs
+  a gap the server's own move doesn't: measured with it on, the stream followed `set-default-sink` each time, the
+  second time with 1.9 s of silence while the null sink started (the track ran on).
 - **Levels, measured** on the wave writer (#4631): a 2D buffer at 0 mB plays at unity (white noise at -17.0 dB RMS
   comes out at -16.8 dB). A 3D buffer at 0 mB in front of the listener comes out 5 dB lower in each channel, 90° to
   one side -0.8 dB in the near channel and -15.3 dB in the far one, behind -8 dB (OpenAL Soft's basic stereo
@@ -1035,12 +1254,33 @@ sensitivity and inversion, the pad's axes and its default buttons, and the menu'
 - **Keys:** SDL's key events go to `RsKeyboardEventHandler` as MainWndProc's `WM_KEYDOWN`/`WM_KEYUP` send them,
   translated as `gtaTranslateKey` translates Windows' virtual keys (the shift keys through `gtaTranslateShiftKey`).
   SDL's text input is off: the game reads keys, never `WM_CHAR`, and an input method mustn't take them.
+  A key's code is its unshifted character in the layout, as `MapVirtualKeyA` gives it to PC (a letter in capitals):
+  AZERTY's Z key is `Z` and its number row `& é " ' ( - è _ ç à`, which PC's French defaults bind (`é`, the 2 key, to
+  the sub-missions). SDL 3's default gives that row as digits, so the port asks it (`SDL_KEYCODE_OPTIONS`) for only
+  its other default, Latin letters on a non-Latin layout; classic SDL 2 gives digits there. A number-row key whose
+  character is past Latin-1 (Czech's, Lithuanian's) is its digit, where it would have no code at all (#4427).
 - **Mouse:** osw.cpp's `DInput_InitMouseDevice`, `DInput8_GetMouseState` and `DIReleaseMouse` are kept in
   `osw_linux.cpp` as they are; `CPad::UpdateMouse` reads `DIMOUSESTATE2`'s movement, wheel (120 a notch) and five
-  buttons from SDL's relative motion. The cooperative level is PC's: leaving the menu for the game in a full-screen
+  buttons from SDL's relative motion. The wheel turns as the device does, positive away from the player, as
+  DirectInput's count: SDL's wheel under the system's "natural" scrolling (macOS's default, a Wayland compositor's
+  setting), which comes reversed and marked `SDL_MOUSEWHEEL_FLIPPED`, is turned back (#4427). The cooperative level is PC's: leaving the menu for the game in a full-screen
   mode makes the mouse exclusive (`CMenuManager`'s `DInput_InitMouseDevice(true)`), which the port turns into SDL's
   relative mode while the device is acquired (no cursor, kept in the window, so the camera turns without end, on
   Wayland through its pointer-constraints); opening the menu makes it non-exclusive again, and the cursor is free.
+  The port's play holds the mouse that way too, in a window or full screen (`PortWindowHoldMouse`, #5357): PC keeps
+  the cursor in by re-centring it each frame (`Idle`'s `RsMouseSetPos`), which a window can't count on under Wayland
+  (no client warps there; SDL 3 only turns the warps into relative mode itself when two come within 30 ms, which the
+  30 fps limit's frames don't, and not again after a focus change). The menu, and the window losing the focus, free
+  it; while it's held the game's warps only say where the cursor goes when it's freed.
+  Every count reaches the game, at every frame rate (#5525, measured: XTest counts on X11, a virtual pointer's on
+  Wayland's locked pointer through sdl2-compat over SDL 3, 30 fps to uncapped). `SDL_GetRelativeMouseState` sums a
+  frame's motion, and sdl2-compat's integer mouse mode keeps fractions of a count (a touchpad's, 0.25 or 0.3 an
+  event) until they make a whole one, so nothing is lost or rounded away. Each count turns the camera by PC's fixed
+  step, the same at every frame rate: 2.5 × FOV / 80 × the menu's Mouse Sensitivity across (0.0055 rad, 0.31°, on
+  foot at the default 0.0025), 1.6 times that up and down. A slow hand gives a count every few frames, and each shows
+  as one step of that size (15 pixels on a 4K screen). The menu's slider has 16 places 2^(1/3) apart, down to a
+  sixteenth of the default (#5525: PC's went down in 15 equal steps to an eighth): three places down halve the step,
+  and with the mouse's DPI doubled to match, the turn per inch is the same in steps half as large.
   The system cursor is hidden over the window, as `WM_SETCURSOR` hides it (the menu draws its own). In a full-screen
   window the menu's mouse position is mapped from the window to the mode's size, through the rectangle the renderer
   scales the game to (`WM_MOUSEMOVE`'s position is the mode's on PC), and `SetCursorPos` back.
@@ -1153,21 +1393,147 @@ window is away. `include/prerelease/dshow.h` declares the DirectShow subset that
   `$XDG_DATA_HOME` is ignored), else `~/.local/share/gtasa-pc` (`$HOME`, else the password database's). It's made if
   missing, and holds everything the Windows game writes in "My Documents\GTA San Andreas User Files": the saves
   (`GTASAsf1.b` ...), `gta_sa.set`, `Gallery/`, `User Tracks/`, `stats.html` and `replay.rep`, plus `settings.ini`,
-  the registry's values. Every file the game writes is there (the writers: `C_PcSave`, `CGenericGameStorage`,
+  the registry's values. Every file the game writes is there,
+  [and nowhere else](#packaging-the-data-folder-can-be-read-only) (the writers: `C_PcSave`, `CGenericGameStorage`,
   `CMenuManager::SaveSettings` and `SaveStatsToFile`, the gallery's JPEG, `CReplay::SaveReplayToHD`, all after
   `CFileMgr::SetDirMyDocuments`). The others, `heap.txt`, `views.txt`, `CColAccel`'s and `CModelInfoAccelerator`'s
   caches, are debug or Android code PC never reaches.
-- **Long paths.** The game keeps these folders in fixed buffers: `CFileMgr`'s root and current folder are 128 bytes
-  with a folder name appended, and a save's full name goes into 100 (`CGenericGameStorage::ms_LoadFileName`). A
-  folder whose path is longer than 64 bytes is given to the game as `/proc/self/fd/<n>` of the folder held open,
-  which the kernel resolves to the folder itself: `getcwd` (the compat header's) does it for the data folder,
-  `InitUserDirectories` for the user folder.
+- **UTF-8 names.** The ports' paths are UTF-8 bytes, passed through as they are. The Windows exes have the same since
+  #4427 (pathA): their manifest (`src/Game/win/gta_sa.manifest`) makes the process's ANSI code page UTF-8, which the A
+  file functions, the registry's A calls and the CRT's `fopen` then read; PC used the system's code page, and a user
+  name or folder with letters outside it came back as '?'.
+- **A save is written whole or not at all** (#4427, lifeA): `CGenericGameStorage::GenericSave` writes `GTASAsfN.b.tmp`
+  beside the slot's file and puts it in its place only once it's whole (`MoveFileExA` with `MOVEFILE_WRITE_THROUGH`:
+  win32.cpp's is an `fsync` and a `rename`). PC wrote over the slot's file, so a save cut short (the game killed with
+  SIGKILL or SIGHUP, which SDL doesn't turn into a quit, a crash, the power gone, a full disk) left a short file the menu
+  shows as corrupted, and the old save was lost. A `.tmp` left by such a save is overwritten by the next one. SIGTERM,
+  SIGINT and the window's close button never cut a save: SDL turns them into its quit event, which the main loop
+  reads after the frame, and a save is written within one frame.
+- **The X server gone** (#4427, edgeA): when the connection to the X server breaks (the server killed or crashed, the
+  session's end, XWayland stopped), Xlib calls its I/O error handler, whose default (SDL leaves it) calls `exit(1)`:
+  the game's static destructors then ran mid-play without `CGame::Shutdown`. window_sdl2.cpp's `XServerGone` replaces
+  it on SDL's X11 driver: it prints `port: the X server's connection (:N) is gone: the game ends here (exit 1)` and
+  ends the process with `_exit(1)`, no destructors. It runs in SDL's event pump on the main thread, between frames, so
+  it doesn't cut a save, and a save is renamed into place only once whole anyway. On SDL's Wayland driver a lost
+  compositor is SDL's quit event, the normal quit.
+- **An empty save is corrupted** (#4427, pathA): a slot's file with nothing in it (what PC's exe leaves when it saves to a
+  full disk: it empties the slot's file first) is listed as corrupted and isn't loaded. PC's `CheckDataNotCorrupt`
+  compared the checksum with whatever its fresh work buffer held when no buffer was read, and zeroed memory passed: the
+  menu listed the empty file as a save, and loading it started a new game. `PopulateSlotInfo` took a short file's
+  mission name and date from the uninitialised stack.
+- **Long paths.** The game keeps these folders in fixed buffers: `CFileMgr`'s root and current folder with a folder
+  name appended, and a save's full name (`CGenericGameStorage::ms_LoadFileName`). A folder whose path is longer than
+  64 bytes is given to the game as `/proc/self/fd/<n>` of the folder held open, which the kernel resolves to the folder
+  itself: `getcwd` (the compat header's) does it for the data folder, `InitUserDirectories` for the user folder.
+  PC's buffers were 128 and 100 bytes, filled with `strcpy`, `strcat` and `sprintf`; since #4427 (pathA) they're
+  `MAX_PATH` long and filled with bounded copies, for the Windows exes, which give the game the user's documents folder
+  as it is (a save's name passed 100 bytes from a user folder of 89, and every load ran over the names after it).
 - **Without case.** Every path the game and RenderWare open goes through `ResolvePath` (win32.cpp): `fopen` (the
   game's, `CFileMgr`'s, RenderWare's file system and so its image readers and streams, libpng's), `chdir`, `mkdir`,
-  `CreateFileA` (the audio's banks and streams), `DeleteFileA` (a save's deletion) and the CD stream's IMG archives
-  (cdstream_linux.cpp). The IMG archives' entries are already looked up without case (`CDirectory::FindItem`'s
+  `CreateFileA` (the audio's banks and streams), `DeleteFileA` (a save's deletion), `MoveFileExA` (a save put in its
+  place) and the CD stream's IMG archives (cdstream_linux.cpp). The IMG archives' entries are already looked up
+  without case (`CDirectory::FindItem`'s
   `_stricmp`). Nothing else in the generic units opens a file; the Windows-only ways
   (`FindFirstFile`, `_findfirst`, `GetFileAttributes`) are in platform units.
+- **The user's own names** (#4427, pathA). `ResolvePath` takes a component that's on disk as it's spelled as it is,
+  before Win32's rules (a name's trailing spaces and dots dropped) and the match without case, which are for the
+  game's names: a user or data folder named `Games.` or `Saves ` was cut to a name that isn't there, and `Saves` beside
+  `saves` was whichever came first in the listing, so new saves, photos and the user tracks' files failed or went to
+  the other folder. A user or data folder with a backslash in its path is given to the game as `/proc/self/fd/<n>`, as
+  a long one is (the game joins names with backslashes, each one a separator to `ResolvePath`), and `--data` and
+  `$GTASA_DATA` are tried as given before `ResolvePath`. Non-ASCII names (UTF-8: accents, Cyrillic, CJK, emoji),
+  spaces, quotes and `%` in the user folder, the data folder and the user tracks' names need nothing: the bytes go
+  through as they are.
+- **Matches kept** (#4427, hitchA). A path whose case differs from the disk's is matched one folder at a time, each a
+  directory listing, and the game asks for some of them over and over: with the frame limit off or above 30,
+  `FrameLimitInUse`'s `IsBeatInfoPresent` reads the playing stream's track header twice a frame
+  (`AUDIO\STREAMS\AMBIENCE` and the like, on disk `audio/streams/`: six listings a frame, 57 us), and `CFileMgr::SetDir`
+  goes into `DATA`, `TEXT` or `data\decision\allowed` for each load. `ResolvePath` keeps what each such path (a
+  relative one with the current folder) was found as, and gives it again after one `access()`; a file that's gone is
+  matched again, and a path that wasn't found isn't kept. A path that's on disk as spelled returns before the cache, and
+  a kept match follows the walk's rule for the user's own names (above: a component on disk as spelled first): it's
+  dropped once a component the game spelled otherwise appears as spelled (`Saves` made beside `saves`).
+
+### Packaging: the data folder can be read-only
+
+A distribution's package puts the game's files under `/usr/share`, and Flatpak, Snap and AppImage mount them
+read-only; so is Program Files on Windows for a game run without administrator rights (Windows redirects such writes
+to the VirtualStore only for a 32-bit exe whose manifest gives no execution level, as PC's had none; never for the x64
+exe). The ports never write into the data folder or the folder they were started in (#4427, roA), and the Windows exes
+only when nothing else can be written (below). Every file the game, the port and the renderers write, with where it goes:
+
+| file | who writes it | folder |
+|---|---|---|
+| `GTASAsfN.b` (and `.b.tmp` while it's written) | `C_PcSave`, `CGenericGameStorage` | the user folder, by its full path |
+| `gta_sa.set`, `stats.html`, `replay.rep`, `Gallery/galleryN.jpg` | `CMenuManager::SaveSettings` and `SaveStatsToFile`, `CReplay::SaveReplayToHD` (F2), the camera's photo | the user folder, made the current one by `CFileMgr::SetDirMyDocuments` |
+| `sa-ufiles.dat`, `sa-utrax.dat` | the user-tracks scan (`writeUtraxThread`); a cancelled scan deletes them | the user folder, by their full paths (the deletion through `SetDirMyDocuments`) |
+| `settings.ini`, `data-folder`, `hang-*.txt` | the port (the registry's values, the remembered data folder, the hang watchdog's report) | the user folder |
+| `vulkan/spirv/*.spv`, `vulkan/pipelines-*.bin`, `vulkan/missing-shaders.txt` | the Vulkan renderer's caches | the cache folder (`$XDG_CACHE_HOME/gtasa-pc`, or the user folder's `cache/` with `$GTASA_USER_DIR`) |
+| Mesa's shader cache | the GL and Vulkan drivers | the driver's own (`$XDG_CACHE_HOME/mesa_shader_cache`) |
+
+GL ES 2's `scache.txt` is only read (from the data folder, if it's there), as on Android. `heap.txt`, `views.txt`,
+`models/cinfo.bin` and `CModelInfoAccelerator`'s file are written by debug or Android code PC never reaches. The test
+variables' files (`GTASA_PORT_SCREENSHOT`, `GTASA_PORT_VULKAN_SHADER_LOG`, `GTASA_PORT_SELECT_SHOT`) are where they're
+named.
+
+**When the user folder can't be used** (its parent isn't writable, `$GTASA_USER_DIR` names a drive that isn't mounted, a
+read-only home), the start says so once on stderr: `gta_sa: the user folder <folder> can't be used (<reason>): saves,
+settings and photos won't be kept.` The game runs, and its writes fail: a save says it failed, as PC's does, and the
+settings, stats, replay and photo are not kept. PC's `CFileMgr::SetDirMyDocuments` didn't say when its `chdir` to the
+user folder failed: the current folder stayed the game's, and `gta_sa.set`, `stats.html`, `replay.rep` and the photo
+were written there by their bare names, into the data folder (a writable one got them, as #4427's pathA saw in a real
+install; a read-only one failed them), and a cancelled scan deleted the data folder's `sa-ufiles.dat` and
+`sa-utrax.dat`. Now `SetDirMyDocuments` returns whether the user folder is the current one, and those writers write
+nothing when it isn't. Checked with a symlink shadow of the game's files whose folders were made read-only (and the
+install itself bind-mounted read-only, `bwrap --ro-bind`), under `strace -f`: boot, a save's load, a save, the
+settings, the stats, a photo, a user-tracks scan with tracks, a replay, Vulkan's caches. With a usable user folder
+nothing was opened for writing outside it and the cache folder; with one under a read-only parent, nothing was
+written anywhere (before: `gta_sa.set`, `stats.html` and `replay.rep` were written into a writable data folder, and
+failed with `EACCES` in a read-only one).
+
+**On Windows** (#4427, wdatA), `InitUserDirectories` (osw.cpp) chooses the user folder once, at start: the first of
+the registry's documents folder ("Shell Folders\Personal", PC's), the shell's (`SHGetFolderPathA(CSIDL_PERSONAL)`,
+when the registry has none or another), `%LOCALAPPDATA%` (`CSIDL_LOCAL_APPDATA`), and the game's `data` folder (PC's
+fallback, by its full name), in which "GTA San Andreas User Files" (`data` itself for the last) can be made and a file
+written (`gta_sa.wtest`, made and deleted at once). PC took the registry's, or `data` when it had none or (since
+#5507) one too long: a game in Program Files can't write `data` without administrator rights (no VirtualStore for the
+x64 exe, nor for an exe whose manifest gives an execution level, as `link`'s and Visual Studio's asInvoker do), so
+every save and the settings failed, silently since #5518. When none can be written, a message box at start lists the
+folders, and the writers fail as above. Checked with a MinGW probe of the function's own text under Wine 11.0 (a
+private prefix, the game folder a read-only "Program Files" one): the registry's documents folder is still taken
+when it works; a missing, too long or stale value takes the shell's; read-only documents take `%LOCALAPPDATA%`.
+
+### Languages
+
+PC 1.0's US exe offers **English and Spanish** in Options > Language (`aScreens`'s language screen has those two
+entries), and its files have only `american.gxt` and `spanish.gxt`. The code handles all five languages
+(`ProcessPCMenuOptions`'s `MENUOPT_LANGUAGE_*`, `CText::Load`'s file names, `InitialiseChangedLanguageSettings`), but
+only a `gta_sa.set` written by another copy can pick French, German or Italian there. `InitialiseLanguage` (osw.cpp)
+takes Spanish for a Spanish user and English for everyone else; a French or German system (`OS_Language`, the system
+language) gets `movies\GTAtitlesGER.mpg` for the title movie.
+
+The ports (`GTA_PORT`, Frontend_PC.cpp's `InitialiseLanguages`) offer **every language whose GXT is in `text/`**:
+copy `french.gxt`, `german.gxt` and `italian.gxt` from a European copy into the game's `text/` and they appear in the
+language screen, in PC's order, under PC's English entry and above Back. The locale (`LC_ALL`, `LC_MESSAGES`, `LANG`:
+`fr`, `de`, `it`, `es`; the user's language on Windows) picks its language when its file is there, else English.
+`gta_sa.set`'s saved language wins, as on PC. The German and French rules are PC's: French text sets
+`CLocalisation::SetFrenchGame` (as PC's menu does), German text plays the normal game, since PC's German game is
+chosen by `m_SystemLanguage`, which this exe never sets.
+
+The **keyboard's language** is another setting: PC takes it from the keyboard layout's language (`GetKeyboardLayout`,
+`m_PrefsKeyboardLanguage`), and it picks the default bindings (`InitDefaultControlConfiguration`: Z, Q, S, D to walk
+on a French layout, Z and Y swapped on a German one) and two key names. SDL names no
+layout, so the ports read it from the characters at four of a US keyboard's places (`PortWindowKeyboardLayout`): A at
+Q is French (AZERTY: French, Belgian), Z at Y is German with ß beside 0 (German, Austrian) or Swiss German (' there, ö
+at the semicolon), and Swiss French with é at the semicolon; ñ at the semicolon is Spanish, ò Italian, anything else
+English, as PC's other languages are. Canadian French looks like US English there, where Windows calls it French. The
+headless build, with no keyboard, takes the locale's (#4427).
+
+Two of PC's own bugs are fixed under `GTA_FIXES`, in every build with it (the 32-bit Windows release too):
+- `CText::Load` doesn't check that the language's file opened: a `gta_sa.set` saved in French, German or Italian
+  crashes the US release's files at start (the first read of a null `FILE`). It loads English then.
+- The title movie: `GTAtitlesGER.mpg` on a French or German system whether it's there or not (PC's graph fails, a
+  black screen until a key; the port skipped the movie). `GTAtitles.mpg` then.
 
 ### Video modes
 
@@ -1191,6 +1557,33 @@ GPU copy (`OpenGLCopyCameraToTexture`, both backends) takes its columns from the
 after a change to a wider mode the stride was the first mode's, and the columns past it kept an old frame (a dark band
 right of 800 at 1024x768, on GL and Vulkan alike, #4719).
 
+The menu's resolution is a number in the mode list, in gta_sa.set as on PC (`m_PrefsResolution`), and the list is the
+display's: another display, a list with one size more (an SDL that reports another mode) or a gta_sa.set from PC (whose
+list is D3D9's, with 16-bit modes) gives the number another size, or none. So the ports keep the mode's size beside it
+in settings.ini's `[GTA:San Andreas]` `VideoMode` (`1280x1024x32`), written whenever a mode is set (`psSelectDevice`,
+the menu's `CSettings__SetCurrentVideoMode`), and the selection window (with or without its window) takes the menu's
+number while it is still that size, else the number of that size in the list, else 800x600x32 as on a first start;
+gta_sa.set then gets the new number. With no saved size yet the number is taken as it is, as before. gta_sa.set keeps
+PC's layout: PC itself still reads a port's number in its own list (PC's psSelectDevice takes it as it is).
+
+<a id="scaled-displays"></a>**Scaled displays** (#4427, dpiA). On a Wayland output at 125%, 150% or 200% (GNOME's and
+KDE's fractional scaling), the game draws in the display's pixels, as PC's modes are. The window is made with
+`SDL_WINDOW_ALLOW_HIGHDPI`, as the Metal window always was: the drawable the swap scales the back buffer to (GL's
+default framebuffer, Vulkan's swapchain, Metal's layer, all `PortWindowGetDrawableSize`) is the window's pixels,
+while its size and the mouse stay in SDL's points, which `GameRect` maps to the mode. Under sdl2-compat, SDL 3's
+Wayland driver makes a window's points its pixels (sdl2-compat's default `SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1`), so
+there nothing changes: the mode list is the display's pixels (1920x1080 at every scale), a full-screen window is the
+output's pixels (1920x1080 at 1.5, 1280x720 logical) and shown 1:1, a windowed 800x600 mode is 800x600 pixels
+(533x400 logical at 1.5, which the compositor then resamples by half a pixel; 400x300 at 2, shown 1:1), and moving
+between outputs of different scales keeps it so. Where SDL leaves the scale to the program (classic SDL 2's Wayland
+driver, or `SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`), the window's points are the logical size: before, the drawable
+was those points too, and the compositor stretched it, blurred (a full-screen game at 1.5 drawn into 1280x720, a
+1920x1080 mode included); now the drawable is the output's 1920x1080. X11 (and XWayland) has no per-window scale:
+`Xft.dpi`, `GDK_SCALE` and `QT_SCALE_FACTOR` change nothing, and an XWayland window's scaling is the compositor's.
+macOS (Retina): the window is in points and its Metal layer in pixels (1600x1200 for an 800x600 window); the modes
+are SDL's, which on macOS are the display's sizes in points, so the largest is the desktop's points (1512x982 on a
+3024x1964 panel) and the swap scales it up.
+
 How a unit gets through:
 
 - `gtasa_linux_compat.h` is forced in ahead of everything. It covers MSVC's keywords (`__int64`, `__declspec(align)`,
@@ -1212,7 +1605,7 @@ How a unit gets through:
 - Defines: `PLATFORM_LINUX` for the OS's code, and #4421's `GTA_PORT` for the portable, architecture-dependent forms
   (pointer-wide ids, the pools' slot checks), so the x86-64 build ([x86-64](#x86-64)) needs no other switch.
   `GTA_FIXES` (CMake's `GTASA_FIXES`, on by default) for the fixes of PC's own bugs, which aren't port adaptations
-  ([the list](decompiling.md#fixes-gta_fixes)).
+  ([the list](https://github.com/Almamu/sa_modern/wiki/Fixes)).
 - Flags: `-std=gnu++98` (cl 13's C++), `-funsigned-char` for the game (`/J`), the precompiled header's text forced in
   (`/FI`), `-iquote` of each source's folder (cl searches the folders of every open file), `-Wno-narrowing`, and with
   clang `-fdelayed-template-parsing` and `-fno-strict-return` (cl returns what's in eax from a function that ends
@@ -1251,7 +1644,57 @@ The port's runs skip the start-up selection window (`GTASA_PORT_SELECT=skip`, #4
   fade, no messages. `$GTASA_SCENE_READY` names a file it writes "applied", then "ready" 200 frames and 15 s of game time later (#4792).
   `$GTASA_SAVE_SLOT` saves after that (the new game's mission failed first: a save made on a mission crashes the game
   that loads it, below), `$GTASA_LOAD_SLOT` loads a slot from the main menu as its load screen does, and reports the
-  player's position and area, the clock and the money 100 frames into the game.
+  player's position and area, the clock and the money 4 s of game time into the game. The load is asked a frame after the
+  menu opens (#5153), or on its first frame with `GTASA_PORT_PLAY` or `$GTASA_SCENE`, which leave the menu at the end
+  of that frame (before hookA, #4956, such a run never loaded the slot and played a new game; its report said day 1,
+  money 0).
+- **A mission from a save** (#4956, hookA: the frame-rate agents' mission-level comparisons): `$GTASA_START_MISSION`,
+  with `$GTASA_LOAD_SLOT`, starts a mission as its trigger in main.scm does, once the save is in play (its report made)
+  and the trigger's own tests pass: `$ONMISSION` 0 and no mission script running, the player playing and
+  `CanPlayerStartMission`, no cutscene. Then, as the trigger: `$ONMISSION` set to 1 (so no trigger of main.scm's starts
+  its own mission), and `LOAD_AND_LAUNCH_MISSION_INTERNAL` run through its own handler by a script of the hook's (the
+  mission read from main.scm after the 200,000 bytes of main script, its locals wiped, started as the one mission).
+  - The value is the mission's index in main.scm's table (`LOAD_AND_LAUNCH_MISSION_INTERNAL`'s operand) or its
+    `SCRIPT_NAME` in any case: `SWEET1` is 13, `CRASH1` 22, `GUNS1` (RYDER_1, "Home Invasion") 24, `RYDER2` 26,
+    `SMOKE2` 28, `CESAR1` 36.
+  - `$GTASA_START_MISSION_AT "x y z heading [car]"`: the player is put on the trigger's marker in the main map first
+    (area 0, its buildings, the scene loaded), 3 s of game time before the start, the same at every frame rate; `car`, a
+    model, puts him in a new car of it (`WARP_CHAR_INTO_CAR`'s handler) for a trigger that wants one. Without it the
+    player must already be in the main map: a save is made in a safehouse, and a mission started inside keeps the
+    interior's area (SWEET1 left CJ in area 3 on Grove Street). The markers are main.scm's globals: Sweet's door 2515.07
+    -1673.98 12.71 (`$1848`), Ryder's 2459.55 -1687.75 12.56 (`$1860`), Smoke's 2070.87 -1703.01 12.55 (`$1872`),
+    Tenpenny's (CRASH) 1042.85 -1338.62 12.55 (`$1908`), Cesar's 1801.08 -2117.92 12.56 (`$1920`; in a low rider,
+    CESAR1's `IS_CAR_LOW_RIDER`: 567). Give a z a metre up.
+  - `$GTASA_SCENE_READY`'s file says `mission <n> <NAME> started at frame <f>, game time <ms>`, then `... ended ...`
+    when the mission's `MISSION_HAS_FINISHED` runs (passed, failed, the player wasted or busted). Not with
+    `$GTASA_SCENE` (its fixed camera and empty streets every frame), and not in a new game, whose start-up launches its
+    own missions (INITIAL, INITIL2, INTRO) whatever runs.
+  - `$GTASA_SKIP_CUTSCENES` skips every cutscene as the skip button does (the mission's own, without `$GTASA_SCENE`).
+  - **Why not by hand:** fpsDiff's launch (LOAD_AND_LAUNCH's work copied into a test block) crashed in
+    `ProcessCommands0To99` at every rate. Its runs had `GTASA_PORT_PLAY` with `GTASA_LOAD_SLOT`, so (above) a new game
+    ran, its `intro` mission script still running; the new mission was read over the one mission script space, and
+    `intro`'s next command, at 200,469, was CRASH1's bytes: opcode 17,742, past the handler table (2,699). The game
+    never starts a mission over another. A trigger also tests more than the place: CESAR1 started on foot crashes in
+    `STORE_CAR_CHAR_IS_IN` (a NULL car, PC's code), so its `car` is needed.
+  - Checked (headless i386, null renderer, every frame exactly 1000/R ms, the user's day-22 save): SWEET1, GUNS1,
+    RYDER2, SMOKE2, CRASH1 and CESAR1 (in a Savanna) each run 60 s of game time from their start at 30 and at 140 fps
+    with no crash, cutscenes skipped. TRUTH1 and SYN1 run too, but their markers are in areas the save hasn't opened:
+    four stars, and TRUTH1's CJ is killed (the mission ends, as it would on PC).
+- **Repeatable runs** (#4427, initE): two runs repeat frame for frame only if the building pool sits at the same
+  address. When the world is made, `CEntity::CreateEffects` seeds `rand()` with `day + this` for each entry-exit that
+  closes on a coin toss (`EEFLAG_RANDOMLY_CLOSED`: eight LA houses, models 3589, 3646, 3648 and 3649), and every
+  `rand()` number after that follows the seed. This is PC's own design, not a read of unset memory (Android seeds from
+  the address too). With ASLR, each launch closes a different set of those houses and starts a different random
+  sequence.
+  - **For a differential run** (one build with two settings, or two builds, compared frame by frame): run both under
+    `setarch -R` (gdb turns ASLR off by itself), with the same preloads and the same sanitizer options, and compare the
+    `rand()` state at the first logged frame. Two builds keep the pool in one place only if what they allocate before
+    `CPools::Initialise` is the same.
+  - **If the two states differ** but their low 12 bits agree, the pool moved by whole pages: something allocated
+    before `CPools::Initialise` changed.
+  - **What moves the pool:** the environment's size doesn't, and neither do CPU pinning or concurrent runs. That held
+    on the i386 ASan build from 1 byte to 130 KB of environment and for pads of 1 to 16 bytes, and on the plain i386
+    and x86-64 builds at 1 byte and at 60 KB. One extra 1 MB mapping made before `main` does.
 - **Windows**: tools/playtest.py's recipe (its prefix functions, now importable): a wine prefix of its own under
   `--work` (never `~/.wine`), sound into ALSA's null device, the logos and movies skipped in a throwaway copy of the exe,
   on a private Xvfb of 800x600 (an explicit display from :200 up; playtest.py no longer uses `-displayfd`) with openbox
@@ -1498,9 +1941,10 @@ DWM's own flip model ("full-screen optimizations"), and DWM knows that frame. Th
   `VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT` on the swapchain, plus its instance extension
   `VK_KHR_get_surface_capabilities2`, each only when the loader and device list it. The window stays the monitor's
   size. A driver without the extension behaves as before, and the trace (`$GTASA_PORT_TRACE`) says
-  `VK_EXT_full_screen_exclusive enabled` or `not there`. The present mode is unchanged: FIFO (or FIFO_RELAXED) with the
-  frame limiter's vsync, IMMEDIATE or MAILBOX without it. DWM's own independent flip can still take a composed
-  swapchain, and capture sees that.
+  `VK_EXT_full_screen_exclusive enabled` or `not there`. The present mode is the Linux port's: FIFO (or FIFO_RELAXED)
+  with the flip's vsync, MAILBOX for a frame limit above the refresh where there is one, IMMEDIATE (else MAILBOX,
+  FIFO_RELAXED, FIFO) without vsync (with `AllowTearing=1`, [above](#allow-tearing), or `$GTASA_PORT_VSYNC=0`). DWM's
+  own independent flip can still take a composed swapchain, and capture sees that.
 - **OpenGL** has no such request, so its window isn't the monitor's size. It starts one row above the monitor's top
   edge, a row that is off the screen. The drawable (`PortWindowGetDrawableSize`) is the rest of the window, the
   monitor's size, and GL's origin is the bottom left, so the swap's blit lands on the monitor 1:1 with nothing scaled.
@@ -1941,6 +2385,64 @@ is 15-30% behind it, and Vulkan on lavapipe is 30-50% behind in the open city bu
 land within the run-to-run spread, as #4714 found. On the RX 5700 XT both of the port's renderers run at 105-134 fps
 (800x600, the hook's frame limiter off), and neither is ahead of the other.
 
+## Sanitizers
+
+`-DGTASA_PORT_SANITIZE=ON` (off by default) builds everything the port compiles with AddressSanitizer and
+UndefinedBehaviorSanitizer (`-fsanitize=address,undefined`), as a test build in a folder of its own. The nix shell's
+clang has the i386 runtimes, so the default build takes it:
+
+```sh
+nix-shell nix/linux-port-shell.nix --run 'cmake -S port/linux -B build/linux-san -DGTASA_PORT_WINDOW=headless \
+  -DGTASA_PORT_RENDERER=null -DGTASA_PORT_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build/linux-san'
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=0:log_path=san UBSAN_OPTIONS=print_stacktrace=1:log_path=san \
+  GTASA_PORT_PLAY=1 build/linux-san/gta_sa --data <the game's folder>
+```
+
+- A report doesn't end the run (`-fsanitize-recover=address`, `halt_on_error=0`), and UBSan reports each place once.
+  `-fno-sanitize=return` is in the set: PC's `vorbisCloseCB` ends without a return (what the port's
+  `-fno-strict-return` is for), and that check can't go on.
+- Most reports are PC's own code doing what PC does: out-of-range enum values loaded from the data (`AssocGroupId`
+  128-133), float-to-integer conversions out of range, misaligned reads of the sound banks and the script, reads past a
+  few arrays. #4427 has the first run's list, sorted into those, the port's own bugs (fixed, #5331) and the system
+  libraries' noise. PC's are left as they are.
+- With the GL ES 2 and Vulkan backends, `ASAN_OPTIONS` needs `detect_odr_violation=0`: tools/prefix-backend.py's
+  renamed copies of the backends' objects each carry AddressSanitizer's module constructor, so the game's globals are
+  registered more than once and reported as defined twice (`nm` has one of each).
+- The i386 build has 4 GB of address space, and AddressSanitizer's shadow memory and quarantine take a large part of
+  it: the GL ES 2 and Vulkan builds on llvmpipe and lavapipe (whose LLVM compiles the shaders in the process) reach
+  some 3 GB at once and can run out of memory after a few minutes. Most of that is llvmpipe's threads, one per CPU,
+  each with an 8 MB stack and its own malloc arena: `LP_NUM_THREADS=4` keeps them few, and with it both sanitized
+  builds ran 9 minutes of driving below 2.5 GB (`quarantine_size_mb=16` helps too). The headless null-renderer build
+  stays near 1 GB. The x86-64 build (`-DGTASA_PORT_ARCH=x86_64`) has no such limit.
+- Without sanitizers, the GL ES 2 and Vulkan builds grow by some 300-400 MB over the first 10-20 minutes of play and then
+  level off (about 1.4 and 1.6 GB of address space). That isn't a leak: the backends' textures, buffers and pipelines
+  stay bounded and every destroyed raster frees its texture; the growth is llvmpipe's and lavapipe's compiled shaders
+  and the streaming's working set warming up (#4427, leakA's measurements).
+
+### ThreadSanitizer
+
+`-DGTASA_PORT_TSAN=ON` (off by default) builds everything the port compiles with ThreadSanitizer, as a 64-bit test
+build in a folder of its own. It can't be combined with `GTASA_PORT_SANITIZE`, and ThreadSanitizer has no i386 runtime:
+
+```sh
+NIX_BUILD_SHELL=bash nix-shell nix/linux-port-shell.nix --arg x64 true --run 'cmake -S port/linux -B build/linux-tsan \
+  -DGTASA_PORT_ARCH=x86_64 -DGTASA_PORT_WINDOW=headless -DGTASA_PORT_RENDERER=null -DGTASA_PORT_TSAN=ON \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build/linux-tsan'
+TSAN_OPTIONS="suppressions=port/linux/tests/tsan.supp halt_on_error=0 history_size=5 report_signal_unsafe=0 log_path=tsan" \
+  GTASA_PORT_PLAY=1 build/linux-tsan/gta_sa --data <the game's folder>
+```
+
+- `port/linux/tests/tsan.supp` lists the races that were looked at and found harmless. Each entry says why: values
+  polled across threads, where a stale read only delays (the stream thread's status getters, the audio clock's
+  start-up); and OpenAL Soft's own synchronisation, which ThreadSanitizer can't see in an uninstrumented library.
+  A race that can change behaviour is fixed, not listed there.
+- With it, tsanA's runs (#4427: 68 missions with and without cutscenes, free roam with radio retunes, user tracks and
+  save/load) left PC's unlocked audio hand-overs. The streaming channel's state and play time are read and written by
+  the game's thread and the stream thread without a lock, and so is `g_numSoundChannelsUsed`, a count nothing reads.
+  #4427's results comment sorts them.
+- The x86-64 headless null-renderer build stayed below 320 MB resident in those runs, and kept to 30 fps in step with real
+  time.
+
 ## Modding: the symbols file
 
 Each link of `gta_sa` writes `gta_sa.symbols.txt` next to it (a POST_BUILD step running `tools/linksymbols.py` on the
@@ -2066,6 +2568,19 @@ no assembly. What #4659 added:
   12 and 16 with 8-byte ones), so each field came one float early (s0 read theta, the translation the skew). Under
   `GTA_PORT` they read `RpUVAnimInterpFrame`'s own data (the macro is given the address that puts its data there);
   the matching builds keep the original text.
+- **The replay's camera packet** (#4421, sanB): `CPacketCamera` holds the camera's `CMatrix`, 0x50 bytes and
+  8-aligned with 64-bit pointers, so its `m_vecPlayerCoors` sat at 0x58, past the packet's 0x58 bytes
+  (`REPLAY_PACKET_CAMERA_SIZE`): the clock and weather packets recorded after it overwrote it. A replay's camera then
+  looked at a point made of their bytes, and `TriggerPlayback` loaded the scene around it (`FindFirstFocusCoordinate`):
+  1,100 m from the player in the run that found it, on the sanitizer build's UBSan misalignment report. Under
+  `GTA_PORT` the packet keeps PC's 32-bit matrix (`CMatrixSerialize`, as the saves do), so it is PC's 0x58 bytes on
+  every target, and `static_assert`s check every packet's size against the size the recording steps over.
+- **The replay buffers' alignment** (#4427, repA): the packets are read and written in place in `CReplay::Buffers`
+  through their classes (4-byte alignment), but the `uint8` array asked for none, and the i386 build's linker put it at
+  an odd address: every packet access was misaligned (UBSan's `-fsanitize=alignment`: 416 sites in replay.cpp; x86
+  forgives it). The declaration asks for 4 (`__declspec(align(4))`). Every packet's offsets are PC's on i386, x86-64 and
+  aarch64, and a `replay.rep` written by any of the three plays back on the others position for position, frame by
+  frame (repA's results on #4427).
 
 Measured (2026-11-30, llvmpipe on Xvfb, in the bwrap sandbox): the x86-64 build compiles every unit with no
 error; windowed, `GTASA_PORT_PLAY` plays both movies with their sound, loads and runs into the game (state 9: the
@@ -2154,10 +2669,10 @@ The audit (what is x86-only, and what each became):
 | `long double` | none | |
 | Fused multiply-add | all float code | `-ffp-contract=off` |
 | Float to `unsigned` | 124 sites (LLVM IR's `fptoui ... to i32/i64` over every port unit) | cl converts through `__ftol2`'s 64-bit integer, so a negative float wraps; arm64's `fcvtzu` makes it 0. Interior.cpp's and ProcObjects.cpp's seeds are negative for most of the map: `(uint32)(Int64)` under `GTA_PORT`. So are (#4670) the health added to the stats when health is over the maximum (the health pickup in pickups.cpp, eating in `CStats::IncrementStat`: PC's wrap raises max health at once) and `DRAW_CORONA`'s id west or south of -3000 (script3.cpp). The others are times, sizes and counters that aren't negative, and colours: fxInfo.cpp's come from effects.fxp's keys, all 0 to 255, and Lines.cpp's interpolate between colours |
-| Float to `int` out of range | any | x86 gives 0x80000000, arm64 saturates (and NaN gives 0); only for values that are already wrong |
+| Float to an integer out of range | any | x86 gives 0x80000000 for a 32-bit integer and keeps the low bits of that for a narrower one, arm64 saturates (and NaN gives 0), and every clang (21-23, i386 and x86-64) vectorises some narrowing conversions with saturating packs (`cvttps2dq`, `packssdw`, `packuswb`). cl keeps the low bits of `__ftol2`'s 64-bit integer. Each conversion UBSan saw out of range with a finite value (#4427, ubG) goes through `dma.h`'s `ClFtol` under `GTA_PORT`, which gives PC's bits on every target: the decision makers' chances (500 and 1000 in a byte, saturated to 255 by the vectorised `CDecision::Set`), the compressed quaternions, translations and matrices, the health bytes, timecyc.dat's doubled alphas, cover and car generator headings, sound frequencies and play times, colours, the replay's packing and `TimeToLeaveLink` past 2^31. The NaN and infinity ones are left: they come only from positions that are already wrong (#5379), and narrower types get PC's 0 from x86 anyway |
 | Flush to zero | RenderWare's D3D9 device sets MXCSR.FTZ | not in the port on any architecture: PC's own float code was x87, which FTZ doesn't touch. arm64's counterpart is FPCR.FZ, for a denormal path that is ever slow on Apple Silicon; nothing measured needs it |
 | `%d` given a float | `Stats.cpp`'s weight in kilograms (`sprintf("%dkgs", inum1 * 0.4536f)`) | i386 passes the double on the stack and `%d` reads its low dword, which PC shows (a large or 0 number); x86-64 and arm64 pass it in a vector register and `%d` reads an unrelated integer register. Under `GTA_PORT` the low dword is passed as an int (#4670), so every target prints PC's number |
-| Memory order | stream, fade and CD threads | data crosses under critical sections and events (pthread locks, full barriers); the flags polled with `Sleep` only stop a loop |
+| Memory order | stream, fade and CD threads | data crosses under critical sections and events (pthread locks, full barriers); the flags polled with `Sleep` only stop a loop. The fade thread's requests (`AESmoothFadeThread.cpp`) cross with no lock: a request's fields, then its state, read in that order by the other thread, which x86 keeps and arm64 needn't. Release and acquire fences there (#4427, armA). The stream thread's new track crosses the same way (`AEStreamingChannel.cpp`): the decoder and the filled buffer, then `STREAM_STATUS_READY`, which the game's thread reads before `Play`. A release fence before each READY and an acquire fence in `Play` (#4427, armB) |
 | `realloc` moving a block | `FxMemoryPool_c::Optimise` | PC's heap shrinks in place; glibc under qemu-user moved the 1 MB pool (macOS's malloc can too) and the blueprints dangled: the ports leave it, as Android's empty Optimise does |
 
 Measured (2026-11-30): every unit compiles for aarch64 with no error and the game links, with SDL2, GL ES 2 (RWMBR),
@@ -2188,8 +2703,9 @@ Grove Street at 1.8 fps (lavapipe under qemu) for 15 minutes with no crash.
 
 `.github/workflows/linux-port.yml` (#4708): on pull requests that touch `port/**`, `src/**`, `thirdparty/**`,
 `nix/linux-port-shell.nix` or the workflow, and by hand (`workflow_dispatch`), on `ubuntu-24.04`. It's separate from
-`verify.yml`, whose `gates` stays the one required check. No secrets and no game files: the SDK headers (RenderWare,
-EAX 4.0, DirectX) come from the public toolchain zip, checked against `tools/deps-zip.sha256`.
+`verify.yml`, whose `gates` stays the one required check. No secrets, no game files and no SDK: RenderWare's
+headers are `src/RenderWare/include`'s, and the DirectX names the game's units use are the port's stand-ins
+(`port/linux/include`).
 
 - `build (i386)` and `build (x86-64)`: the nix shell (`--arg x64 true` for x86-64), configured with each layer forced
   (`-DGTASA_PORT_WINDOW=sdl2 -DGTASA_PORT_RENDERER=gles2 -DGTASA_PORT_AUDIO=openal -DGTASA_PORT_USERTRACKS=ffmpeg
@@ -2457,7 +2973,7 @@ shell's binary cache, none of them in the tree.
 | a movie decoder for MPEG-1 (`movies/Logo.mpg`, `GTAtitles.mpg`): pl_mpeg (one header), or FFmpeg's libavcodec/libavformat | osw.cpp's DirectShow movies | no (`AND_PlayMovie`; its Linux port stubs it) | pl_mpeg MIT, vendored; FFmpeg LGPL-2.1+ | pl_mpeg: none needed; FFmpeg `libavcodec-dev:i386` (Debian), `lib32-ffmpeg` (Arch) |
 | (optional) mpg123 or dr_mp3 | MP3 user tracks, in place of QuickTime | yes (mpg123 1.13.3) | LGPL-2.1 / public domain | `libmpg123-dev:i386`, `lib32-mpg123` |
 | zlib, libpng, libjpeg | already in the tree from their original releases (#2745) | yes | zlib / libpng / IJG | none (built from `thirdparty/`) |
-| RenderWare 3.6 SDK headers (`deps/rw36`) | rwcore.h, rpworld.h ... | its own RWMBR headers | proprietary, the user's copy | none: `deps/` |
+| RenderWare 3.6's public headers | rwcore.h, rpworld.h ... | its own RWMBR headers | sa_modern's own (`src/RenderWare/include`, since 2026-12-07; the SDK's before) | none: in the tree |
 | CMake ≥ 3.16, Python 3 | the build and its reports | — | BSD-3 / PSF | everywhere |
 | Vulkan loader and Vulkan-Headers, shaderc (glslang); Mesa's lavapipe for tests | the Vulkan renderer (`GTASA_PORT_VULKAN`, #4687) | no | Apache-2.0 / MIT | `libvulkan-dev:i386 libshaderc-dev:i386` + `mesa-vulkan-drivers:i386`; Arch `lib32-vulkan-icd-loader vulkan-headers shaderc lib32-vulkan-swrast`; Nix `pkgsi686Linux.vulkan-loader vulkan-headers shaderc` (the user's OK, 2026-12-01, #4683; not the validation layers) |
 | (testing only) Xvfb, xdotool, xwininfo, xprop | `port/linux/tools/xvfb-check.py`: the SDL2 build on a virtual display | — | MIT | `xvfb xdotool x11-utils`; Nix: the shell's `--arg withXvfb true` |
@@ -2616,4 +3132,4 @@ OpenAL, skipped on a key, a click or a pad button as PC's are.
 ## Milestone
 
 The proposal: a GitHub milestone **"Linux port (separate)"**, with the tracking issue and one issue per phase, and a
-one-line pointer in ROADMAP.md to this page. It isn't one of the IDE milestones 1-3.
+one-line pointer in the README to this page. It isn't one of the IDE milestones 1-3.

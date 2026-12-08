@@ -3,8 +3,8 @@
 
 #include <string.h>
 
-/* D3DX's matrix functions, from the DirectX 9.0b SDK in deps, as d3d9device.h reaches d3d9.h */
-#include "../../../../deps/dx90bsdk/sdk/Include/d3dx9math.h"
+/* D3DX's matrix functions (D3DX's NuGet package), as d3d9device.h reaches d3d9.h */
+#include <d3dx9math.h>
 
 /* The numbers left in this file: D3DX matrices are 16-byte aligned, and 0.577350259 is 1 / sqrt(3), each component
    of a unit vector along the diagonal (#4452) */

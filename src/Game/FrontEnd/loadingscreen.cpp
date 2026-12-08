@@ -89,7 +89,6 @@ void CLoadingScreen::NewChunkLoaded()
         return;
     }
 
-#if defined(GTA_FIXES)
     // A fix of PC's own bug (#4676): PC's (590d00) moves to the next splash every 5 seconds with no test of the last
     // index (DisplayNextSplash has one, this path doesn't: DoPCScreenChange(false) increments m_currDisplayedSplash as
     // it is), so a load longer than the 7 splashes (about 35 s: a slow machine or disc, a debug build, qemu) draws
@@ -98,9 +97,6 @@ void CLoadingScreen::NewChunkLoaded()
     if (m_currDisplayedSplash < NUM_LOADING_SPLASHES - 1 &&
         ((m_currDisplayedSplash == 0 && timeSince >= LOADING_FIRST_SPLASH_TIME) ||
          (m_currDisplayedSplash != 0 && timeSince >= LOADING_SPLASH_TIME)))
-#else
-    if ((m_currDisplayedSplash == 0 && timeSince >= LOADING_FIRST_SPLASH_TIME) || (m_currDisplayedSplash != 0 && timeSince >= LOADING_SPLASH_TIME))
-#endif
     {
         DoPCScreenChange(false);
         m_timeSinceLastScreen = time;

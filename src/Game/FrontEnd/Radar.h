@@ -32,6 +32,7 @@
 #define RADAR_FRONTEND_MAP_RANGE 2990.0f  // real name unknown
 #define RADAR_ZOOM_OUT_START 0.3f  // real name unknown
 #define RADAR_ZOOM_OUT_END 0.9f  // real name unknown
+#define RADAR_PLANE_HEIGHT_FOR_ZOOM 200.0f  // real name unknown: a plane's height over this is its zoom-out speed
 
 // a blip's handle (GetNewUniqueBlipIndex): its ms_RadarTrace index in the low 16 bits and its slot's reference count
 // (1 to BLIP_MAX_REFERENCE) above. Real names unknown: Android has the literals
@@ -60,6 +61,9 @@
 // how far from the map's centre (MAP_OFFSET_X and MAP_OFFSET_Y) LimitToMap keeps a point outside the options menu, on
 // the 640 x 448 screen. Real name unknown: Android has the literal
 #define MAP_LIMIT_HALF_SIZE 140  // real name unknown
+// the options menu's map draws its cursor cross at the place picked while the mouse is at least this far inside each of
+// the screen's edges (or hidden), on the 640 x 448 screen. Real name unknown: Android has no mouse
+#define MAP_CURSOR_MOUSE_MARGIN 60.0f  // real name unknown
 
 // DisplayThisBlip's force: a negative value asks the map legend's groups (Frontend.h's MAP_LEGEND_GROUP_*), and 1 to 3
 // draw one class of sprite blips whatever the legend says: the places (shops, services), the rest, and the people and
@@ -92,6 +96,9 @@
 #define RUNWAY_LIGHTS_RANGE 500.0f  // real name unknown
 #define RUNWAY_LIGHT_STEP 100  // real name unknown
 #define RUNWAY_LIGHT_TIME 3  // real name unknown
+// the runway's light moves only in a frame that starts a new RUNWAY_LIGHT_FRAME_MS of the game clock (#4956): every
+// frame at PC's 25 fps
+#define RUNWAY_LIGHT_FRAME_MS 40
 
 // the 3D markers over blips (DrawBlips): a mission blip's cylinder (alpha and pulse period) and an entity's cone (pulse
 // period, pulse fraction and rotation rate; the cylinder pulses as much). Real names unknown: Android has the literals
@@ -100,6 +107,17 @@
 #define BLIP_MARKER_CONE_PERIOD 1024  // real name unknown
 #define BLIP_MARKER_PULSE_FRACTION 0.2f  // real name unknown
 #define BLIP_MARKER_CONE_ROTATE_RATE 5  // real name unknown
+// the debug marker over a blip (ShowRadarMarker, with CTheScripts::DbgFlag): its scale shrinks by this each frame from
+// the largest, down to 1, and starts again. Real names unknown: Android has the literals
+#define BLIP_MARKER_SCALE_MAX 5.0f  // real name unknown
+#define BLIP_MARKER_SCALE_STEP 0.1f  // real name unknown
+// an arrow blip shows as higher than the player (BLIP_HEIGHER_THAN_PLAYER) when it is more than this far above the
+// player, and as lower when more than this far below; else level. Real names unknown: Android has the literals
+#define BLIP_HIGHER_MARGIN 2.0f  // real name unknown
+#define BLIP_LOWER_MARGIN 4.0f  // real name unknown
+// a flashing zone's (RADARMODE_FLASHING) alpha goes once round a sine in this many milliseconds. Real name unknown:
+// Android has the literal
+#define RADAR_ZONE_FLASH_PERIOD 1024  // real name unknown
 
 // sRadarTrace::nColour's indices (CRadar::GetRadarTraceColour; 5 and 6 repeat red and blue): names Android's, not the
 // original's (unconfirmed). Any other value is an RGBA colour
@@ -112,6 +130,9 @@
 #define BLIP_COLOUR_BLUE_ALT 6  // real name unknown: blue again
 #define BLIP_COLOUR_THREAT 7  // red, or blue for a friendly blip
 #define BLIP_COLOUR_DESTINATION 8
+// the size the scripts' ADD_BLIP_FOR_* commands give their blips (a new blip's is 1). Real name unknown: Android has
+// the literal
+#define BLIP_SCALE_SCRIPT 3  // real name unknown
 
 // the radar's blip sprites (RadarBlipSprites's indices): the DWARF's anonymous enum (Radar.h:47), Android's names
 enum
@@ -253,7 +274,7 @@ typedef struct
     UInt8 bBlipFade : 1;
     UInt8 nCoordBlipAppearance : 2;
     UInt8 nBlipDisplayFlag : 2;  // 0x26
-    UInt8 BlipType : 4;
+    UInt8 BlipType : 4;  // #4452: eBlipType's values, in 4 bits as Android has them
 } sRadarTrace;
 
 class CRadar

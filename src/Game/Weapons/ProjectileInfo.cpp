@@ -251,7 +251,10 @@ bool CProjectileInfo::AddProjectile(CEntity *pEntProjOwner, eWeaponType ProjType
     {
         // original bug: tests the slot before the bound, so a full table reads gaProjectileInfo[MAX_PROJECTILES]
         int32 i = 0;
-        while (gaProjectileInfo[i].m_bProjectileActive && i < MAX_PROJECTILES)
+        // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page), as CBulletInfo::AddBullet's: clang 22 and 23
+        // (-O2, -O3) take the read past a full table as proof that a slot is always free, drop the bound and the return
+        // below, and write the new projectile over whatever follows gaProjectileInfo. The bound first
+        while (i < MAX_PROJECTILES && gaProjectileInfo[i].m_bProjectileActive)
         {
             i++;
         }
@@ -452,6 +455,9 @@ void CProjectileInfo::RemoveProjectile(CProjectileInfo *pProjInfo, CProjectile *
     delete pProj;
 }
 
+// a rocket's trail, particles a metre of a 25 fps frame's flight (#4956): PC's one a metre of a frame's, at least one
+#define ROCKET_TRAIL_PARTICLES_PER_METRE 1.0f
+
 // Updates every active projectile: the elasticity damping, the teargas, the rockets' smoke trail, the timeout and each
 // type's own movement and collision tests (an if chain where Android has a switch; PC's heat seeker is a projectile
 // type of its own with flare decoys). Matched with three invented parts (the first two accepted as readable on
@@ -522,10 +528,19 @@ void CProjectileInfo::Update()
                         float fx, fy, fz;
 
                         // the gas chokes peds once the canister has been out 2.5 s (it lasts 20 s, AddProjectile)
-                        if (CTimer::GetTimeInMilliseconds() >
-                            pProjInfo->m_fTimeExpires - PROJECTILE_TEARGAS_GAS_TIME_LEFT)
+                        // PC: `GetTimeInMilliseconds() > m_fTimeExpires - PROJECTILE_TEARGAS_GAS_TIME_LEFT`, which
+                        // goes wrong across the clock's wrap at 2^32 (#4427: the end's test below)
+                        if ((Int32)(CTimer::GetTimeInMilliseconds() -
+                                    (pProjInfo->m_fTimeExpires - PROJECTILE_TEARGAS_GAS_TIME_LEFT)) > 0)
                         {
-                            if (CGeneral::GetRandomNumberInRange(0, 100) < 10)
+                            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The
+                            // 1 in 10 chance of a choking damage event (1 health each, CWorld::SetPedsChoking) is
+                            // drawn every frame, so the gas hurts faster the higher the frame rate: a ped 1.5 m from a
+                            // canister lost 25-37 health at 25 fps and died in 8.3 s at 140 fps, 2.8 s uncapped. Here
+                            // it's drawn once every 40 ms of the game clock, PC's frame at its 25 fps
+                            if (CTimer::GetTimeInMilliseconds() / PROJECTILE_TEARGAS_FRAME_MS !=
+                                    CTimer::GetPreviousTimeInMilliseconds() / PROJECTILE_TEARGAS_FRAME_MS &&
+                                CGeneral::GetRandomNumberInRange(0, 100) < 10)
                                 CWorld::SetPedsChoking(pProj->GetPosition().x, pProj->GetPosition().y,
                                                        pProj->GetPosition().z, PROJECTILE_TEARGAS_RADIUS,
                                                        pProjInfo->m_pEntProjectileOwner);
@@ -539,7 +554,10 @@ void CProjectileInfo::Update()
                     FxPrtMult_c fxMults(0.3f, 0.3f, 0.3f, 0.3f, 0.5f, 1.0f, 0.08f);
                     CVector moveVec = pProj->m_vecMoveSpeed * CTimer::GetTimeStep();
                     float rocketSpeed = moveVec.Magnitude();
-                    int32 numParticles = MAX(1, (int32)rocketSpeed);
+                    // A fix of PC's own frame-rate dependence (#4956): a rocket's trail, one particle a metre of this
+                    // frame's flight and at least one a frame in PC, is PC's count for a 25 fps frame's flight here,
+                    // shared out by the game clock (fx.h)
+                    int32 numParticles = FxParticlesThisFrameAlong(ROCKET_TRAIL_PARTICLES_PER_METRE, pProj->m_vecMoveSpeed, pProj);
 
                     for (int32 i = 0; i < numParticles; i++)
                     {
@@ -565,7 +583,14 @@ void CProjectileInfo::Update()
                     }
                 }
 
-                if (CTimer::GetTimeInMilliseconds() > pProjInfo->m_fTimeExpires && pProjInfo->m_fTimeExpires > 0)
+                // A fix of PC's own (#4427, wrapA). PC tests `GetTimeInMilliseconds() > m_fTimeExpires`, the end as
+                // a time on the clock, which wraps to 0 after 2^32 ms (49.7 days, which a save carries on): a grenade,
+                // molotov, tear gas canister or rocket in flight when it wrapped never reached its end (a grenade lying
+                // still never went off, a rocket flew on until it hit something), and one thrown in the last seconds
+                // before it, whose end passed 2^32, went off at once, in the thrower's hand. The time left is now the
+                // signed difference, PC's answer for any end within 24.8 days; 0 is still "no end" (a satchel charge)
+                if (pProjInfo->m_fTimeExpires > 0 &&
+                    (Int32)(CTimer::GetTimeInMilliseconds() - pProjInfo->m_fTimeExpires) > 0)
                 {
                     // a satchel charge never goes off by itself: past its time it waits for the detonator, and when the
                     // player has no detonator left its time is cleared, so it's updated as a plain projectile again

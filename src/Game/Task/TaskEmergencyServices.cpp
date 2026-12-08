@@ -24,6 +24,9 @@
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Heli.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: the blend deltas (the CPR anim's 4, the stand
+// still's 8)
+
 // CTaskSimpleGiveCPR
 
 CTaskSimpleGiveCPR::CTaskSimpleGiveCPR(CAccident *pAccident)
@@ -109,7 +112,7 @@ bool CTaskSimpleGiveCPR::MakeAbortable(CPed *pPed, const int iPriority, const CE
         if (m_pAnim)
         {
             m_pAnim->SetFinishCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim = NULL;
         }
         return true;

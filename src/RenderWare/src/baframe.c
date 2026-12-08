@@ -1,5 +1,7 @@
 #include "baframe.h"
 
+/* The numbers left in this file: the free list's block size and the static plugins' size rounded up to 4 bytes (#4452) */
+
 /* The file's RCS id, which the exe holds with these bytes */
 static const char rcsid[] = "@@(#)$Id: //RenderWare/RW36Active/rwsdk/src/baframe.c#1 $";
 

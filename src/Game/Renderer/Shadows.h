@@ -32,9 +32,15 @@ enum
 #define MAX_PERMANENT_SHADOWS 48  // real name unknown
 #define MAX_POLYBUNCHES 360  // real name unknown
 #define MAX_POLYBUNCH_POINTS 7  // real name unknown
+// the time step of PC's 25 fps frame: a vehicle's or its lights' shadow is cached as a static one only below a frame's
+// worth of that time step of movement (StoreShadowForVehicle, StoreCarLightShadow, #4956)
+#define SHADOW_MOVING_FRAME_TIME_STEP 2.0f
 // ShadowIndexList: a fan of 8 triangles over a polygon bunch's points, 3 indices each. Real names unknown
 #define NUM_SHADOW_FAN_TRIANGLES 8  // real name unknown
 #define SHADOW_INDEX_LIST_SIZE 24  // real name unknown
+// CastShadowEntityXY: a shadow's quad clipped against a collision triangle's edges, as points (and texture points) on
+// its two lists. Real name unknown: Android has the literal
+#define SHADOW_CLIP_MAX_POINTS 10  // real name unknown
 
 // The shadow texture numbers the script passes to the short StoreShadowToBeRendered. Real names unknown: Android has
 // the literals
@@ -69,6 +75,9 @@ enum
 // UpdatePermanentShadows: burnt-out oil stays this long (ms), and its fire spreads to oil this near. Real names unknown
 #define OIL_DONE_BURNING_TIME 2000  // real name unknown
 #define OIL_FIRE_SPREAD_DIST 3.0f  // real name unknown
+// the fire lit on burning oil: its size and burn time (ms). Real names unknown: Android has the literals
+#define OIL_FIRE_SIZE 1.8f  // real name unknown
+#define OIL_FIRE_BURN_TIME 2000  // real name unknown
 
 // 0x34 bytes
 struct CStoredShadow

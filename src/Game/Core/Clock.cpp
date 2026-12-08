@@ -9,7 +9,9 @@
 #include "Camera.h"
 #include "../Vehicles/handlingMgr.h"
 
-uint8 CClock::daysInMonth[12] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+// The numbers left bare in this file (#4452): daysInMonth's days (February's 29, as Android has them all)
+
+uint8 CClock::daysInMonth[CLOCK_MONTHS_PER_YEAR] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 uint32 CClock::ms_nMillisecondsPerGameMinute;
 uint32 CClock::ms_nLastClockTick;
 uint8 CClock::ms_nGameClockMonths;
@@ -31,12 +33,12 @@ void CClock::Initialise(uint32 nMillisecondsPerGameMinute)
     ms_nLastClockTick = CTimer::GetTimeInMilliseconds();
     ms_nGameClockMonths = 1;
     ms_nGameClockDays = 1;
-    ms_nGameClockHours = 12;
+    ms_nGameClockHours = CLOCK_START_HOUR;
     ms_nGameClockMinutes = 0;
     ms_nGameClockSeconds = 0;
     bClockHasBeenStored = false;
 
-    CurrentDay = 4;
+    CurrentDay = CLOCK_START_DAY_OF_WEEK;
 }
 
 void CClock::SetGameClock(uint8 nHours, uint8 nMinutes, uint8 nDay)
@@ -55,27 +57,27 @@ void CClock::SetGameClock(uint8 nHours, uint8 nMinutes, uint8 nDay)
 
 void CClock::NormaliseGameClock()
 {
-    while (ms_nGameClockSeconds >= 60)
+    while (ms_nGameClockSeconds >= CLOCK_SECONDS_PER_MINUTE)
     {
-        ms_nGameClockSeconds -= 60;
+        ms_nGameClockSeconds -= CLOCK_SECONDS_PER_MINUTE;
         ms_nGameClockMinutes++;
     }
-    while (ms_nGameClockMinutes >= 60)
+    while (ms_nGameClockMinutes >= CLOCK_MINUTES_PER_HOUR)
     {
-        ms_nGameClockMinutes -= 60;
+        ms_nGameClockMinutes -= CLOCK_MINUTES_PER_HOUR;
         ms_nGameClockHours++;
     }
-    while (ms_nGameClockHours >= 24)
+    while (ms_nGameClockHours >= CLOCK_HOURS_PER_DAY)
     {
         ms_nGameClockDays++;
-        ms_nGameClockHours -= 24;
+        ms_nGameClockHours -= CLOCK_HOURS_PER_DAY;
     }
-    while (ms_nGameClockDays > 31)
+    while (ms_nGameClockDays > CLOCK_MAX_DAYS_PER_MONTH)
     {
         ms_nGameClockMonths++;
         ms_nGameClockDays = 1;
     }
-    while (ms_nGameClockMonths > 12)
+    while (ms_nGameClockMonths > CLOCK_MONTHS_PER_YEAR)
         ms_nGameClockMonths = 1;
 }
 
@@ -84,10 +86,10 @@ uint32 CClock::GetGameClockMinutesUntil(uint8 nHours, uint8 nMinutes)
     uint32 nCurrentTimeInMinutes;
     uint32 nTargetTimeInMinutes;
 
-    nCurrentTimeInMinutes = (ms_nGameClockHours * 60) + ms_nGameClockMinutes;
-    nTargetTimeInMinutes = (nHours * 60) + nMinutes;
+    nCurrentTimeInMinutes = (ms_nGameClockHours * CLOCK_MINUTES_PER_HOUR) + ms_nGameClockMinutes;
+    nTargetTimeInMinutes = (nHours * CLOCK_MINUTES_PER_HOUR) + nMinutes;
     if (nTargetTimeInMinutes < nCurrentTimeInMinutes)
-        nTargetTimeInMinutes += 24 * 60;
+        nTargetTimeInMinutes += CLOCK_HOURS_PER_DAY * CLOCK_MINUTES_PER_HOUR;
     return nTargetTimeInMinutes - nCurrentTimeInMinutes;
 }
 
@@ -108,8 +110,14 @@ bool CClock::GetIsTimeInRange(uint8 nStartHour, uint8 nEndHour)
 
 void CClock::Update()
 {
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The time-lapse cheat
+    // (FASTWEATHER_CHEAT) moves the clock on a minute a frame, so a game day went by in 58 s at 25 fps, 10 s at 140
+    // and 5 s at 300. Here it moves on a minute for every 40 ms of the game clock the frame starts (PC's 25 fps
+    // frame), so at 25 fps nothing changes
     if ((int32)(CTimer::GetTimeInMilliseconds() - ms_nLastClockTick) > (int32)ms_nMillisecondsPerGameMinute ||
-        CCheat::IsCheatActive(CCheat::FASTWEATHER_CHEAT))
+        (CCheat::IsCheatActive(CCheat::FASTWEATHER_CHEAT) &&
+         CTimer::GetTimeInMilliseconds() / CLOCK_TIME_LAPSE_FRAME_MS !=
+             CTimer::GetPreviousTimeInMilliseconds() / CLOCK_TIME_LAPSE_FRAME_MS))
     {
         if (!CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT) && !CCheat::IsCheatActive(CCheat::DUSK_CHEAT))
         {
@@ -117,15 +125,15 @@ void CClock::Update()
             ms_nLastClockTick += ms_nMillisecondsPerGameMinute;
             if (CCheat::IsCheatActive(CCheat::FASTWEATHER_CHEAT))
                 ms_nLastClockTick = CTimer::GetTimeInMilliseconds();
-            if (ms_nGameClockMinutes >= 60)
+            if (ms_nGameClockMinutes >= CLOCK_MINUTES_PER_HOUR)
             {
                 ms_nGameClockMinutes = 0;
                 ms_nGameClockHours++;
-                if (ms_nGameClockHours >= 24)
+                if (ms_nGameClockHours >= CLOCK_HOURS_PER_DAY)
                 {
                     ms_nGameClockHours = 0;
                     ms_nGameClockDays++;
-                    if (CurrentDay == 7)
+                    if (CurrentDay == CLOCK_DAYS_PER_WEEK)
                         CurrentDay = 1;
                     else
                         CurrentDay++;
@@ -134,14 +142,15 @@ void CClock::Update()
                     {
                         ms_nGameClockDays = 1;
                         ms_nGameClockMonths++;
-                        if (ms_nGameClockMonths > 12)
+                        if (ms_nGameClockMonths > CLOCK_MONTHS_PER_YEAR)
                             ms_nGameClockMonths = 1;
                     }
                 }
             }
         }
     }
-    ms_nGameClockSeconds = (CTimer::GetTimeInMilliseconds() - ms_nLastClockTick) * 60 / ms_nMillisecondsPerGameMinute;
+    ms_nGameClockSeconds = (CTimer::GetTimeInMilliseconds() - ms_nLastClockTick) * CLOCK_SECONDS_PER_MINUTE /
+                           ms_nMillisecondsPerGameMinute;
 }
 
 void CClock::StoreClock()
@@ -172,11 +181,11 @@ void CClock::OffsetClockByADay(Bool bForward)
         {
             ms_nGameClockDays = 1;
             ms_nGameClockMonths++;
-            if (ms_nGameClockMonths > 12)
+            if (ms_nGameClockMonths > CLOCK_MONTHS_PER_YEAR)
                 ms_nGameClockMonths = 1;
         }
         CurrentDay++;
-        if (CurrentDay > 7)
+        if (CurrentDay > CLOCK_DAYS_PER_WEEK)
             CurrentDay = 1;
     }
     else
@@ -186,11 +195,11 @@ void CClock::OffsetClockByADay(Bool bForward)
         {
             ms_nGameClockMonths--;
             if (ms_nGameClockMonths == 0)
-                ms_nGameClockMonths = 12;
+                ms_nGameClockMonths = CLOCK_MONTHS_PER_YEAR;
             ms_nGameClockDays = daysInMonth[ms_nGameClockMonths - 1];
         }
         CurrentDay--;
         if (CurrentDay == 0)
-            CurrentDay = 7;
+            CurrentDay = CLOCK_DAYS_PER_WEEK;
     }
 }

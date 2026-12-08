@@ -21,6 +21,9 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (84fe70-84ff10, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452): the rule file's keywords' lengths ("rule" 4, "end" 3) and the tattoos'
+// numbers 1 to 8
+
 // stat indices (their names aren't in the DWARF)
 #define STAT_FAT 21
 #define STAT_MUSCLE 23

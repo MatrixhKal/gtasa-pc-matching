@@ -24,28 +24,32 @@
 #include <string.h>
 #include <stdlib.h>
 
+// The numbers left bare in this file (#4452) are Android's literals too: GetChangingStatIndex's indices into
+// GetStatFromChangingStatIndex's table, `strncmp`'s 7 letters of "section", LoadShop's 32-character section name, the
+// clothes' respect and sex appeal changed in tens, and Las Vegas's prices 20% up (gPriceMultipliers by level)
+
 static CPedClothesDesc gStoredClothesState;
 int32 CShopping::ms_numItemsInShop;
-char CShopping::ms_shopLoaded[24];
+char CShopping::ms_shopLoaded[SHOPPING_SHOP_NAME_SIZE];
 int32 CShopping::ms_shopType;
 int32 CShopping::ms_numPriceModifiers;
 int32 CShopping::ms_numPrices;
 int32 CShopping::ms_priceSectionLoaded;
-uint32 CShopping::ms_shopContents[300];
+uint32 CShopping::ms_shopContents[SHOPPING_MAX_ITEMS_IN_SHOP];
 uint32 CShopping::ms_numBuyableItems;
-CShopping::ItemPrice CShopping::ms_prices[300];
-CShopping::PriceModifier CShopping::ms_priceModifiers[20];
-uint32 CShopping::ms_keys[560];
-CShopping::StatModifier CShopping::ms_statModifiers[560];
-bool CShopping::ms_bHasBought[560];
+CShopping::ItemPrice CShopping::ms_prices[SHOPPING_MAX_PRICES];
+CShopping::PriceModifier CShopping::ms_priceModifiers[SHOPPING_MAX_PRICE_MODIFIERS];
+uint32 CShopping::ms_keys[SHOPPING_MAX_BUYABLE_ITEMS];
+CShopping::StatModifier CShopping::ms_statModifiers[SHOPPING_MAX_BUYABLE_ITEMS];
+bool CShopping::ms_bHasBought[SHOPPING_MAX_BUYABLE_ITEMS];
 static bool gClothesHaveBeenStored;
 static CMultiBuilding *gpCurrentProperty;
-static int16 gStoredVehicleMods[15];
+static int16 gStoredVehicleMods[NUM_VEHICLE_UPGRADES];
 static int8 gComponentDamageState[MAX_CAR_NODES];
 const char *CShopping::ms_sectionNames[] = {"None",    "CarMods", "CarPaintJobs", "Furniture", "Clothes", "Haircuts",
                                             "Tattoos", "Gifts",   "Food",         "Weapons",   "Property"};
 
-static float gPriceMultipliers[4] = {1.0f, 1.0f, 1.0f, 1.2f};
+static float gPriceMultipliers[MAX_LEVELS] = {1.0f, 1.0f, 1.0f, 1.2f};
 
 int32 CShopping::GetPriceSectionFromName(const char *pSectionName)
 {
@@ -74,13 +78,13 @@ void CShopping::ShutdownForRestart()
 {
     RemoveLoadedShop();
     ms_numPriceModifiers = 0;
-    for (int32 i = 0; i < 560; i++)
+    for (int32 i = 0; i < SHOPPING_MAX_BUYABLE_ITEMS; i++)
         ms_bHasBought[i] = false;
 }
 
 int32 CShopping::GetItemIndex(uint32 key)
 {
-    for (int32 i = 0; i < 560; i++)
+    for (int32 i = 0; i < SHOPPING_MAX_BUYABLE_ITEMS; i++)
     {
         if (ms_keys[i] == key)
             return i;
@@ -109,7 +113,7 @@ uint32 CShopping::GetKey(const char *pTag, int32 section)
 
 int32 GetStatFromChangingStatIndex(int32 index)
 {
-    int32 stats[] = {21, 66, 80, 335, 22, 245};
+    int32 stats[] = {FAT, RESPECT_CLOTHES, SEX_APPEAL_CLOTHES, HEALTH, STAMINA, CALORIES};
 
     return stats[index];
 }
@@ -252,7 +256,7 @@ void CShopping::LoadPrices(const char *pSectionName)
         ms_prices[ms_numPrices].key = GetKey(pItem, ms_priceSectionLoaded);
 
         pNameTag = strtok(NULL, " \t,");
-        strncpy(ms_prices[ms_numPrices].nameTag, pNameTag, 8);
+        strncpy(ms_prices[ms_numPrices].nameTag, pNameTag, SHOPPING_NAME_TAG_SIZE);
 
         switch (ms_priceSectionLoaded)
         {
@@ -595,8 +599,8 @@ void CShopping::IncrementStat2(int32 stat, int32 change)
 
     switch (stat)
     {
-    case 66:
-    case 80:
+    case RESPECT_CLOTHES:
+    case SEX_APPEAL_CLOTHES:
         change *= 10;
         break;
     }
@@ -803,7 +807,7 @@ void CShopping::StoreVehicleMods()
     CVehicle *pVehicle = FindPlayerVehicle();
     int32 i;
 
-    for (i = 0; i < 15; i++)
+    for (i = 0; i < NUM_VEHICLE_UPGRADES; i++)
         gStoredVehicleMods[i] = pVehicle->m_upgrades[i];
 
     if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR)
@@ -851,7 +855,7 @@ void CShopping::RestoreVehicleMods()
     CVehicle *pVehicle = FindPlayerVehicle();
     int32 i;
 
-    for (i = 0; i < 15; i++)
+    for (i = 0; i < NUM_VEHICLE_UPGRADES; i++)
     {
         if (pVehicle->m_upgrades[i] != -1)
             pVehicle->RemoveVehicleUpgrade(pVehicle->m_upgrades[i]);
@@ -866,7 +870,7 @@ void CShopping::RestoreVehicleMods()
 
     pVehicle->SetupUpgradesAfterLoad();
 
-    for (int32 i = 0; i < 15; i++)
+    for (int32 i = 0; i < NUM_VEHICLE_UPGRADES; i++)
     {
         if (gStoredVehicleMods[i] != -1)
             CStreaming::SetModelIsDeletable(gStoredVehicleMods[i]);

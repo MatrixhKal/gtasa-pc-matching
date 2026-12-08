@@ -50,7 +50,6 @@ public:
     void PreloadCutsceneTrack(Int16 TrackID, Bool8 bWaitForPreload);
     void PlayPreloadedCutsceneTrack();
     void StopCutsceneTrack();
-    void ForceStop();  // the port's timeout in CAudioEngine's waits: report stopped at once
     Bool8 IsCutsceneTrackActive();
     Int8 GetCutsceneTrackStatus();
     void PreloadBeatTrack(Int16 TrackID, Bool8 bWaitForPreload);
@@ -61,5 +60,5 @@ private:
 };
 
 // defined in AECutsceneTrackManager.cpp
-extern Int16 gBeatTrackLookup[14];
+extern Int16 gBeatTrackLookup[14];  // #4452: the 14 beat tracks a cutscene picks by number, Android's literal
 extern CAECutsceneTrackManager AECutsceneTrackManager;

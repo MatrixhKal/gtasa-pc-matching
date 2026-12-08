@@ -30,6 +30,8 @@ void CLines::RenderLineNoClipping(float StartX, float StartY, float StartZ, floa
     }
 }
 
+// The numbers left bare in this file (#4452): LIndices' line strip indices, one per vertex, and the colours' bytes taken
+// out of their 0xRRGGBBAA words (shifts and & 255)
 static RwImVertexIndex LIndices[21] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
 
 // The start's y and z products are bracketed: the loop body is longer than one of cl's 80-instruction scheduling

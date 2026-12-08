@@ -1,0 +1,17 @@
+The game's scripts, with fixes (data/script/main.scm and script.img)
+====================================================================
+
+These are Grand Theft Auto: San Andreas 1.0's mission scripts compiled back from source, with fixes of
+the scripts' own bugs (the release notes list them). Without the fixes they are the 1.0 files, apart
+from padding the game never reads.
+
+Install: copy main.scm and script.img into your game's data/script folder, after keeping a copy of
+your own two files. They work with this release's builds and with the original 1.0 gta_sa.exe.
+
+Saves: a save stores where each running script is in main.scm. Your saves load as before, but a fix
+that changes main.scm's main part can make a save made with other scripts misbehave; keep your own
+files to go back.
+
+Sources: https://github.com/Almamu/sa_scm_sources (the scripts, one commit per fix), compiled by
+https://github.com/Almamu/sa_script_compiler (the decompiled sc.exe). The scripts are Rockstar's;
+this is an unofficial fan project.

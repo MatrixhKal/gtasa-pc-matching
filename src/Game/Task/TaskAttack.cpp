@@ -1,7 +1,8 @@
-// FAKEMATCH (#4957): AEUserRadioTrackManager.h is read here only for its IL, and WeaponInfo.h ahead of PedGroup.h, so
-// that under the one precompiled header (#4885) WeaponInfo.h's copies come after the precompiled
-// CVector::Magnitude2DSqr (61c0f0) and ahead of ColModel.h's CBoundingBox::SetBoundOffset (61c1a0), as the original's do
-#include "../Audio/AEUserRadioTrackManager.h"
+// Pad.h first, then WeaponInfo.h ahead of PedGroup.h: the original's run has WeaponInfo.h's copies (61c110-61c180)
+// after the precompiled CVector::Magnitude2DSqr (61c0f0) and ahead of ColModel.h's CBoundingBox::SetBoundOffset
+// (61c1a0), so its unit read WeaponInfo.h after that much IL of its own (#4885) and before ColModel.h. Which header gave
+// the IL isn't known; Pad.h is one the unit uses.
+#include "../Core/Pad.h"
 #include "../Weapons/WeaponInfo.h"
 #include "../Peds/PedGroup.h"
 #include "TaskAttack.h"
@@ -21,7 +22,6 @@
 #include "../Core/Crime.h"
 #include "../Core/Game.h"
 #include "../Core/General.h"
-#include "../Core/Pad.h"
 #include "../Core/Stats.h"
 #include "../Core/Timer.h"
 #include "../Core/Wanted.h"
@@ -117,7 +117,9 @@ static const float STEALTH_KILL_RANGE_MOVERATE = 0.05f;
 
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's TaskAttack.cpp has 147 of their 147 values as literals too, and no
-// name is known for them, so they stay numbers (#4452).
+// name is known for them, so they stay numbers (#4452). Named since: the instant blends
+// (AnimBlendAssociation.h's ANIM_INSTANT_BLEND_DELTA), the time steps a second (Timer.h's TIMER_STEPS_PER_SECOND)
+// and the gun's IK blend time (TaskAttack.h's USE_GUN_IK_BLEND_TIME).
 
 CTaskSimpleFight::CTaskSimpleFight(CEntity *pTargetEntity, int nCommand, uint32 nIdlePeriod)
     : CTaskSimple(),
@@ -167,7 +169,7 @@ bool CTaskSimpleFight::MakeAbortable(CPed *pPed, const int iPriority, const CEve
         if (m_pAnim)
         {
             if (iPriority == ABORT_PRIORITY_IMMEDIATE)
-                m_pAnim->SetBlendDelta(-1000.0f);
+                m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim = NULL;
         }
@@ -178,7 +180,7 @@ bool CTaskSimpleFight::MakeAbortable(CPed *pPed, const int iPriority, const CEve
             {
                 if (iPriority == ABORT_PRIORITY_IMMEDIATE)
                     CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE,
-                                                 1000.0f);
+                                                 ANIM_INSTANT_BLEND_DELTA);
                 else
                     CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE,
                                                  16.0f);
@@ -248,7 +250,6 @@ bool CTaskSimpleFight::ProcessPed(CPed *pPed)
 
     if (m_pAnim == NULL)
     {
-#if defined(GTA_FIXES)
         // A fix of PC's own bug (strip1). The player's fight stance only ends here, after PLAYER_FIGHT_IDLE_PERIOD
         // (2 s) of idle, or from the player's own controls. Meanwhile CTaskSimplePlayerOnFoot::MakeAbortable refuses
         // a script command's event while a secondary attack task runs, so a script that takes the controls away and
@@ -259,10 +260,6 @@ bool CTaskSimpleFight::ProcessPed(CPed *pPed)
         CPad *pPad = pPed->IsPlayer() ? ((CPlayerPed *)pPed)->GetPadFromPlayer() : NULL;
         if (pPed->IsPlayer() && (m_nIdleCounter > m_nIdlePeriod || (pPad && pPad->IsDisabled())) &&
             m_nNextCommand == MCOMMAND_IDLE && m_nComboSet == MCOMBO_IDLE)
-#else
-        if (pPed->IsPlayer() && m_nIdleCounter > m_nIdlePeriod && m_nNextCommand == MCOMMAND_IDLE &&
-            m_nComboSet == MCOMBO_IDLE)
-#endif
             m_nNextCommand = MCOMMAND_END_SLOW;
 
         if ((m_nNextCommand != MCOMMAND_IDLE || m_nComboSet != MCOMBO_IDLE) && m_nLastCommand != MCOMMAND_END_RUNAWAY)
@@ -284,7 +281,11 @@ bool CTaskSimpleFight::ProcessPed(CPed *pPed)
         // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #3008).
         // one currentCombo, worked out here as the original does; Android and libGTASA's DWARF declare it
         // in the block arm and in the attack arm (lines 383 and 414), which cl 13 computes inside each arm
-        tMeleeComboSet &currentCombo = m_aComboData[m_nComboSet - MCOMBO_UNARMED_1];
+        // A fix of PC's own pointer (#4427, ubF; GTA_FIXES: the wiki's Fixes page): with the idle or move set (0, 1)
+        // PC forms a reference to entry -4 or -3, before the table, which is undefined even unread. Only the arms
+        // below for the attack sets read it, so the others take entry 0, which they don't read either
+        tMeleeComboSet &currentCombo =
+            m_aComboData[m_nComboSet < MCOMBO_UNARMED_1 ? 0 : m_nComboSet - MCOMBO_UNARMED_1];
         if (pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_CHAINSAW)
             pPed->m_PedWeaponAudioEntity.AddAudioEvent(AUDIO_EVENT_WEAPON_CHAINSAW_ACTIVE);
 
@@ -1185,7 +1186,11 @@ int16 CTaskSimpleFight::ChooseAttackPlayer(CPed *pPed)
     if (m_nNextCommand < MCOMMAND_ATTACK_1 || m_nNextCommand > MCOMMAND_ATTACK_4 || m_nComboSet < MCOMBO_UNARMED_1)
         nChosenMove = MATTACK_2;
 
-    uint8 nCurrentComboFlags = m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].nFlags;
+    // A fix of PC's own read (#4427, ubF; GTA_FIXES: the wiki's Fixes page): with the idle or move set PC reads the
+    // flags of entry -4 or -3, before the table (characters of DefaultPCSaveFileName on PC), which is undefined.
+    // They're unused then (nChosenMove is already MATTACK_2), so they're 0 there, as Android has it
+    uint8 nCurrentComboFlags =
+        m_nComboSet >= MCOMBO_UNARMED_1 ? m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].nFlags : 0;
     if (m_nComboSet > MCOMBO_UNARMED_1 && m_nComboSet <= MCOMBO_UNARMED_4)
         nCurrentComboFlags &= pPed->m_nExtraMeleeComboFlags;
 
@@ -1294,7 +1299,13 @@ int16 CTaskSimpleFight::ChooseAttackPlayer(CPed *pPed)
 
 int16 CTaskSimpleFight::ChooseAttackAI(CPed *pPed)
 {
-    uint8 nCurrentComboFlags = m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].nFlags;
+    // A fix of PC's own read (#4427, ubF; GTA_FIXES: the wiki's Fixes page): a fighter's step or shuffle command comes
+    // here with the idle or move set, and PC reads the flags of entry -4 or -3, before the table, which is undefined.
+    // PC's bytes there are characters of DefaultPCSaveFileName, so the move chosen depended on the user's folder, but
+    // StartAnim only tests it for < 0 with those commands, and every move here is >= 0. The flags are 0 there, as
+    // Android has them
+    uint8 nCurrentComboFlags =
+        m_nComboSet >= MCOMBO_UNARMED_1 ? m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].nFlags : 0;
     if (m_nComboSet > MCOMBO_UNARMED_1 && m_nComboSet <= MCOMBO_UNARMED_4)
         nCurrentComboFlags &= pPed->m_nExtraMeleeComboFlags;
     float fRandAttack = CGeneral::GetRandomNumberInRange(0.0f, 1.0f);
@@ -1329,8 +1340,14 @@ bool CTaskSimpleFight::FindTargetOnGround(CPed *pPed)
         return false;
 
     CVector vecTorsoPos(0.0f, 0.0f, 0.0f);
+    // A fix of PC's own read (#4427, ubF; GTA_FIXES: the wiki's Fixes page): ChooseAttackAI calls this with the idle
+    // or move set too, and PC reads the radius of entry -4 or -3, before the table, which is undefined. For the idle
+    // set PC's bytes are CGenericGameStorage::ms_WorkBufferPos, a byte count that reads as a float of about 0, so the
+    // radius is 0 for both. The answer is unused then (the flags are 0), and for a ped that isn't the player nothing
+    // here has an effect
     float fGroundRangeFwd =
-        m_aHitOffset[MHIT_LEVEL_GROUND].y + m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].aRadius[MATTACK_GROUND];
+        m_aHitOffset[MHIT_LEVEL_GROUND].y +
+        (m_nComboSet >= MCOMBO_UNARMED_1 ? m_aComboData[m_nComboSet - MCOMBO_UNARMED_1].aRadius[MATTACK_GROUND] : 0.0f);
     float fGroundRangeSide = fGroundRangeFwd + FIGHT_GROUND_TARGET_SIDE_MARGIN;
     fGroundRangeFwd += FIGHT_GROUND_TARGET_FWD_MARGIN;
 
@@ -1576,14 +1593,27 @@ bool CTaskSimpleFightingControl::ProcessPed(CPed *pPed)
         pPed->GetPedIntelligence()->GetTaskSecondaryAttack()->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL);
         return false;
     }
-    else if (m_nNextAttackTime <= CTimer::GetTimeInMilliseconds())
+    // A fix of PC's own (#4427, wrapA): PC tests `m_nNextAttackTime <= now` here and the other times of this file
+    // the same way (`now > t`, `now < t`, `now > start + length`), so once the game clock (saved with the game) wrapped
+    // to 0 after 2^32 ms (49.7 days) a time from before the wrap stayed ahead of it (a fighter or shooter that never
+    // attacked, strafed or ducked again, a drive-by's line of sight never checked again) and one that overflowed was
+    // behind it at once. Times go by CTimer::HasReached/HasPassed, the clock's signed difference; lengths from a start
+    // by the time since it, the clock's unsigned difference
+    else if (CTimer::HasReached(m_nNextAttackTime))
     {
         m_nNextAttackTime = 0;
         nCommand = MCOMMAND_ATTACK_1;
         if (pPed->m_nExtraMeleeCombo != MCOMBO_UNARMED_1 && pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_UNARMED)
             nCommand = MCOMMAND_ATTACK_2;
     }
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Between its attacks a melee
+    // ped draws the chance of starting a 0.5-2 s block (2 in 100 at the default shoot rate) every frame, so the faster
+    // the frame rate the more it blocks: an unarmed ped fighting CJ asked to block for 39% of the time at 25 fps, 86%
+    // at 300 and 98% uncapped. Here the chance is drawn once every 40 ms of the game clock, PC's frame at its 25 fps
+    // (and CalcMoveCommand's shuffle and side step chances the same)
     else if (m_pTargetEntity->GetIsTypePed() && m_nBlockCounter == 0 &&
+             CTimer::GetTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS !=
+                 CTimer::GetPreviousTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS &&
              CGeneral::GetRandomNumberInRange(0.0f,
                                               100.0f) < fShootRate * FIGHT_CONTROL_BLOCK_CHANCE /
                                                   FIGHT_CONTROL_SHOOT_RATE_SCALE)
@@ -1644,7 +1674,12 @@ int16 CTaskSimpleFightingControl::CalcMoveCommand(CPed *pPed)
     }
     else if (m_pTargetEntity->GetIsTypePed())
     {
-        bool bNecessaryMoveFwd = (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SHUFFLE_ROLL_MASK) == 0;
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page): the shuffle (1 in 16) and
+        // side step (1 in 64 each way) chances below are drawn once every 40 ms of the game clock, PC's frame at its
+        // 25 fps, not every frame (ProcessPed's block chance has the same fix)
+        bool bRollFrame = CTimer::GetTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS !=
+                          CTimer::GetPreviousTimeInMilliseconds() / FIGHT_CONTROL_ROLL_FRAME_MS;
+        bool bNecessaryMoveFwd = bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SHUFFLE_ROLL_MASK) == 0;
         if (fRangeDiff - m_fAttackRange > FIGHT_CONTROL_RANGE_TOLERANCE)
             return MCOMMAND_MOVE_FWD;
         else if (fRangeDiff - m_fAttackRange > -FIGHT_CONTROL_RANGE_TOLERANCE)
@@ -1657,9 +1692,9 @@ int16 CTaskSimpleFightingControl::CalcMoveCommand(CPed *pPed)
             if (bNecessaryMoveFwd)
                 return MCOMMAND_SHUFFLE_BACK;
         }
-        else if ((CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
+        else if (bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
             return MCOMMAND_SHUFFLE_LEFT;
-        else if ((CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
+        else if (bRollFrame && (CGeneral::GetRandomNumber() & FIGHT_CONTROL_SIDESTEP_ROLL_MASK) == 0)
             return MCOMMAND_SHUFFLE_RIGHT;
     }
     else if (m_pTargetEntity->GetIsTypeVehicle())
@@ -1745,9 +1780,9 @@ void CTaskSimpleUseGun::AbortIK(CPed *pPed)
     if (m_armIkInUse)
     {
         if (g_ikChainMan.IsArmPointing(USE_GUN_RIGHT_ARM, pPed))
-            g_ikChainMan.AbortPointArm(USE_GUN_RIGHT_ARM, pPed, 250);
+            g_ikChainMan.AbortPointArm(USE_GUN_RIGHT_ARM, pPed, USE_GUN_IK_BLEND_TIME);
         if (g_ikChainMan.IsArmPointing(USE_GUN_LEFT_ARM, pPed))
-            g_ikChainMan.AbortPointArm(USE_GUN_LEFT_ARM, pPed, 250);
+            g_ikChainMan.AbortPointArm(USE_GUN_LEFT_ARM, pPed, USE_GUN_IK_BLEND_TIME);
         m_armIkInUse = false;
     }
     if (m_lookIkInUse)
@@ -1765,11 +1800,12 @@ bool CTaskSimpleUseGun::MakeAbortable(CPed *pPed, const int iPriority, const CEv
     {
         RemoveStanceAnims(pPed, -4.0f);
         if (iPriority == ABORT_PRIORITY_IMMEDIATE)
-            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE, 1000.0f);
+            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE,
+                                         ANIM_INSTANT_BLEND_DELTA);
         if (m_pAnim)
         {
             if (iPriority == ABORT_PRIORITY_IMMEDIATE)
-                m_pAnim->SetBlendDelta(-1000.0f);
+                m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim = NULL;
         }
@@ -1783,6 +1819,9 @@ bool CTaskSimpleUseGun::MakeAbortable(CPed *pPed, const int iPriority, const CEv
     return false;
 }
 
+
+// the minigun's shortest time between shots (#4956): PC's 25 fps frame, 40 ms
+#define MINIGUN_SHOT_INTERVAL_MS 40
 
 // CWeaponInfo::GetAnimLoopEnd for fLoopEnd is the original's out-of-line call to its copy (608f20, as
 // GetAnimLoopStart's 608f00)
@@ -1986,9 +2025,20 @@ bool CTaskSimpleUseGun::ProcessPed(CPed *pPed)
             }
             else
             {
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). A gun fires when
+                // its anim passes the fire time, once a loop, but the minigun's loop (weapon.dat's 11-12) is shorter
+                // than a 25 fps frame, so it fires on every frame up to about 70 a second: 25 rounds a second at
+                // 25 fps, 30 at 30, 60 at 60 and about 70 from 140 fps, each 140 damage. Here the minigun fires at
+                // most once in each 40 ms (PC's 25 fps frame) of the game clock: not in the 40 ms its last shot was in
+                // (CWeapon::Fire leaves m_nTimer at that shot's time, as it sets a ped's minigun no timer), so 25 a
+                // second at every rate, as at 25 fps; the other guns' loops are longer than a frame, and they're
+                // untouched
                 if (m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING) && m_pAnim->GetCurrentTime() > fLoopFire &&
                     m_pAnim->GetCurrentTime() - m_pAnim->GetTimeStep() <= fLoopFire &&
-                    (m_nLastCommand == GCOMMAND_FIRE || m_nLastCommand == GCOMMAND_FIREBURST))
+                    (m_nLastCommand == GCOMMAND_FIRE || m_nLastCommand == GCOMMAND_FIREBURST) &&
+                    (pPed->GetWeapon()->GetWeaponType() != WEAPONTYPE_MINIGUN ||
+                     CTimer::GetTimeInMilliseconds() / MINIGUN_SHOT_INTERVAL_MS !=
+                         pPed->GetWeapon()->m_nTimer / MINIGUN_SHOT_INTERVAL_MS))
                 {
                     m_nFireGunThisFrame |= 1;
                     m_bFiredGun = true;
@@ -2184,16 +2234,13 @@ bool CTaskSimpleUseGun::PlayerPassiveControlGun()
     return false;
 }
 
-#if defined(GTA_FIXES)
 // the smallest ramp a frame while the move command is under USE_GUN_MIN_MOVE (#4956): PC's ramp in a 25 fps frame,
 // USE_GUN_MOVE_MAX_ACCEL (0.07) a time step over a frame of 2.0 of time step
 #define USE_GUN_MOVE_MIN_RAMP 0.14f
-#endif
 
 bool CTaskSimpleUseGun::ControlGunMove(CVector2D *pMoveVec)
 {
     float maxAccel = USE_GUN_MOVE_MAX_ACCEL * CTimer::GetTimeStep();
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The move command ramps up
     // by USE_GUN_MOVE_MAX_ACCEL a time step, but SetMoveAnim zeroes it again while it's under USE_GUN_MIN_MOVE, so
     // unless a frame's first step reaches that, the ped never moves: aiming, CJ can't walk forward above 35 fps
@@ -2202,7 +2249,6 @@ bool CTaskSimpleUseGun::ControlGunMove(CVector2D *pMoveVec)
     // under the minimum still gives no move, and at 25 fps nothing changes
     if (CMaths::Abs(m_vecMoveCommand.x) + CMaths::Abs(m_vecMoveCommand.y) < USE_GUN_MIN_MOVE)
         maxAccel = CMaths::Max(maxAccel, USE_GUN_MOVE_MIN_RAMP);
-#endif
     float diff = pMoveVec->y - m_vecMoveCommand.y;
     if (diff > maxAccel)
         m_vecMoveCommand.y += maxAccel;
@@ -2439,16 +2485,11 @@ void CTaskSimpleUseGun::SetMoveAnim(CPed *pPed)
         if (m_pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM))
         {
             pPed->SetMoveState(PEDMOVE_STILL);
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): cops don't hold a one-handed gun tilted like a gangster (by
             // iFarbod). PC gave the gang stance to gangs 1 to 9 and the cops; the ten gangs, the dealers and the
             // criminals get it, as SilentPatch has it (CTaskSimpleGunControl::ProcessPed has the same test)
             if ((pPed->GetPedType() >= PEDTYPE_GANG1 && pPed->GetPedType() <= PEDTYPE_DEALER) ||
                 pPed->GetPedType() == PEDTYPE_CRIMINAL)
-#else
-            if ((pPed->GetPedType() >= PEDTYPE_GANG1 && pPed->GetPedType() <= PEDTYPE_GANG9) ||
-                pPed->GetPedType() == PEDTYPE_COP)
-#endif
                 pAnimStance = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED,
                                                            ANIM_STD_GANG_WEAPON_IDLE, 4.0f);
             else
@@ -2511,10 +2552,11 @@ void CTaskSimpleUseGun::SetMoveAnim(CPed *pPed)
             // five tests (C2's frequency 1/32), where CMaths::Max scores weighted=92 against inlT=74 and stays a call,
             // as PC's other cold sites do (54 calls of its copy at 420800), and PC's SetMoveAnim has none
             pAnimStance->SetBlendAmount(
-                MAX(0.0f, pAnimStance->GetBlendAmount() + -8.0f * CTimer::GetTimeStep() / 50.0f));
+                MAX(0.0f, pAnimStance->GetBlendAmount() + -8.0f * CTimer::GetTimeStep() / TIMER_STEPS_PER_SECOND));
         }
         fBlendAmountForMovement =
-            1.0f - CLAMP(pAnimStance->GetBlendAmount() + pAnimStance->GetBlendDelta() * CTimer::GetTimeStep() / 50.0f,
+            1.0f - CLAMP(pAnimStance->GetBlendAmount() +
+                             pAnimStance->GetBlendDelta() * CTimer::GetTimeStep() / TIMER_STEPS_PER_SECOND,
                          0.0f, 1.0f);
     }
 
@@ -2697,7 +2739,6 @@ void CTaskSimpleUseGun::FireGun(CPed *pPed, bool bLHand)
         }
     }
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the muzzle flash shows on a clip's last bullet too. PC asked for the
     // weapon's state after the shot, and a clip's last bullet leaves it RELOADING, not FIRING, so that shot had no
     // flash; whether Fire fired is what counts
@@ -2709,15 +2750,6 @@ void CTaskSimpleUseGun::FireGun(CPed *pPed, bool bLHand)
 
     if (!bFired)
         return;
-#else
-    if (m_vecCoords.x != 0.0f && m_vecCoords.y != 0.0f)
-        pPed->GetWeapon()->Fire(pPed, &vecShotPos, &vecBarrelPos, m_pTargetEntity, &m_vecCoords, NULL);
-    else
-        pPed->GetWeapon()->Fire(pPed, &vecShotPos, &vecBarrelPos, m_pTargetEntity, NULL, NULL);
-
-    if (pPed->GetWeapon()->GetWeaponState() != WEAPONSTATE_FIRING)
-        return;
-#endif
     // in .data here (8d2e88)
     static uint16 nDuration = 250;
     pPed->DoGunFlash(nDuration, bLHand);
@@ -2779,7 +2811,7 @@ void CTaskSimpleUseGun::AimGun(CPed *pPed)
                 {
                     g_ikChainMan.LookAt("TaskUseGun", pPed, m_pTargetEntity, USE_GUN_LOOK_TIME, offsetBoneTag, NULL,
                                         true, LOOK_AT_DEFAULT_SPEED,
-                                        250, LOOK_AT_DEFAULT_PRIORITY, false);
+                                        USE_GUN_IK_BLEND_TIME, LOOK_AT_DEFAULT_PRIORITY, false);
                     m_lookIkInUse = true;
                 }
                 if (!m_armIkInUse)
@@ -2812,7 +2844,7 @@ void CTaskSimpleUseGun::AimGun(CPed *pPed)
             if (m_pAnim->GetBlendAmount() > USE_GUN_IK_ANIM_BLENDED_IN)
             {
                 g_ikChainMan.LookAt("TaskUseGun", pPed, NULL, USE_GUN_LOOK_TIME, -1, (RwV3d *)&vecTarget, true,
-                                    LOOK_AT_DEFAULT_SPEED, 250, LOOK_AT_DEFAULT_PRIORITY, false);
+                                    LOOK_AT_DEFAULT_SPEED, USE_GUN_IK_BLEND_TIME, LOOK_AT_DEFAULT_PRIORITY, false);
                 m_lookIkInUse = true;
             }
             g_ikChainMan.PointArm("CTaskSimpleUseGun", USE_GUN_RIGHT_ARM, pPed, NULL, -1, (RwV3d *)&vecTarget,
@@ -2831,7 +2863,7 @@ void CTaskSimpleUseGun::AimGun(CPed *pPed)
             {
                 if (m_pAnim->GetBlendAmount() > USE_GUN_IK_ANIM_BLENDED_IN)
                     g_ikChainMan.LookAt("TaskUseGun", pPed, NULL, USE_GUN_LOOK_TIME, -1, (RwV3d *)&m_vecCoords, true,
-                                        LOOK_AT_DEFAULT_SPEED, 250,
+                                        LOOK_AT_DEFAULT_SPEED, USE_GUN_IK_BLEND_TIME,
                                         LOOK_AT_DEFAULT_PRIORITY, false);
                 g_ikChainMan.PointArm("CTaskSimpleUseGun", USE_GUN_RIGHT_ARM, pPed, NULL, -1, (RwV3d *)&m_vecCoords,
                                       armIKAimRate,
@@ -2848,7 +2880,7 @@ void CTaskSimpleUseGun::AimGun(CPed *pPed)
                 {
                     g_ikChainMan.LookAt("TaskUseGun", pPed, pPed, USE_GUN_LOOK_TIME, BONETAG_R_UPPERARM, &offset, true,
                                         LOOK_AT_DEFAULT_SPEED,
-                                        250, LOOK_AT_DEFAULT_PRIORITY, false);
+                                        USE_GUN_IK_BLEND_TIME, LOOK_AT_DEFAULT_PRIORITY, false);
                     m_lookIkInUse = true;
                 }
                 g_ikChainMan.PointArm("CTaskSimpleUseGun", USE_GUN_RIGHT_ARM, pPed, pPed, BONETAG_R_UPPERARM, &offset,
@@ -2871,7 +2903,7 @@ void CTaskSimpleUseGun::AimGun(CPed *pPed)
         pPed->m_ik.PointGunInDirection(pPed->m_fLookHeading, 0.0f, false, m_pAnim->GetBlendAmount());
     if (m_pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_TWIN_PISTOL) && pPed->m_nPedFlags.bLeftArmBlocked &&
         g_ikChainMan.IsArmPointing(USE_GUN_LEFT_ARM, pPed))
-        g_ikChainMan.AbortPointArm(USE_GUN_LEFT_ARM, pPed, 250);
+        g_ikChainMan.AbortPointArm(USE_GUN_LEFT_ARM, pPed, USE_GUN_IK_BLEND_TIME);
 }
 
 void CTaskSimpleUseGun::FinishGunAnimCB(CAnimBlendAssociation *pAnim, void *pData)
@@ -2911,6 +2943,12 @@ CTaskSimpleGunControl::CTaskSimpleGunControl(CEntity *pTargetEntity, const CVect
     m_nDuration = nMaxDuration;
     m_bFirstTime = true;
     m_bBlockedLOS = false;
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC leaves m_bAimImmediate as the task pool's
+    // slot held it (Android's constructor too); only CTaskComplexKillPedOnFootArmed sets it, through SetAimImmediate.
+    // ProcessPed's first frame passes it to the CTaskSimpleUseGun it makes, and Clone copies it, so a script's gun task
+    // (TASK_SHOOT_AT_COORD: Ammu-Nation's shooting-range shooters) aimed at once or with the gun blended up by the
+    // slot's old byte, and its shots left the muzzle at another place. It starts unset
+    m_bAimImmediate = false;
 }
 
 CTaskSimpleGunControl::~CTaskSimpleGunControl()
@@ -2976,16 +3014,11 @@ bool CTaskSimpleGunControl::ProcessPed(CPed *pPed)
         }
     }
     pTaskUseGun = pPed->GetPedIntelligence()->GetTaskUseGun();
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): cops don't hold a one-handed gun tilted like a gangster (by iFarbod).
     // The gang stance (ANIM_STD_GANG_WEAPON_IDLE) goes to the ten gangs, the dealers and, standing still with a gun
     // aimed with the arm, the criminals, where PC had gangs 1 to 9 and the cops (as in CTaskSimpleUseGun::SetMoveAnim)
     if ((pPed->GetPedType() >= PEDTYPE_GANG1 && pPed->GetPedType() <= PEDTYPE_DEALER) ||
         (pPed->GetPedType() == PEDTYPE_CRIMINAL && pPed->GetMoveState() == PEDMOVE_STILL &&
-#else
-    if ((pPed->GetPedType() >= PEDTYPE_GANG1 && pPed->GetPedType() <= PEDTYPE_GANG9) ||
-        (pPed->GetPedType() == PEDTYPE_COP && pPed->GetMoveState() == PEDMOVE_STILL &&
-#endif
          pPed->m_eMoveStateAnim == PEDMOVE_STILL && pTaskUseGun && pTaskUseGun->GetWeaponInfo() &&
          pTaskUseGun->GetWeaponInfo()->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM)))
     {
@@ -3026,7 +3059,9 @@ bool CTaskSimpleGunControl::ProcessPed(CPed *pPed)
             }
             break;
         case FTASK_FIRE_RANDOM_BURSTS:
-            if (CTimer::GetTimeInMilliseconds() >= m_nNextAttackTime)
+            // PC: now >= m_nNextAttackTime (#4427, wrapA; the fight's note above). GUN_CONTROL_NO_ATTACK_TIME is
+            // never reached, as in PC's test
+            if (m_nNextAttackTime != GUN_CONTROL_NO_ATTACK_TIME && CTimer::HasReached(m_nNextAttackTime))
             {
                 nCommand = GCOMMAND_FIREBURST;
                 m_nNextAttackTime = GUN_CONTROL_NO_ATTACK_TIME;
@@ -3191,7 +3226,7 @@ bool CTaskSimpleThrowProjectile::MakeAbortable(CPed *pPed, const int iPriority, 
         if (m_pAnim)
         {
             m_pAnim->SetFinishCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim = NULL;
         }
         return true;
@@ -3242,7 +3277,7 @@ bool CTaskSimpleThrowProjectile::ProcessPed(CPed *pPed)
                         m_nButtonCounter = CTimer::GetTimeInMilliseconds() - m_nButtonCounter;
                     if (m_nButtonCounter > THROW_MAX_BUTTON_TIME)
                         m_nButtonCounter = THROW_MAX_BUTTON_TIME;
-                    pPed->GetPlayerData()->m_fAttackButtonCounter = m_nButtonCounter * 50.0f / 1000.0f;
+                    pPed->GetPlayerData()->m_fAttackButtonCounter = m_nButtonCounter * TIMER_STEPS_PER_SECOND / 1000.0f;
                 }
 
                 if (m_pTargetEntity)
@@ -3297,10 +3332,10 @@ void CTaskSimpleThrowProjectile::StartAnim(CPed *pPed)
               (m_vecTargetPos - pPed->GetPosition()).MagnitudeSqr() > THROW_HIGH_RANGE_SQR) ||
              (!m_bButtonReleased && pPed->GetWeapon()->GetWeaponType() != WEAPONTYPE_REMOTE_SATCHEL_CHARGE))
         m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pWeaponInfo->GetAnimGroup(),
-                                               ANIM_WEAPON_THROW_HI, 1000.0f);
+                                               ANIM_WEAPON_THROW_HI, ANIM_INSTANT_BLEND_DELTA);
     else
         m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pWeaponInfo->GetAnimGroup(),
-                                               ANIM_WEAPON_THROW_LO, 1000.0f);
+                                               ANIM_WEAPON_THROW_LO, ANIM_INSTANT_BLEND_DELTA);
 
     m_pAnim->SetFinishCallback(FinishAnimThrowProjectileCB, this);
 }
@@ -4071,6 +4106,12 @@ CTaskComplexKillPedOnFoot::CTaskComplexKillPedOnFoot(CPed *pTargetPed, int32 nDu
       m_bWaitForPlayerToBeSafe(false),
       m_bWaitingForPlayerToBeSafe(false)
 {
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC leaves m_bShotFiredByPlayerFlag as the task
+    // pool's slot held it (Android's constructor too), and nothing ever sets it: ControlSubTask hands it to the armed
+    // or melee subtask, then clears it. With the bit left set, a ped told to duck when the player shoots
+    // (DUCK_WHEN_PLAYER_SHOOTING) ducked at once on the attack's first frame, by its duck chance, as if the player had
+    // fired. It starts unset
+    m_bShotFiredByPlayerFlag = false;
     if (m_pTargetPed)
         REGREF(m_pTargetPed, (CEntity **)&m_pTargetPed);
     m_nStartTime = CTimer::GetTimeInMilliseconds();
@@ -4345,7 +4386,8 @@ CTask *CTaskComplexKillPedOnFoot::ControlSubTask(CPed *pPed)
     }
     else
     {
-        if (m_nDuration > 0 && CTimer::GetTimeInMilliseconds() > m_nStartTime + m_nDuration)
+        // PC: now > start + duration (#4427, wrapA; the fight's note above)
+        if (m_nDuration > 0 && CTimer::GetTimeInMilliseconds() - m_nStartTime > (uint32)m_nDuration)
         {
             if (m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL))
                 return CreateSubTask(CTaskTypes::TASK_SIMPLE_STAND_STILL, pPed);
@@ -4891,6 +4933,12 @@ CTaskComplexKillPedOnFootArmed::CTaskComplexKillPedOnFootArmed(CPed *pTargetPed,
       m_nLosClearTime(0),
       m_iNeedToMoveInCloserTime(0)
 {
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC leaves m_StrafeDirection as the task pool's
+    // slot held it (Android's constructor too), and ControlSubTask reads it for a ducking ped before any strafe has
+    // set it: left or right made the ped's duck moves (backing off a target that's too close) rolls, one each roll
+    // interval with no move between them, where any other value moves it every frame. No strafe has been chosen, so it
+    // starts at forward, which only the strafe code sets and doesn't roll
+    m_StrafeDirection = STRAFEDIR_FORWARD;
     if (m_pTargetPed)
         REGREF(m_pTargetPed, (CEntity **)&m_pTargetPed);
 }
@@ -4936,7 +4984,6 @@ CTask *CTaskComplexKillPedOnFootArmed::CreateFirstSubTask(CPed *pPed)
             bool isCover =
                 CCover::FindCoordinatesCoverPoint(pPed->m_pCoverPoint, pPed, m_pTargetPed->GetPosition(), CoverCoors);
             CoverCoors.z += 1.0f;
-#if defined(GTA_FIXES)
             // A fix of PC's own bug (#4843): FindCoordinatesCoverPoint fails for a vehicle without two points behind
             // it (or an object or vehicle that's gone) and leaves CoverCoors as it was, uninitialised: PC then tests a
             // line to whatever the stack held (7e13 in the Linux port: a sector walk of minutes before the line
@@ -4946,10 +4993,6 @@ CTask *CTaskComplexKillPedOnFootArmed::CreateFirstSubTask(CPed *pPed)
             // The result is tested, as Android does
             if (isCover && CWorld::GetIsLineOfSightClear(CoverCoors, pPed->GetPosition(), true, true, false, false,
                                                          false, false, false))
-#else
-            if (CWorld::GetIsLineOfSightClear(CoverCoors, pPed->GetPosition(), true, true, false, false, false, false,
-                                              false))
-#endif
             {
                 pPed->GetPedIntelligence()->SetTaskDuckSecondary(KILL_PED_ARMED_DUCK_TIME);
                 pFirstSubTask = new CTaskSimpleGoToPoint(PEDMOVE_RUN, CoverCoors, 0.5f, true, false);
@@ -4976,7 +5019,6 @@ CTask *CTaskComplexKillPedOnFootArmed::CreateFirstSubTask(CPed *pPed)
     return pFirstSubTask;
 }
 
-#if defined(GTA_FIXES)
 // Fix from SilentPatch (MIT, by Silent): cops order CJ to give up and ask the others to cover them. The armed
 // attack says COVER_ME and SURROUNDED only for a ped in a group (someone to shout to), and a cop isn't in one, so
 // their COVER_ME and SURROUNDED lines were never heard. A cop has someone to shout to when more than one cop is after
@@ -4987,7 +5029,6 @@ static bool HasPedsToShoutTo(CPed *pPed)
         return FindPlayerWanted()->m_nCopsInPursuit > 1;
     return CPedGroups::GetPedsGroup(pPed) != NULL;
 }
-#endif
 
 // Also the only emitter of CTaskSimpleGunControl::IsLineOfSightBlocked's out-of-line copy (61c270). The final test
 // written as `if (!bNeedToMoveInCloser) ... else if (...)` is what lets cl thread each case's known flag into its own
@@ -5103,25 +5144,14 @@ CTask *CTaskComplexKillPedOnFootArmed::CreateNextSubTask(CPed *pPed)
                             bool isCover = CCover::FindCoordinatesCoverPoint(pPed->m_pCoverPoint, pPed,
                                                                              m_pTargetPed->GetPosition(), CoverCoors);
                             CoverCoors.z += 1.0f;
-#if defined(GTA_FIXES)
                             // as in CreateFirstSubTask (#4843): CoverCoors is uninitialised when isCover is false
                             if (isCover &&
                                 (CoverCoors - m_pTargetPed->GetPosition()).Magnitude2D() < WeaponRange *
                                 KILL_PED_ARMED_COVER_RANGE_FRAC &&
                                 CWorld::GetIsLineOfSightClear(CoverCoors, pPed->GetPosition(), true, true, false, false,
                                                               false, false, false))
-#else
-                            if ((CoverCoors - m_pTargetPed->GetPosition()).Magnitude2D() < WeaponRange *
-                                KILL_PED_ARMED_COVER_RANGE_FRAC &&
-                                CWorld::GetIsLineOfSightClear(CoverCoors, pPed->GetPosition(), true, true, false, false,
-                                                              false, false, false))
-#endif
                             {
-#if defined(GTA_FIXES)
                                 if (HasPedsToShoutTo(pPed))
-#else
-                                if (CPedGroups::GetPedsGroup(pPed))
-#endif
                                     pPed->Say(CONTEXT_GLOBAL_COVER_ME, 0, 1.0f, false, false, false);
                                 pPed->GetPedIntelligence()->SetTaskDuckSecondary(KILL_PED_ARMED_DUCK_TIME);
                                 p = new CTaskSimpleGoToPoint(PEDMOVE_RUN, CoverCoors, 0.5f, true, false);
@@ -5328,8 +5358,8 @@ CTask *CTaskComplexKillPedOnFootArmed::ControlSubTask(CPed *pPed)
     else
     {
         if ((m_nDuckingConditions & CTaskComplexKillPedOnFoot::DUCK_RANDOMLY) &&
-            CTimer::GetTimeInMilliseconds() > m_nDuckTimer + m_nTimeToDuck +
-                KILL_PED_ARMED_DUCK_INTERVAL && !pPed->m_nPedFlags.bIsDucking)
+            CTimer::GetTimeInMilliseconds() - m_nDuckTimer > m_nTimeToDuck + KILL_PED_ARMED_DUCK_INTERVAL &&
+            !pPed->m_nPedFlags.bIsDucking)  // PC: now > duck + time + interval (#4427, wrapA; the fight's note)
         {
             if ((m_pTargetPed->GetPosition() - pPed->GetPosition()).MagnitudeSqr() < KILL_PED_ARMED_DUCK_RANGE_SQR &&
                 CGeneral::GetRandomNumberInRange(0, 100) < m_nPercentageDuckChance)
@@ -5371,11 +5401,7 @@ CTask *CTaskComplexKillPedOnFootArmed::ControlSubTask(CPed *pPed)
                     pNewSubtask = CreateSubTask(CTaskTypes::TASK_SIMPLE_GUN_CTRL, pPed);
                 else if (m_pTargetPed->m_nPhysicalFlags.bIsInWater && LineOfSightClearForAttack(pPed))
                     pNewSubtask = CreateSubTask(CTaskTypes::TASK_SIMPLE_GUN_CTRL, pPed);
-#if defined(GTA_FIXES)
                 else if (HasPedsToShoutTo(pPed))
-#else
-                else if (CPedGroups::GetPedsGroup(pPed))
-#endif
                     pPed->Say(CONTEXT_GLOBAL_COVER_ME, 0, 1.0f, false, false, false);
                 break;
             }
@@ -5384,27 +5410,24 @@ CTask *CTaskComplexKillPedOnFootArmed::ControlSubTask(CPed *pPed)
                 float fRange2Target = (m_pTargetPed->GetPosition() - pPed->GetPosition()).Magnitude();
                 if (fRange2Target > pWeaponInfo->GetTargetRange() ||
                     (fRange2Target > pWeaponInfo->GetTargetRange() * 0.5f && !pPed->m_nPedFlags.bStayInSamePlace &&
-                     CTimer::GetTimeInMilliseconds() > m_nLastAttackTime + KILL_PED_ARMED_CHASE_ATTACK_TIME) ||
+                     CTimer::GetTimeInMilliseconds() - m_nLastAttackTime > KILL_PED_ARMED_CHASE_ATTACK_TIME) ||
                     (fRange2Target > KILL_PED_ARMED_MIN_RANGE && !pPed->m_nPedFlags.bStayInSamePlace &&
-                     CTimer::GetTimeInMilliseconds() > m_nShootTimer))
+                     CTimer::HasPassed(m_nShootTimer)))  // PC: now > last + time, now > m_nShootTimer (#4427)
                     ((CTaskSimpleGunControl *)m_pSubTask)->ChangeFiringTask(FTASK_END, NULL, NULL, NULL);
                 else if (!LineOfSightClearForAttack(pPed))
                     ((CTaskSimpleGunControl *)m_pSubTask)->ChangeFiringTask(FTASK_END, NULL, NULL, NULL);
                 CTaskSimpleUseGun *pGunTask = pPed->GetPedIntelligence()->GetTaskUseGun();
                 if (pGunTask)
                 {
-#if defined(GTA_FIXES)
                     if (HasPedsToShoutTo(pPed))
-#else
-                    if (CPedGroups::GetPedsGroup(pPed))
-#endif
                         pPed->Say(CONTEXT_GLOBAL_SURROUNDED, 0, 1.0f, false, false, false);
                     CVector2D MoveDir(0.0f, 0.0f);
                     if (m_pTargetPed->m_nPhysicalFlags.bIsInWater)
                         MoveDir = CVector2D(0.0f, 0.0f);
                     else
                     {
-                        if (CTimer::GetTimeInMilliseconds() < m_nStrafeTimer && !pPed->m_nPedFlags.bStayInSamePlace)
+                        // PC: now < m_nStrafeTimer (#4427, wrapA; the fight's note above)
+                        if (!CTimer::HasReached(m_nStrafeTimer) && !pPed->m_nPedFlags.bStayInSamePlace)
                         {
                             switch (m_StrafeDirection)
                             {
@@ -5449,7 +5472,8 @@ CTask *CTaskComplexKillPedOnFootArmed::ControlSubTask(CPed *pPed)
                     {
                         if (m_StrafeDirection == STRAFEDIR_LEFT || m_StrafeDirection == STRAFEDIR_RIGHT)
                         {
-                            if (CTimer::GetTimeInMilliseconds() > m_nTimeOfLastRoll + KILL_PED_ARMED_ROLL_INTERVAL)
+                            // PC: now > last + interval (#4427, wrapA; the fight's note above)
+                            if (CTimer::GetTimeInMilliseconds() - m_nTimeOfLastRoll > KILL_PED_ARMED_ROLL_INTERVAL)
                             {
                                 pDuckTask->ControlDuckMove(MoveDir);
                                 m_nTimeOfLastRoll = CTimer::GetTimeInMilliseconds();
@@ -5490,11 +5514,7 @@ CTask *CTaskComplexKillPedOnFootArmed::CreateSubTask(int iSubTaskType, CPed *pPe
             m_bAimImmediate = false;
             m_nShootTimer = CTimer::GetTimeInMilliseconds() +
                 CGeneral::GetRandomNumberInRange(KILL_PED_ARMED_SHOOT_TIME_MIN, KILL_PED_ARMED_SHOOT_TIME_MAX);
-#if defined(GTA_FIXES)
             if (HasPedsToShoutTo(pPed))
-#else
-            if (CPedGroups::GetPedsGroup(pPed))
-#endif
                 pPed->Say(CONTEXT_GLOBAL_SURROUNDED, 0, 1.0f, false, false, false);
         }
         m_nLastAttackTime = CTimer::GetTimeInMilliseconds();
@@ -5715,7 +5735,7 @@ bool CTaskSimpleGangDriveBy::MakeAbortable(CPed *pPed, const int iPriority, cons
         {
             m_nLastCommand = m_nNextCommand;
             if (iPriority == ABORT_PRIORITY_IMMEDIATE)
-                m_pAnim->SetBlendDelta(-1000.0f);
+                m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             else if (!m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING))
                 m_pAnim->SetFlag(ABA_FLAG_ISPLAYING);
         }
@@ -6398,7 +6418,7 @@ void CTaskSimpleGangDriveBy::AimGun(CPed *pPed)
 
 bool CTaskSimpleGangDriveBy::LineOfSightClearForAttack(CPed *pPed, CVector &vecTarget)
 {
-    if (CTimer::GetTimeInMilliseconds() > m_nLOSCheckTime)
+    if (CTimer::HasPassed(m_nLOSCheckTime))  // PC: now > m_nLOSCheckTime (#4427, wrapA; the fight's note above)
     {
         m_nLOSBlocked = false;
         if (m_pTargetEntity)
@@ -6796,9 +6816,12 @@ CTaskComplexDestroyCarArmed::CTaskComplexDestroyCarArmed(CVehicle *pTargetVehicl
       m_nTimeToDuck(nTimeToDuck),
       m_nPercentageDuckChance(nPercentageDuckChance)
 {
-    // the original registers the argument's address, not the member's
-    if (pTargetVehicle)
-        REGREF(pTargetVehicle, (CEntity **)&pTargetVehicle);
+    // A memory-safety fix of PC's own code (#4427, found by the sanitizer run): PC registers the argument's
+    // address, a stack slot that's dead once the constructor returns, so deleting the car later writes NULL into
+    // whatever then uses that slot, and the member is left pointing at the deleted car. Register the member, as
+    // Android does (and as CTaskComplexDestroyCarMelee does)
+    if (m_pTargetVehicle)
+        REGREF(m_pTargetVehicle, (CEntity **)&m_pTargetVehicle);
 }
 
 CTaskComplexDestroyCarArmed::~CTaskComplexDestroyCarArmed()
@@ -7390,7 +7413,7 @@ bool CTaskSimpleStealthKill::MakeAbortable(CPed *pPed, const int iPriority, cons
     {
         if (m_pAnim)
         {
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim = NULL;
         }

@@ -10,7 +10,7 @@ set(GTASA_AUDIO_DEVICE_UNITS
   src/Game/Audio/AESmoothFadeThread.cpp
 )
 set(GTASA_PLATFORM_UNITS
-  # the window, messages, registry, DirectInput devices, video modes, movies (QuickTime): the PC platform layer
+  # the window, messages, registry, DirectInput devices, video modes, movies (DirectShow): the PC platform layer
   src/Game/win/osw.cpp
   # overlapped Win32 reads on a CdStream thread: becomes a pthread reader
   src/Game/IOP/cdstream/eecdstream_osw.cpp
@@ -18,9 +18,6 @@ set(GTASA_PLATFORM_UNITS
   src/Game/Network/NetworkPC.cpp
   # DirectSound and EAX: compiled as they are on OpenAL (audio/dsound_openal.cpp), unless the port is built without it
   ${GTASA_AUDIO_DEVICE_UNITS}
-  # user tracks' Windows decoders (WMA via the WMF SDK, QuickTime): audio/usertracks_ffmpeg.cpp's on FFmpeg
-  src/Game/Audio/AEWMADecoder.cpp
-  src/Game/Audio/AudioFileQT.cpp
   # the user track player: compiled as it is with FFmpeg (CMakeLists.txt's GTASA_PORT_USERTRACKS), else the stub
   src/Game/Audio/AEUserRadioTrackManager.cpp
   # Direct3D 9 in the game: its pipelines, rasters, texture dictionaries, texture pool. The three pipelines have their

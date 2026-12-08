@@ -52,6 +52,10 @@ enum
     PUSTATE_OFF
 };
 
+// CPickup's fixed point: its coordinates are kept as Int16 eighths of a unit. Real name unknown: Android has the
+// literal
+#define PICKUP_COORS_SCALE 8.0f  // real name unknown
+
 class CPickup
 {
 public:
@@ -70,7 +74,7 @@ public:
     UInt8 bNoAmmo : 1;
     UInt8 bHelpMessageDisplayed : 1;
     UInt8 bIsPickupNearby : 1;
-    UInt8 TextIndex : 3;
+    UInt8 TextIndex : 3;  // a bit-field's width (#4452), as Android's pickups.h has it
 
     bool Update(CPlayerPed *pPlayerPed, CVehicle *pPlayerVehicle, Int32 PlayerNum);
     void Remove();
@@ -82,14 +86,17 @@ public:
     void ExtractAmmoFromPickup(CPlayerPed *pPlayerPed);
     void SetCoors(CVector NewCoordinates)
     {
-        CoorsX = NewCoordinates.x * 8.0f;
-        CoorsY = NewCoordinates.y * 8.0f;
-        CoorsZ = NewCoordinates.z * 8.0f;
+        CoorsX = NewCoordinates.x * PICKUP_COORS_SCALE;
+        CoorsY = NewCoordinates.y * PICKUP_COORS_SCALE;
+        CoorsZ = NewCoordinates.z * PICKUP_COORS_SCALE;
     }
-    CVector GetCoors() { return CVector(CoorsX / 8.0f, CoorsY / 8.0f, CoorsZ / 8.0f); }
-    float GetCoorsX() { return CoorsX / 8.0f; }
-    float GetCoorsY() { return CoorsY / 8.0f; }
-    float GetCoorsZ() { return CoorsZ / 8.0f; }
+    CVector GetCoors()
+    {
+        return CVector(CoorsX / PICKUP_COORS_SCALE, CoorsY / PICKUP_COORS_SCALE, CoorsZ / PICKUP_COORS_SCALE);
+    }
+    float GetCoorsX() { return CoorsX / PICKUP_COORS_SCALE; }
+    float GetCoorsY() { return CoorsY / PICKUP_COORS_SCALE; }
+    float GetCoorsZ() { return CoorsZ / PICKUP_COORS_SCALE; }
     bool IsPickUpCloseEnoughForObjects();
     bool PickUpShouldBeInvisible();
     static Int32 FindTextIndexForString(char *pString);

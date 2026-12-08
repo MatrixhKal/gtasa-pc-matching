@@ -19,6 +19,9 @@
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (852f30-852fd0, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: the blend deltas (the stand stills' 8, the road
+// cross anim's 4)
+
 const int CTaskComplexInvestigateDeadPed::ms_iMaxSeekTime = 10000;
 const int CTaskComplexInvestigateDeadPed::ms_iMinLookTime = 5000;
 const int CTaskComplexInvestigateDeadPed::ms_iMaxLookTime = 7000;

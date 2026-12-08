@@ -9,6 +9,9 @@
 // ChooseGangPedModel (IplStore.obj's and Gangs.obj's copy order); Ped.h is one of several headers that give it
 #include "Ped.h"
 
+// The numbers left bare in this file (#4452): Initialise's gang numbers (PEDTYPE_GANG1 + n; gangwars.h names the first
+// five, and this file doesn't include it)
+
 // Android's (its Gangs.cpp:7-9), the file's .data (8d1344-8d1368)
 UInt8 gaGangColoursR[NUM_GANGS] = {200, 70, 255, 0, 255, 200, 240, 0, 255, 255};
 UInt8 gaGangColoursG[NUM_GANGS] = {0, 200, 200, 0, 220, 200, 140, 200, 255, 255};

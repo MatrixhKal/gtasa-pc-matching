@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
-    <ProjectConfiguration Include="Matching|Win32">
-      <Configuration>Matching</Configuration>
-      <Platform>Win32</Platform>
-    </ProjectConfiguration>
     <ProjectConfiguration Include="Normal|Win32">
       <Configuration>Normal</Configuration>
       <Platform>Win32</Platform>
@@ -20,11 +16,6 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'" Label="Configuration">
-    <ConfigurationType>Makefile</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
@@ -41,58 +32,28 @@
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <!-- Matching: the compiler of this project's units (tools/project.py): vc7 is VS.NET 2002's cl 13,
-       vc6 VC6 SP5 with the Processor Pack, RenderWare's -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">
-    <MatchingToolchain>vc7</MatchingToolchain>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">
-    <OutDir>$(MSBuildProjectDirectory)\..\..\build\</OutDir>
-    <IntDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Configuration)\</IntDir>
-    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
-    <NMakeOutput>$(MSBuildProjectDirectory)\..\..\build\gta_sa.exe</NMakeOutput>
-    <NMakePreprocessorDefinitions>WIN32;_WINDOWS;_MT</NMakePreprocessorDefinitions>
-    <NMakeIncludeSearchPath>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\deps\rw36\RW36\Graphics\rwsdk\include\d3d9;$(MSBuildProjectDirectory)\..\..\deps\oggvorbis-win32sdk-1.0.1\include;$(MSBuildProjectDirectory)\..\..\deps\vc7\INCLUDE;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include;$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include</NMakeIncludeSearchPath>
-    <NMakeForcedIncludes>$(MSBuildProjectDirectory)\..\..\src\Game\precompiled.h</NMakeForcedIncludes>
-    <IncludePath>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\deps\rw36\RW36\Graphics\rwsdk\include\d3d9;$(MSBuildProjectDirectory)\..\..\deps\oggvorbis-win32sdk-1.0.1\include;$(MSBuildProjectDirectory)\..\..\deps\vc7\INCLUDE;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include;$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include</IncludePath>
-    <LocalDebuggerCommand>$(MSBuildProjectDirectory)\..\..\build\gta_sa.exe</LocalDebuggerCommand>
-    <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)\..\..\deps\game</LocalDebuggerWorkingDirectory>
-    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'">
     <OutDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\</OutDir>
     <IntDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\gtasa\</IntDir>
-    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include</IncludePath>
+    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\build\windows-libs\d3dx\include</IncludePath>
     <TargetName>gta_sa</TargetName>
     <LinkIncremental>false</LinkIncremental>
-    <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)\..\..\deps\game</LocalDebuggerWorkingDirectory>
+    <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)\..\..\build\game</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Normal|x64'">
     <OutDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\</OutDir>
     <IntDir>$(MSBuildProjectDirectory)\..\..\build\ide\vs2025\$(Platform)\gtasa\</IntDir>
-    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Include;$(MSBuildProjectDirectory)\..\..\deps\vc7\PLATFORMSDK\Include</IncludePath>
+    <IncludePath>$(IncludePath);$(MSBuildProjectDirectory)\..\..\build\windows-libs\d3dx\include</IncludePath>
     <TargetName>gta_sa</TargetName>
     <LinkIncremental>false</LinkIncremental>
-    <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)\..\..\deps\game</LocalDebuggerWorkingDirectory>
+    <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)\..\..\build\game</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">
-    <!-- Matching: every unit's settings as tools/build.py, ide/matching.targets and the other IDEs' Matching
-         compile it (tools/project.py reads them): the switches the original's cl was given, the headers'
-         folders and the precompiled header, which a unit's own metadata may change -->
-    <ClCompile>
-      <AdditionalOptions>/O2 /Gy /GX /MT /J</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\deps\rw36\RW36\Graphics\rwsdk\include\d3d9;$(MSBuildProjectDirectory)\..\..\deps\oggvorbis-win32sdk-1.0.1\include</AdditionalIncludeDirectories>
-      <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>Game/precompiled.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles>Game/precompiled.h</ForcedIncludeFiles>
-    </ClCompile>
-  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\deps\rw36\RW36\Graphics\rwsdk\include\d3d9;$(MSBuildProjectDirectory)\..\..\thirdparty\libogg-1.3.6\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libvorbis-1.3.7\include;$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;GTASA_PORT_AUDIO_OPENAL;NONMATCHING;GTA_PORT;GTA_FIXES;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;GTASA_PORT_IJG_JPEGLIB;XMD_H;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\src\RenderWare\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libogg-1.3.6\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libvorbis-1.3.7\include;$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;GTASA_PORT_AUDIO_OPENAL;GTASA_PORT_USERTRACKS_FFMPEG;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;GTASA_PORT_IJG_JPEGLIB;XMD_H;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level1</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -107,19 +68,19 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>d3d9.lib;dinput8.lib;ddraw.lib;dxguid.lib;strmiids.lib;winmm.lib;ws2_32.lib;d3dx9.lib;qtmlClient.lib;OpenAL32.lib;legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(MSBuildProjectDirectory)\..\..\deps\dx90bsdk\sdk\Lib;$(MSBuildProjectDirectory)\..\..\deps\qt6sdk\QT6 SDK (Win)\Interfaces &amp; Libraries\QTDevWin\Libraries;$(MSBuildProjectDirectory)\..\..\deps\openal-soft\build\libs\Win32;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>d3d9.lib;dinput8.lib;ddraw.lib;dxguid.lib;strmiids.lib;winmm.lib;ws2_32.lib;d3dx9.lib;OpenAL32.lib;avformat.lib;avcodec.lib;avutil.lib;swresample.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(MSBuildProjectDirectory)\..\..\build\windows-libs\d3dx\lib\x86;$(MSBuildProjectDirectory)\..\..\build\windows-libs\openal-soft\lib\x86;$(MSBuildProjectDirectory)\..\..\build\windows-libs\ffmpeg-x86\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <DelayLoadDLLs>d3d9.dll;dinput8.dll;ddraw.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
     </Link>
-    <ResourceCompile>
-      <PreprocessorDefinitions>NONMATCHING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-    </ResourceCompile>
+    <Manifest>
+      <AdditionalManifestFiles>$(MSBuildProjectDirectory)\..\..\src\Game\win\gta_sa.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Normal|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\deps\rw36\RW36\Graphics\rwsdk\include\d3d9;$(MSBuildProjectDirectory)\..\..\thirdparty\libogg-1.3.6\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libvorbis-1.3.7\include;$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_WINDOWS;NOASM;RWINT32FROMFLOAT;GTASA_PORT_AUDIO_OPENAL;GTASA_PORT_USERTRACKS_FFMPEG;NONMATCHING;GTA_PORT;GTA_FIXES;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;GTASA_PORT_IJG_JPEGLIB;XMD_H;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\src;$(MSBuildProjectDirectory)\..\..\src\RenderWare\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libogg-1.3.6\include;$(MSBuildProjectDirectory)\..\..\thirdparty\libvorbis-1.3.7\include;$(MSBuildProjectDirectory)\..\..\thirdparty\prepared\jpeg-6b;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WINDOWS;GTASA_PORT_AUDIO_OPENAL;GTASA_PORT_USERTRACKS_FFMPEG;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;GTASA_PORT_IJG_JPEGLIB;XMD_H;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level1</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -135,45 +96,32 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>d3d9.lib;dinput8.lib;dxguid.lib;strmiids.lib;winmm.lib;ws2_32.lib;d3dx9.lib;OpenAL32.lib;avformat.lib;avcodec.lib;avutil.lib;swresample.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(MSBuildProjectDirectory)\..\..\deps\dxsdk-d3dx\build\native\release\lib\x64;$(MSBuildProjectDirectory)\..\..\deps\openal-soft\build\libs\Win64;$(MSBuildProjectDirectory)\..\..\deps\ffmpeg-win64\build\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(MSBuildProjectDirectory)\..\..\build\windows-libs\d3dx\lib\x64;$(MSBuildProjectDirectory)\..\..\build\windows-libs\openal-soft\lib\x64;$(MSBuildProjectDirectory)\..\..\build\windows-libs\ffmpeg-x64\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <DelayLoadDLLs>d3d9.dll;dinput8.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
-    <ResourceCompile>
-      <PreprocessorDefinitions>NONMATCHING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-    </ResourceCompile>
+    <Manifest>
+      <AdditionalManifestFiles>$(MSBuildProjectDirectory)\..\..\src\Game\win\gta_sa.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\port\linux\audio\dsound_openal.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Matching'">true</ExcludedFromBuild>
       <ForcedIncludeFiles Condition="'$(Configuration)'=='Normal'"></ForcedIncludeFiles>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)'=='Normal'">$(MSBuildProjectDirectory)\..\..\deps\openal-soft\build\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)'=='Normal'">$(MSBuildProjectDirectory)\..\..\build\windows-libs\openal-soft\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\..\port\linux\audio\usertracks_ffmpeg.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Matching'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)'=='Normal'">$(MSBuildProjectDirectory)\..\..\src\Game;$(MSBuildProjectDirectory)\..\..\deps\ffmpeg-win64\build\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Platform)'=='Win32'">$(MSBuildProjectDirectory)\..\..\src\Game;$(MSBuildProjectDirectory)\..\..\build\windows-libs\ffmpeg-x86\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Platform)'=='x64'">$(MSBuildProjectDirectory)\..\..\src\Game;$(MSBuildProjectDirectory)\..\..\build\windows-libs\ffmpeg-x64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendAssocGroup.cpp" />
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendAssociation.cpp" />
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendClumpData.cpp" />
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendHierarchy.cpp" />
-    <!-- NO_PCH_UNITS' (copies 9 to 3 without the .pch, pcho): 1 to 0, InitSlerp -->
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendNode.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendSequence.cpp" />
-    <!-- 4 to 1 -->
     <ClCompile Include="..\..\src\Game\Animation\AnimBlendUpdate.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- SHORT_PCH_UNITS' (TLATE's 14 to 8, short's 9 to 5): 5 to 0, AddListLink, CQuaternion::Invert,
-         CAnimBlendStaticAssociation::SetFlag, CAnimBlendAssociation's SetFlags and GetList; Draw.h and matrix.h out of
-         the list in place of an IL-only AtomicModelInfo.h line (#4435) -->
     <ClCompile Include="..\..\src\Game\Animation\AnimManager.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_anim.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_anim.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Animation\AnimManagerData.cpp" />
     <ClCompile Include="..\..\src\Game\Animation\AnimManagerData_overlay.cpp" />
@@ -199,10 +147,7 @@
     <ClCompile Include="..\..\src\Game\Audio\AEPCBankLoader.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEPCTrackLoader.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEPedAudioEntity.cpp" />
-    <!-- 1 to 0 -->
     <ClCompile Include="..\..\src\Game\Audio\AEPedSpeechAudioEntity.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\AEPedWeaponAudioEntity.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEPoliceScannerAudioEntity.cpp" />
@@ -216,10 +161,7 @@
     <ClCompile Include="..\..\src\Game\Audio\AEStreamThread.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEStreamTransformer.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AETwinLoopSoundManager.cpp" />
-    <!-- precompiled.h's: 1 to 0, CFileMgr::GetCurrentDirectory, with FileMgr.h after CUserTracksStuff::SetScanState -->
     <ClCompile Include="..\..\src\Game\Audio\AEUserRadioTrackManager.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\AEVehicleAudioEntity.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEVorbisDecoder.cpp" />
@@ -227,23 +169,13 @@
     <ClCompile Include="..\..\src\Game\Audio\AEWaveDecoder.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEWeaponAudioEntity.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AEWeatherAudioEntity.cpp" />
-    <ClCompile Include="..\..\src\Game\Audio\AEWMADecoder.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AudioEngine.cpp" />
     <ClCompile Include="..\..\src\Game\Audio\AudioEngineInit_overlay.cpp" />
-    <ClCompile Include="..\..\src\Game\Audio\AudioFileQT.cpp">
-      <ExcludedFromBuild Condition="'$(Platform)'=='x64'">true</ExcludedFromBuild>
-    </ClCompile>
     <ClCompile Include="..\..\src\Game\Audio\audiozones.cpp" />
     <ClCompile Include="..\..\src\Game\Bugstar\BugstarInterface.cpp" />
     <ClCompile Include="..\..\src\Game\Bugstar\BugstarPC.cpp" />
     <ClCompile Include="..\..\src\Game\Buildings\Building.cpp" />
-    <!-- PLACEABLE_PCH_UNITS' (2 to 0 here): with Pad.h read after IplStore.h for its IL (FAKEMATCH #4829), the unit parses
-         Placeable.h itself past CVector2D(CVector)'s .pch offset, so CSimpleTransform::GetTranslate, CMatrix::GetTranslate,
-         CPlaceable::GetPosition and GetLodDistanceUnscaled come out as the original's (404380-4043b0); under the placeable
-         header CMatrix's always comes first (lk1, #4475) -->
     <ClCompile Include="..\..\src\Game\Buildings\IplStore.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Clothes\clothes.cpp" />
     <ClCompile Include="..\..\src\Game\Clothes\ClothesBuilder.cpp" />
@@ -256,41 +188,23 @@
     <ClCompile Include="..\..\src\Game\Collision\ColModel.cpp" />
     <ClCompile Include="..\..\src\Game\Collision\ColPoint.cpp" />
     <ClCompile Include="..\..\src\Game\Collision\ColSphere.cpp" />
-    <!-- precompiled.h's: 1 to 0, CColStore::GetSize after CColModel::GetLevel, with no change to the unit (ColStore.h
-         parsed by the unit puts it there too but changes its .bss: CColStore's statics reorder) -->
     <ClCompile Include="..\..\src\Game\Collision\ColStore.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Collision\ColTriangle.cpp" />
     <ClCompile Include="..\..\src\Game\Collision\TempColModels.cpp" />
     <ClCompile Include="..\..\src\Game\Control\autopilot.cpp" />
     <ClCompile Include="..\..\src\Game\Control\bridge.cpp" />
-    <!-- TLATE_PCH_UNITS' (precompiled.h's 3 to 2 under it): 2 to 1, CEntity::SetStatus (41bd60), with no change to the
-         unit (CTimer::GetTimeElapsedInMilliseconds left, Timer.h's own order) -->
     <ClCompile Include="..\..\src\Game\Control\carai.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mtimer.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- 17 to 13 -->
     <ClCompile Include="..\..\src\Game\Control\carctrl.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\cheat.cpp" />
     <ClCompile Include="..\..\src\Game\Control\conversations.cpp" />
     <ClCompile Include="..\..\src\Game\Control\curves.cpp" />
     <ClCompile Include="..\..\src\Game\Control\darkel.cpp" />
-    <!-- the one precompiled header's second approved exception (user, 2026-12-04, #4885), the evidence in
-         src/Game/precompiled_entryexits.h; precompiled.h's: 7 to 1, CPlaceable::SetHeading (43e0c0) left -->
     <ClCompile Include="..\..\src\Game\Control\entryexits.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_entryexits.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_entryexits.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- precompiled.h's: 1 to 0, ClearEntryExitStack, with entryexits.h after PostEffects.h -->
     <ClCompile Include="..\..\src\Game\Control\gamelogic.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\gangwars.cpp" />
     <ClCompile Include="..\..\src\Game\Control\garages.cpp" />
@@ -298,89 +212,45 @@
     <ClCompile Include="..\..\src\Game\Control\pathfind.cpp" />
     <ClCompile Include="..\..\src\Game\Control\pedpath.cpp" />
     <ClCompile Include="..\..\src\Game\Control\phones.cpp" />
-    <!-- SHORT_PCH_UNITS' (precompiled.h's 2 to 1 under it): 1 to 0, Weapon.h's WeaponGroupSharesAmmo, with Weapon.h
-         included first: CPickup::IsPickUpCloseEnoughForObjects then waits for CPlaceable::GetPosition unless Placeable.h is
-         precompiled. Camera.h, and what needs it, can't be: pickups.obj has its unread MIN_HORIZONTAL_ACCEL's _$E (rule E1) -->
     <ClCompile Include="..\..\src\Game\Control\pickups.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_placeable.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_placeable.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\record.cpp" />
     <ClCompile Include="..\..\src\Game\Control\remote.cpp" />
-    <!-- SHORT_PCH_UNITS' (precompiled.h's 4 to 3 under it, CEntryExitManager::GetEnterState, fpc): 3 to 0 once
-         AnimManagerData.h is Android's (#4475), with AnimBlendAssocGroup.h after player.h and AnimManager.h after
-         AnimBlendAssociation.h, the run order of CAnimBlendAssocGroup's, CAnimBlendAssociation's and CAnimManager's copies
-         (rw2, pay40) -->
     <ClCompile Include="..\..\src\Game\Control\replay.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\restart.cpp" />
     <ClCompile Include="..\..\src\Game\Control\roadblocks.cpp" />
     <ClCompile Include="..\..\src\Game\Control\Route.cpp" />
-    <!-- SHORT_PCH_UNITS' (TLATE_PCH_UNITS' 10 to 8, then 8 to 5 under it with entryexits.h and shopping.h after
-         TaskCarAccessories.h): 2 to 1, EnableControlsScript, with no change to the unit (EmptyScriptFunction3's row left) -->
     <ClCompile Include="..\..\src\Game\Control\script.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_script.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_script.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- SHORT_PCH_UNITS' (precompiled.h's 6 to 2 under it, with Streaming.h and shopping.h after TaskCarAccessories.h):
-         1 to 0, CQuaternion(float, float, float, float) ahead of CMatrix::Translate in the late copies (46ade0, 46ae00),
-         with no change to the unit (lc2, #4475) -->
     <ClCompile Include="..\..\src\Game\Control\script10.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- 3 to 2 -->
     <ClCompile Include="..\..\src\Game\Control\script11.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- SHORT_PCH_UNITS' (TLATE_PCH_UNITS' 5 to 3, then 3 to 1 with CutsceneMgr.h and tag.h after gangwars.h): 1 to 0,
-         DotProduct(CVector2D) ahead of Camera.h's copies (474540), with no change to the unit (lc2, #4475) -->
     <ClCompile Include="..\..\src\Game\Control\script12.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\script13.cpp" />
     <ClCompile Include="..\..\src\Game\Control\script2.cpp" />
     <ClCompile Include="..\..\src\Game\Control\script3.cpp" />
-    <!-- 1 to 0 -->
     <ClCompile Include="..\..\src\Game\Control\script4.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\script5.cpp" />
-    <!-- precompiled.h's: 1 to 0, SetProcessingCutscene, with CutsceneMgr.h ahead of credits.h -->
     <ClCompile Include="..\..\src\Game\Control\script6.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- precompiled.h's: 1 to 0, SetUsesCollisionRecords, with CutsceneMgr.h next to Streaming.h, after Ped.h -->
     <ClCompile Include="..\..\src\Game\Control\script7.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\script8.cpp" />
     <ClCompile Include="..\..\src\Game\Control\script9.cpp" />
     <ClCompile Include="..\..\src\Game\Control\scriptdebug.cpp" />
     <ClCompile Include="..\..\src\Game\Control\setpieces.cpp" />
-    <!-- precompiled.h's: 1 to 0, CShopping::GetPriceSectionName (49aa70), with no change to the unit (precompiled.h with
-         shopping.h ahead of Streaming.h gives the same; shopping.h parsed by the unit changes its .bss) -->
     <ClCompile Include="..\..\src\Game\Control\shopping.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mtimer.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Control\stuntjump.cpp" />
     <ClCompile Include="..\..\src\Game\Control\stunts.cpp" />
     <ClCompile Include="..\..\src\Game\Control\tag.cpp" />
     <ClCompile Include="..\..\src\Game\Control\trafficlights.cpp" />
     <ClCompile Include="..\..\src\Game\Core\accident.cpp" />
-    <!-- precompiled.h's: 8 to 1 (~CVehicleCamTweak left, Camera.h's own order), with World.h and Entity.h ahead of
-         Camera.h (FAKEMATCH #4424), Renderer.h after PedIntelligence.h and CutsceneMgr.h after PostEffects.h -->
     <ClCompile Include="..\..\src\Game\Core\Camera.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\Clock.cpp" />
     <ClCompile Include="..\..\src\Game\Core\ControllerConfig.cpp" />
@@ -389,30 +259,16 @@
     <ClCompile Include="..\..\src\Game\Core\Debug.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Directory.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Dummy.cpp" />
-    <!-- precompiled.h's: 2 to 0, CTimer::GetTimeStepInSecondsNonClipped, then CRect::Add with Placeable.h and Rect.h
-         ahead of Entity.h (rw1 and pchE, #4475) -->
     <ClCompile Include="..\..\src\Game\Core\Entity.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\EntryInfoList.cpp" />
-    <!-- 1 to 0 -->
     <ClCompile Include="..\..\src\Game\Core\FileLoader.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
-    <!-- 2 to 0 -->
     <ClCompile Include="..\..\src\Game\Core\FileLoader_overlay.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\FileMgr.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Fire.cpp" />
-    <!-- the one exception to the one precompiled header (user, 2026-12-04, #4885): no order of precompiled.h fits
-         Camera's, record's and Game's precompiled copies at once (the cycle in src/Game/precompiled_game.h) -->
     <ClCompile Include="..\..\src\Game\Core\Game.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_game.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_game.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\General.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Globals.cpp" />
@@ -426,10 +282,7 @@
     <ClCompile Include="..\..\src\Game\Core\ModelIndices.cpp" />
     <ClCompile Include="..\..\src\Game\Core\obrstr.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Pad.cpp" />
-    <!-- 4 to 1 -->
     <ClCompile Include="..\..\src\Game\Core\Physical.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\Placeable.cpp" />
     <ClCompile Include="..\..\src\Game\Core\player.cpp" />
@@ -445,19 +298,12 @@
     <ClCompile Include="..\..\src\Game\Core\Ropes.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Stats.cpp" />
     <ClCompile Include="..\..\src\Game\Core\SurfaceTable.cpp" />
-    <!-- precompiled.h's (2 to 2 under it, 1 under the empty header or none, with ReturnFloat after TimeCycle.h): 2 to 0,
-         CClock::GetGameClockSeconds and GetMinutesSinceMidnight after ReturnFloat (wpi, #3751) -->
     <ClCompile Include="..\..\src\Game\Core\TimeCycle.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\Timer.cpp" />
     <ClCompile Include="..\..\src\Game\Core\user.cpp" />
     <ClCompile Include="..\..\src\Game\Core\Wanted.cpp" />
-    <!-- precompiled.h's: 1 to 0, GetCutsceneObject, with CutsceneMgr.h after TaskAttack.h -->
     <ClCompile Include="..\..\src\Game\Core\World.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\zones.cpp" />
     <ClCompile Include="..\..\src\Game\Effects\fx.cpp" />
@@ -472,18 +318,11 @@
     <ClCompile Include="..\..\src\Game\Effects\fxSystem.cpp" />
     <ClCompile Include="..\..\src\Game\Effects\fxUtils.cpp" />
     <ClCompile Include="..\..\src\Game\Event\EventGroup.cpp" />
-    <!-- precompiled.h's: 1 to 0, IsRaining, with weather.h after TaskCollisionResponse.h -->
     <ClCompile Include="..\..\src\Game\Event\Events.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Event\EventSources.cpp" />
     <ClCompile Include="..\..\src\Game\EventHandler\EventHandler.cpp" />
-    <!-- precompiled.h's: 2 to 1, CRenderer::SetLodDistanceScale, with Renderer.h after EmptyFrontendFunction2
-         (CMousePointerStateHelper() left) -->
     <ClCompile Include="..\..\src\Game\FrontEnd\Frontend.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\FrontEnd\Frontend_PC.cpp" />
     <ClCompile Include="..\..\src\Game\FrontEnd\hud.cpp" />
@@ -491,11 +330,7 @@
     <ClCompile Include="..\..\src\Game\FrontEnd\loadingscreen.cpp" />
     <ClCompile Include="..\..\src\Game\FrontEnd\Menus.cpp" />
     <ClCompile Include="..\..\src\Game\FrontEnd\MenuSystem.cpp" />
-    <!-- .rdata: the header-constant block after RadarBlipSpriteFilenames' strings (86695c), with specialfx.h at
-         Android's place; .bss the same, copies 1 to 1, and #4361's Pad.h line goes (rdx) -->
     <ClCompile Include="..\..\src\Game\FrontEnd\Radar.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Interiors\FurnitureManager.cpp" />
     <ClCompile Include="..\..\src\Game\Interiors\Interior.cpp" />
@@ -539,11 +374,7 @@
     <ClCompile Include="..\..\src\Game\Peds\DummyPed.cpp" />
     <ClCompile Include="..\..\src\Game\Peds\EmergencyPed.cpp" />
     <ClCompile Include="..\..\src\Game\Peds\Gangs.cpp" />
-    <!-- precompiled.h's: 1 to 0, CVector2D::operator+= (5de710) ahead of ColModel.h's and Entity.h's copies, with no
-         change to the unit (the mfirst header gives the same; lc2, #4475) -->
     <ClCompile Include="..\..\src\Game\Peds\Ped.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Peds\PedAI.cpp" />
     <ClCompile Include="..\..\src\Game\Peds\PedAttractor.cpp" />
@@ -591,32 +422,18 @@
     <ClCompile Include="..\..\src\Game\Renderer\occlusion.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\PlayerSkin.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\PointLights.cpp" />
-    <!-- precompiled.h's: 1 to 0, CSpecialFX::TriggerCameraFlash, with specialfx.h after TimeCycle.h -->
     <ClCompile Include="..\..\src\Game\Renderer\PostEffects.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Renderer\RealTimeShadow.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\rubbish.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\Shadows.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\skidmarks.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\specialfx.cpp" />
-    <!-- 1 to 0, with its two FAKEMATCH (#4358) moves: AddTrilistIndices at its head (spr) -->
     <ClCompile Include="..\..\src\Game\Renderer\Sprite.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Renderer\sprite2d.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\StencilShadows.cpp" />
-    <!-- precompiled.h's: 36 to 12 (one-unit compiles), with EmptyStreamingFunction0 (was nullsub_212) at the head of the
-         unit and Pools.h ahead of EmptyStreamingFunction1; without Renderer.h and CutsceneMgr.h, which the unit parses
-         after EmptyStreamingFunction3: 10 to 6 (CRenderer's three and IsCutsceneProcessing, #4475); with zones.h after
-         Streaming.h and the unit's CutsceneObject.h and Object.h lines after zones.h's: 6 to 5 (GetLevelPlayerIsIn); with
-         AnimManager.h, PC_PlantsMgr.h and player.h right after Timer.h and the unit's carctrl.h line ahead of Entity.h's:
-         5 to 4 (GetAnimationBlock) -->
     <ClCompile Include="..\..\src\Game\Renderer\streaming.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_streaming.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_streaming.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Renderer\watercannon.cpp" />
     <ClCompile Include="..\..\src\Game\Renderer\weather.cpp" />
@@ -652,10 +469,7 @@
     <ClCompile Include="..\..\src\Game\Task\TaskAllocator\taskallocator.cpp" />
     <ClCompile Include="..\..\src\Game\Task\TaskAnims.cpp" />
     <ClCompile Include="..\..\src\Game\Task\TaskAttack.cpp" />
-    <!-- 2 to 0 -->
     <ClCompile Include="..\..\src\Game\Task\TaskBasic.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Task\TaskCar.cpp" />
     <ClCompile Include="..\..\src\Game\Task\TaskCarAccessories.cpp" />
@@ -689,11 +503,7 @@
     <ClCompile Include="..\..\src\Game\Vehicles\door.cpp" />
     <ClCompile Include="..\..\src\Game\Vehicles\Floater.cpp" />
     <ClCompile Include="..\..\src\Game\Vehicles\handlingMgr.cpp" />
-    <!-- precompiled.h's: 1 to 0, CVehicle::SetMatrixForOrientation ahead of weather.h's IsSandStorm, with no change to
-         the unit (fpc, on 484baca04) -->
     <ClCompile Include="..\..\src\Game\Vehicles\Heli.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\Vehicles\MonsterTruck.cpp" />
     <ClCompile Include="..\..\src\Game\Vehicles\Planes.cpp" />
@@ -713,185 +523,10 @@
     <ClCompile Include="..\..\src\Game\Weapons\Weapon.cpp" />
     <ClCompile Include="..\..\src\Game\Weapons\WeaponEffects.cpp" />
     <ClCompile Include="..\..\src\Game\Weapons\WeaponInfo.cpp" />
-    <!-- the game's C++ precompiled header is made by compiling event.cpp /Yc with no name, through the #pragma hdrstop it
-         starts with, right after the forced include, and that compile is event.obj: it's the project's "Create Precompiled
-         Header" file, as a VS.NET 2002 project has one (maintainer, 2026-11-24, #3736). /Yc compiles the rest of the unit
-         without the precompiled header, which is what gives its .bss the original's order (GAME_ACCELERATION_CONST first,
-         c8cdb8 on: docs/decompiling.md#linking-with-link-70). The header it makes is the same as PCH_UNIT's, which still
-         makes the C one (a C file can't use C++'s). The compile writes it into a folder of its own (PCH_MADE), and
-         compile_creator moves it into build/pch -->
     <ClCompile Include="..\..\src\Game\win\event.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="..\..\src\Game\win\osw.cpp" />
     <ClCompile Include="..\..\src\Game\win\protCheck.cpp" />
-    <!-- Matching: C's precompiled header, Game/precompiled.h's text through the pragma (/Yc with no name,
-         as event.cpp's for C++): a C file can't use C++'s -->
-    <ClCompile Include="..\pch\precompiled_c.c">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_anim.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of ANIM_PCH_HEADER, a ninth precompiled header that holds SHORT_PCH_HEADER's
-         headers without Draw.h and matrix.h, with AnimBlendAssocGroup.h, List.h, Quaternion.h, AnimBlendHierarchy.h and
-         AnimBlendAssociation.h ahead of AnimManager.h, made and used as EMPTY_PCH_HEADER is (#3751, standing approval (2)):
-         AnimManager.obj's copy run is those headers' records in that order, and without Draw.h and matrix.h the unit's own
-         functions come after all of them (#4435). .bss the same. Numbers as SHORT_PCH_UNITS', on 94947346d. Journal:
-         docs/journal/2026-11-30-*-fpc-*, docs/journal/2026-12-02-*-incA-* -->
-    <ClCompile Include="..\pch\precompiled_anim.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_anim.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_empty.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of EMPTY_PCH_HEADER, a second precompiled header that holds no header, instead of
-         precompiled.h (user, 2026-11-28, #3751: "Accept, listed with evidence", the no-PCH exception extended). Each one's
-         copies come out nearer the original's order without precompiled.h's inline bodies, as with no /Yu, but its .bss needs
-         /Yu (pchx, pchy): under an empty /Yu it keeps the same bytes and the original's .bss order. The numbers are copies out
-         of order in the unit, main's .pch to the empty one, on d0254d5ce. Journals: docs/journal/2026-11-28-1925-wp1-*,
-         -2000-wp1-* -->
-    <ClCompile Include="..\pch\precompiled_empty.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_empty.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_entryexits.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of ENTRYEXITS_PCH_HEADER, a precompiled header of entryexits.cpp's own that holds
-         precompiled.h's headers without entryexits.h, ColStore.h and loadingscreen.h, with Vector2D.h ahead of matrix.h, made
-         and used as EMPTY_PCH_HEADER is (#4475, the user's go-ahead for measured .pch-list changes, 2026-12-01): the unit
-         parses Rect.h and entryexits.h itself, so their copies come ahead of Vector2D.h's, as the original's run has them
-         (43e020-43e110). .bss the same, with entryexits.cpp's definitions in libGTASA's order and five of them initialised
-         (rule BSS-Z there). The numbers are copies out of order (seq2), precompiled.h's to this one. Journal:
-         docs/journal/2026-12-01-*-ee-* -->
-    <ClCompile Include="..\pch\precompiled_entryexits.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_entryexits.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_maths.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of MATHS_PCH_HEADER, a third precompiled header that holds only the maths
-         headers, made and used as EMPTY_PCH_HEADER is (user, 2026-11-29, #3751: "Accept, listed with evidence"). The
-         original's copies of Maths.h's, Vector.h's, Vector2D.h's and matrix.h's inlines come where neither the empty header
-         nor precompiled.h puts them (wp6, cpo6). The numbers are copies out of order (seq2), the list each came from to this
-         one, on d488e073d. Journals: docs/journal/2026-11-29-0140-wp6-*, 2026-11-29-*-cpo6-maths-* -->
-    <ClCompile Include="..\pch\precompiled_maths.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_maths.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_mfirst.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of MFIRST_PCH_HEADER, a seventh precompiled header that holds SHORT_PCH_HEADER's
-         headers without Renderer.h, with math.h, Draw.h, Maths.h, Vector.h and ColStore.h first, made and used as
-         EMPTY_PCH_HEADER is (#3751, standing approval (2)). Camera.obj's run has math.h's, CDraw's, CMaths' and CVector's
-         copies ahead of Camera.h's own inlines, which only these headers first give; Renderer.h's and CutsceneMgr.h's copies
-         come at the include lines its copy run places. The eighth header's order (VTIMER_PCH_HEADER) costs Camera.cpp's
-         count-fragile Process_DW_* functions their bytes, and ColStore.cpp needs ColStore.h ahead of Timer.h, where the
-         eighth needs Timer.h right after Vector.h. .bss the same. Numbers as SHORT_PCH_UNITS', on 484baca04. Journal:
-         docs/journal/2026-11-30-*-fpc-* -->
-    <ClCompile Include="..\pch\precompiled_mfirst.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mfirst.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_mtimer.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of MTIMER_PCH_HEADER, an eleventh precompiled header that holds TLATE_PCH_HEADER's
-         headers with Timer.h right after matrix.h and shopping.h ahead of Streaming.h, made and used as EMPTY_PCH_HEADER is
-         (#4475, standing approval (2)): a precompiled inline's copy comes out where the unit's own IL passes the inline's
-         offset in the .pch (docs/symptoms/2026-11-25-1428-*), so CTimer's records ahead of the other headers' put carai.obj's
-         CEntity::SetStatus copy where the original's is, and shopping.h's ahead of Streaming.h's put shopping.obj's
-         CShopping::GetPriceSectionName copy ahead of CStreaming's, as the original's run has them. Changing the tlate header
-         itself instead costs AERadioTrackManager.obj a copy (0 to 1). .bss the same. The numbers are copies out of order
-         (seq2), the list each came from to this one, on 679c12c5f. Journal: docs/journal/2026-12-01-*-pchC-* -->
-    <ClCompile Include="..\pch\precompiled_mtimer.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_mtimer.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_placeable.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of PLACEABLE_PCH_HEADER, a fifth precompiled header that holds the maths headers
-         and Placeable.h, made and used as EMPTY_PCH_HEADER is (#3751, draft for the user's ruling). It was made for IplStore.cpp
-         (404380, 4043a0), which is back on MATHS_PCH_HEADER since #4829's Pad.h line; Collision.cpp and TimeCycle.cpp get
-         worse with Placeable.h in MATHS_PCH_HEADER (copies 1 to 4 and 0 to 1), so it can't be the maths header's.
-         Journals: docs/journal/2026-11-29-*-pcl-placeable-*, docs/journal/*-lk1-iplstore-* -->
-    <ClCompile Include="..\pch\precompiled_placeable.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_placeable.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_script.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of SCRIPT_PCH_HEADER, a precompiled header of script.cpp's own that holds
-         SHORT_PCH_HEADER's headers with Pad.h and Timer.h right after color.h, made and used as EMPTY_PCH_HEADER is (#4475, the
-         user's go-ahead for measured .pch-list changes, 2026-12-01): CPad::EnableControlsScript's copy then comes between
-         CCamera::ForceCinemaCam's and CTimer's, as the original's (4633a0). .bss the same. The numbers are copies out of order
-         (seq2), SHORT_PCH_UNITS' to this one. Journal: docs/journal/2026-12-01-*-pchR-* -->
-    <ClCompile Include="..\pch\precompiled_script.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_script.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_short.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of SHORT_PCH_HEADER, a sixth precompiled header that holds TLATE_PCH_HEADER's
-         headers without CutsceneMgr.h, weather.h, tag.h, entryexits.h, Streaming.h and shopping.h, made and used as
-         EMPTY_PCH_HEADER is (#3751, draft for the user's ruling). Their copies of those headers' inlines come where the
-         original's do only once the unit parses the headers itself, at the include lines its copy run places; .bss the same.
-         shopping.cpp's .bss isn't (CShopping's statics reorder), so it stays on precompiled.h, and changing the tlate header
-         itself breaks carai.cpp's 41da30 (its count), so the tlate header stays. The numbers are copies out of order (seq2),
-         the list each came from to this one, on 00c24c5bc. Journal: docs/journal/2026-11-30-*-fpa-* -->
-    <ClCompile Include="..\pch\precompiled_short.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_short.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_streaming.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of STREAMING_PCH_HEADER, a tenth precompiled header that holds precompiled.h's
-         headers but Renderer.h and CutsceneMgr.h, with zones.h and the maths headers, in the order of streaming.obj's head run
-         of copies (406c90-407410), made and used as EMPTY_PCH_HEADER is (#4475, standing approval (2)): a precompiled inline's
-         copy comes out where the unit's own IL passes the inline's offset in the .pch (docs/symptoms/2026-11-25-1428-*), so
-         the headers' order and the IL between them interleave the precompiled copies (math.h's, CMaths', CVector's, CTimer's,
-         CAnimManager's, CFileMgr's, CStreamingInfo's, CTheZones') with the ones of the headers the unit parses itself, as the
-         original's run does. Streaming.h stays precompiled, which streaming.cpp's .bss needs (pch2, #3258). .bss the same. The
-         numbers are copies out of order (seq2), precompiled.h's to this one. Journals: docs/journal/2026-11-30-*-lc3-*,
-         2026-12-01-*-pchS-*, 2026-12-01-*-cen13-* -->
-    <ClCompile Include="..\pch\precompiled_streaming.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_streaming.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_game.h's precompiled header (/Yc through the pragma), for Game.cpp only: the one
-         exception to the one precompiled header (user, 2026-12-04, #4885), the cycle in its header's comment -->
-    <ClCompile Include="..\pch\precompiled_game.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_game.h</ForcedIncludeFiles>
-    </ClCompile>
-    <!-- Matching: Game/precompiled_vtimer.h's precompiled header (/Yc through the pragma), for the units that name it.
-         the units compiled with /FI and /Yu of VTIMER_PCH_HEADER, an eighth precompiled header that holds SHORT_PCH_HEADER's
-         headers without FileMgr.h, Renderer.h, specialfx.h, ColStore.h and loadingscreen.h, with math.h, Draw.h, Maths.h and
-         Vector.h after Clock.h and then Vector2D.h and Timer.h, made and used as EMPTY_PCH_HEADER is (#3751, standing approval
-         (2)). Their copies of those five headers' inlines come where the original's do once the unit parses the header
-         itself, at the include line its copy run places (loadingscreen.h brought sprite2d.h and so Rect.h, whose CRect::Add
-         Entity.obj has between Placeable.h's and ColModel.h's copies), and Entity.obj's CTimer copy wants Timer.h's records
-         after Vector.h's and Vector2D.h's. .bss the same. Numbers as SHORT_PCH_UNITS', on 484baca04 (Entity's on 679c12c5f).
-         Journal: docs/journal/2026-11-30-*-fpc-*, docs/journal/2026-12-01-*-pche-* -->
-    <ClCompile Include="..\pch\precompiled_vtimer.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'"></PrecompiledHeaderFile>
-      <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Matching|Win32'">Game/precompiled_vtimer.h</ForcedIncludeFiles>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="..\..\src\Game\win\gta_sa.rc" />
@@ -1294,15 +929,20 @@
     <ClInclude Include="..\..\src\Game\win\win.h" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Normal|Win32'">
-    <CopyFileToFolders Include="..\..\deps\openal-soft\build\bin\Win32\OpenAL32.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\d3dx\bin\x86\D3DX9_43.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\openal-soft\bin\x86\OpenAL32.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x86\bin\avformat-60.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x86\bin\avcodec-60.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x86\bin\avutil-58.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x86\bin\swresample-4.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Normal|x64'">
-    <CopyFileToFolders Include="..\..\deps\dxsdk-d3dx\build\native\release\bin\x64\D3DX9_43.dll" />
-    <CopyFileToFolders Include="..\..\deps\openal-soft\build\bin\Win64\OpenAL32.dll" />
-    <CopyFileToFolders Include="..\..\deps\ffmpeg-win64\build\bin\avformat-62.dll" />
-    <CopyFileToFolders Include="..\..\deps\ffmpeg-win64\build\bin\avcodec-62.dll" />
-    <CopyFileToFolders Include="..\..\deps\ffmpeg-win64\build\bin\avutil-60.dll" />
-    <CopyFileToFolders Include="..\..\deps\ffmpeg-win64\build\bin\swresample-6.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\d3dx\bin\x64\D3DX9_43.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\openal-soft\bin\x64\OpenAL32.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x64\bin\avformat-62.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x64\bin\avcodec-62.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x64\bin\avutil-60.dll" />
+    <CopyFileToFolders Include="..\..\build\windows-libs\ffmpeg-x64\bin\swresample-6.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Normal'">
     <ProjectReference Include="renderware.vcxproj">
@@ -1325,16 +965,8 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <!-- Matching: what's left of asm/, ML's (HASP4's code and the data at c9e000); Normal has neither -->
-    <MASM Include="..\..\asm\text\00401000_MD5Init.asm">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-    </MASM>
-    <MASM Include="..\..\asm\text_ha\00c9e000_unk_c9e000.asm">
-      <ExcludedFromBuild Condition="'$(Configuration)'=='Normal'">true</ExcludedFromBuild>
-    </MASM>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <Import Project="..\matching.targets" Condition="'$(Configuration)'=='Matching'" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

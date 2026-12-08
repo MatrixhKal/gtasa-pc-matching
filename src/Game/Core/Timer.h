@@ -6,6 +6,18 @@
 // has the literals
 #define TIMER_STEPS_PER_SECOND 50.0f  // real name unknown
 
+// UpdateVariables: a time step's milliseconds (GetCyclesPerFrame's frame too), the most a frame adds to the clipped
+// clock (ms), the unclipped step's least (unless paused) and the time step's most (60 ms); and SetTimeStep's least,
+// a pause's. Real names unknown: Android has the literals
+#define TIMER_MS_PER_STEP 20.0f  // real name unknown
+#define TIMER_MAX_FRAME_MS 300  // real name unknown
+#define TIMER_MIN_TIME_STEP 0.01f  // real name unknown
+#define TIMER_MAX_TIME_STEP 3.0f  // real name unknown
+#define TIMER_LEAST_TIME_STEP 0.00001f  // real name unknown
+// the game clock's bits a float holds exactly, GetTimeInMillisecondsForPhase's (#4956): 2^24 ms, 4.7 hours
+#define TIMER_PHASE_MASK 0xFFFFFF
+// The numbers left bare in this header (#4452) are the milliseconds a second, as Android has them
+
 // GTA_FIXES' frame-rate fixes take PC's default frame limiter's 25 fps as their reference (the user's choice,
 // 2026-12-04): a 25 fps frame is 2.0 of time step, so at 25 fps every fix gives what PC gives. A fix of something PC
 // does once a frame multiplies a value per time step by CTimer::GetTimeStep(): an amount x a frame is x / 2 a time
@@ -24,14 +36,12 @@ public:
     static uint32 m_snPPPPreviousTimeInMilliseconds;
     static uint32 m_snPreviousTimeInMillisecondsNonClipped;
     static uint32 m_snTimeInMillisecondsPauseMode;
-#if defined(GTA_FIXES)
     // the frame's whole milliseconds of the time step and of the unclipped one, their fractions carried (#4943,
     // GetTimeElapsedInMilliseconds), and the steps they were worked out for
     static uint32 ms_nTimeElapsedInMilliseconds;
     static uint32 ms_nTimeElapsedInMillisecondsNonClipped;
     static float ms_fTimeStepOfElapsed;
     static float ms_fTimeStepNonClippedOfElapsed;
-#endif
     static float game_FPS;
     static float ms_fSlowMotionScale;
     static float ms_fTimeScale;
@@ -50,6 +60,9 @@ public:
     static void UpdateVariables(float timeElapsed);
     static void Suspend();
     static void Resume();
+    // the window's focus: the time it's away is left out of the clocks (Timer.cpp)
+    static void StartWindowAway();
+    static void EndWindowAway();
     static uint32 GetTimeInMilliseconds() { return m_snTimeInMilliseconds; }
     static uint32 GetTimeInMillisecondsNonClipped() { return m_snTimeInMillisecondsNonClipped; }
     static uint32 GetPreviousTimeInMilliseconds() { return m_snPreviousTimeInMilliseconds; }
@@ -68,7 +81,6 @@ public:
     // shape 10 columns on, its name's extra length. Android's text has no cast. The cast is one compiler temporary,
     // which CTaskSimpleGunControl::ProcessPed (625270) needs for its MagnitudeSqr's z,x,y operand order (op's T512 on
     // #4475); without it that order is x,y,z.
-#if defined(GTA_FIXES)
     // A fix of PC's own frame-rate dependence (#4943, GTA_FIXES: docs/decompiling.md). PC's value is the time step
     // truncated to whole milliseconds, so every per-frame countdown and counter that adds or takes it (the HUD's
     // message timers, task and vehicle timers, CStats' counters, the scripts' onscreen clock, about a hundred sites)
@@ -82,14 +94,10 @@ public:
             return ms_nTimeElapsedInMilliseconds;
         return (uint32)((ms_fTimeStep / TIMER_STEPS_PER_SECOND) * 1000.0f);
     }
-#else
-    static uint32 GetTimeElapsedInMilliseconds() { return (uint32)((ms_fTimeStep / TIMER_STEPS_PER_SECOND) * 1000.0f); }
-#endif
     static float GetTimeElapsedInSeconds() { return GetTimeElapsedInMilliseconds() / 1000.0f; }
     // the member, as Android's: script.cpp's run has this copy (4633b0) and no GetTimeStepInSecondsNonClipped (the
     // first is 5328a0), and the original has no GetTimeStepNonClipped at all. Without the brackets 4633b0 differs
     // (inl4, #3751)
-#if defined(GTA_FIXES)
     // as GetTimeElapsedInMilliseconds (#4943), for the unclipped time step
     static uint32 GetTimeElapsedInMillisecondsNonClipped()
     {
@@ -97,12 +105,6 @@ public:
             return ms_nTimeElapsedInMillisecondsNonClipped;
         return (ms_fTimeStepNonClipped / TIMER_STEPS_PER_SECOND) * 1000.0f;
     }
-#else
-    static uint32 GetTimeElapsedInMillisecondsNonClipped()
-    {
-        return (ms_fTimeStepNonClipped / TIMER_STEPS_PER_SECOND) * 1000.0f;
-    }
-#endif
     // GetTimeScale's body ahead of SetTimeScale's: the original's copies in cheat.cpp's run are GetTimeScale (4383e0)
     // then SetTimeScale (4383f0). libGTASA declares SetTimeScale first (Timer.h:88, GetTimeScale :89) but defines it
     // after the class (:115). Defined after the class here, it changes PedGroup's count-fragile 5f8180 (9 bytes), so
@@ -115,8 +117,8 @@ public:
     // CPhysical::ApplySpeed and ProcessCollision pick the value on the x87 stack and store it once (#6)
     static void SetTimeStep(float timeStep)
     {
-        if (timeStep <= 0.00001f)
-            timeStep = 0.00001f;
+        if (timeStep <= TIMER_LEAST_TIME_STEP)
+            timeStep = TIMER_LEAST_TIME_STEP;
         ms_fTimeStep = timeStep;
     }
     static float GetTimeStepNonClipped() { return ms_fTimeStepNonClipped; }
@@ -132,6 +134,39 @@ public:
     static uint32 GetCurrentTimeInCycles();
     static uint32 GetCurrentTimeInMilleseconds() { return GetCurrentTimeInCycles() / GetCyclesPerMillisecond(); }
     static uint32 GetCurrentTimeInPauseMode() { return m_snTimeInMillisecondsPauseMode; }
+    // A fix of PC's own precision late in the game (#4956, GTA_FIXES: the wiki's Fixes page): the game clock for a
+    // sine's phase. PC puts the whole clock in a float there, and the clock is saved: past 2^24 ms (4.7 hours of play)
+    // a float holds it only to 2 ms, 8 ms at 27.6 hours and 256 ms at 40 days, and the phase's own float (the clock
+    // times its rate) loses more, so the wobble went in steps, frames apart at high frame rates and at every rate late
+    // on. Its low 24 bits are exact in a float, as PC's other phases mask the clock first (the pick-ups' `& 2047`, the
+    // water's): PC's value below 2^24 ms, and past it a phase that jumps once every 4.7 hours
+    static uint32 GetTimeInMillisecondsForPhase() { return m_snTimeInMilliseconds & TIMER_PHASE_MASK; }
+    // PC's float times as times on the clock (#4427, wrapA). PC keeps some ends in floats, and compares the clock with
+    // them as a float, which past 2^24 ms rounds both to the float's step (8 ms at 27.6 hours of play). These are those
+    // floats' own values, PC's below 2^31 ms, and past it they go on and wrap with the clock at 2^32, where PC's
+    // conversions to a signed int went negative (a float of 2^32 is 0 here)
+    static uint32 FloatTimeToClock(float fTime) { return (uint32)(Int64)fTime; }
+    static uint32 GetTimeInMillisecondsAsFloat() { return FloatTimeToClock((float)m_snTimeInMilliseconds); }
+    // Whether the game clock is past `time`, a time on it (#4427, wrapA): PC's `GetTimeInMilliseconds() > time`, but
+    // as the clock's signed difference from it, which stays right across the clock's wrap to 0 after 2^32 ms (49.7
+    // days; it is saved with the game), where a time from before the wrap stayed ahead of the clock for 49.7 days and
+    // one that overflowed was behind it at once. That's PC's answer for any time within 24.8 days of the clock; 0,
+    // which PC's members start at for "none", is always past, as it is in PC's test
+    static bool HasPassed(uint32 time) { return time == 0 || (int32)(m_snTimeInMilliseconds - time) > 0; }
+    // PC's `GetTimeInMilliseconds() >= time`, as HasPassed
+    static bool HasReached(uint32 time) { return time == 0 || (int32)(m_snTimeInMilliseconds - time) >= 0; }
+    // How many `stepMs` steps of the game clock this frame passed (#4427, wrapA): `now / stepMs - previous / stepMs`,
+    // which the frame-rate fixes (#4956) count PC's 25 fps frames by, but across the clock's wrap to 0 after 2^32 ms
+    // (49.7 days; it is saved with the game) too, where that difference came out about -2^32 / stepMs on the one frame.
+    // A clock that went back (a replay's end) gives what the plain difference gives
+    static uint32 GetStepsElapsed(uint32 stepMs)
+    {
+        uint64 now = m_snTimeInMilliseconds;
+        const uint32 previous = m_snPreviousTimeInMilliseconds;
+        if (m_snTimeInMilliseconds < previous && previous - m_snTimeInMilliseconds > 0x80000000u)
+            now += 0x100000000ull;
+        return (uint32)(now / stepMs - previous / stepMs);
+    }
     static bool GetIsSlowMotionActive();
     static void StartUserPause();
     static void EndUserPause();

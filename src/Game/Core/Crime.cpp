@@ -10,12 +10,13 @@
 #include "../Vehicles/handlingMgr.h"
 
 #include "../Text/messages.h"
-#if defined(GTA_FIXES)
 #include "../Audio/PC/GlobalSpeechContexts.h"
 #include "../Event/EventTypes.h"
 #include "../Event/Events.h"
 #include "../Peds/PedIntelligence.h"
-#endif
+
+// The numbers left bare in this file (#4452), Android's literals too: the immediate detection ranges (60, 30 and 14
+// m by crime), and a good citizen's 5000 ms message and 50 points
 
 float CCrime::FindImmediateDetectionRange(eCrimeType CrimeType)
 {
@@ -45,7 +46,6 @@ void CCrime::ReportCrime(eCrimeType CrimeType, CEntity *pVictim, CPed *pCommited
         Int32 PedType = ((CPed *)pVictim)->GetPedType();
         bPoliceDontCare = CPedType::PoliceDontCareAboutCrimesAgainstPedType(PedType);
     }
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the Good Citizen Bonus. Hitting a ped the police are after, with no
     // wanted level, was to give $50 and no crime, but the test is bBeingChasedByPolice, a flag nothing in the game
     // sets (a leftover), so the bonus never came. A ped fleeing from cops is one whose current event is
@@ -83,19 +83,6 @@ void CCrime::ReportCrime(eCrimeType CrimeType, CEntity *pVictim, CPed *pCommited
             return;
         }
     }
-#else
-    if (CrimeType == CRIME_HIT_PED && pVictim->GetIsTypePed() && IsPedPointerValid((CPed *)pVictim) &&
-        ((CPlayerPed *)pCommitedby)->GetWantedLevel() == 0 && ((CPed *)pVictim)->m_nPedFlags.bBeingChasedByPolice)
-    {
-        CPed *pVictimPed = (CPed *)pVictim;
-        if (pVictimPed->GetPedState() != PED_DIE && pVictimPed->GetPedState() != PED_DEAD)
-        {
-            CMessages::AddBigMessage(TheText.Get("GOODBOY"), 5000, 0);
-            CWorld::Players[CWorld::PlayerInFocus].Score += 50;
-        }
-        return;
-    }
-#endif
     if (CrimeType == CRIME_NONE)
         return;
     {

@@ -32,6 +32,14 @@ CAEAmbienceTrackManager AEAmbienceTrackManager;
 // used once with no meaning beyond it. Android's AEAmbienceTrackManager.cpp has 34 of their 34 values as literals too,
 // and no name is known for them, so they stay numbers (#4452).
 
+// A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). UpdateAmbienceTrackAndVolume runs
+// once a frame and moves the ambience's volume by fixed steps: a zone's track (a club, the casino, Ammu-Nation, the
+// riots, a sand storm) fades out 0.4 dB a frame before the next one starts and fades in 1 dB a frame, and the water's
+// sound follows the camera by 1 dB and its pitch by 0.25 a frame. So a club's music faded out in 3.4 s at 25 fps, 0.6 s
+// at 140 and 0.3 s at 300. Here each step is a time step's, half PC's a frame, so at 25 fps (2.0 of time step) nothing
+// changes
+#define AE_AMBIENCE_STEP(step) ((step)*0.5f * CTimer::GetTimeStep())
+
 void CAEAmbienceTrackManager::Service(int TrackPlayTime)
 {
     int PlayTime, StreamIndex;
@@ -96,7 +104,12 @@ void CAEAmbienceTrackManager::Service(int TrackPlayTime)
         m_nAmbienceStatus = AMBIENCE_WAITING_TO_STOP;
         break;
     case AMBIENCE_WAITING_TO_STOP:
-        if (TrackPlayTime == STREAM_STATUS_STOPPED)
+        // A fix of PC's own bug (#4427): a track the stream thread couldn't open (a pack missing, or one it failed to
+        // open) leaves the stream with no track at all, STREAM_STATUS_NO_TRACK until another track opens, and never
+        // STREAM_STATUS_STOPPED. PC waited for STOPPED only, so CAudioEngine::StopAmbienceTrack's blocking wait (from
+        // PreloadCutsceneTrack, PreloadBeatTrack and Reset) spun for good, and the game froze. With no track there's
+        // nothing to stop: the ambience is stopped, as the radio's RADIO_WAITING_TO_STOP already takes it
+        if (TrackPlayTime == STREAM_STATUS_STOPPED || TrackPlayTime == STREAM_STATUS_NO_TRACK)
             m_nAmbienceStatus = AMBIENCE_STOPPED;
         else if (TrackPlayTime == STREAM_STATUS_PAUSED || TrackPlayTime == STREAM_STATUS_READY)
             AEAudioHardware.StopTrack();
@@ -124,11 +137,6 @@ void CAEAmbienceTrackManager::StopAmbienceTrack()
     m_bOverrideRadio = false;
     m_bLastAmbienceOverrodeRadio = false;
     m_bStartAmbienceAtBeginning = false;
-}
-
-void CAEAmbienceTrackManager::ForceStop()
-{
-    m_nAmbienceStatus = AMBIENCE_STOPPED;
 }
 
 Bool8 CAEAmbienceTrackManager::IsAmbienceTrackActive()
@@ -434,13 +442,13 @@ void CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()
         else if (m_RequestedSettings.TrackID != NewAmbienceTrackID)
         {
             if (m_fAmbienceVolume > -40.0f)
-                m_fAmbienceVolume -= 0.4f;
+                m_fAmbienceVolume -= AE_AMBIENCE_STEP(0.4f);
             else
                 StopAmbienceTrack();
         }
         else
         {
-            m_fAmbienceVolume = MIN(m_fAmbienceVolume + 1.0f, fMaxAudioZoneVolume);
+            m_fAmbienceVolume = MIN(m_fAmbienceVolume + AE_AMBIENCE_STEP(1.0f), fMaxAudioZoneVolume);
         }
     }
     else
@@ -478,28 +486,28 @@ void CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()
             else if (m_RequestedSettings.TrackID != AUDIO_TRACK_AMBIENCE_WATER)
             {
                 if (m_fAmbienceVolume > -40.0f)
-                    m_fAmbienceVolume -= 0.4f;
+                    m_fAmbienceVolume -= AE_AMBIENCE_STEP(0.4f);
                 else
                     StopAmbienceTrack();
             }
             else if (fWaterAmbienceVolume > m_fAmbienceVolume)
             {
-                m_fAmbienceVolume = MIN(m_fAmbienceVolume + 1.0f, fWaterAmbienceVolume);
+                m_fAmbienceVolume = MIN(m_fAmbienceVolume + AE_AMBIENCE_STEP(1.0f), fWaterAmbienceVolume);
             }
             else if (fWaterAmbienceVolume < m_fAmbienceVolume)
             {
-                m_fAmbienceVolume = MAX(m_fAmbienceVolume - 1.0f, fWaterAmbienceVolume);
+                m_fAmbienceVolume = MAX(m_fAmbienceVolume - AE_AMBIENCE_STEP(1.0f), fWaterAmbienceVolume);
             }
 
             if (fWaterAmbienceFrequencyScalingFactor > m_fAmbienceFrequencyScalingFactor)
             {
-                m_fAmbienceFrequencyScalingFactor =
-                    MIN(m_fAmbienceFrequencyScalingFactor + 0.25f, fWaterAmbienceFrequencyScalingFactor);
+                m_fAmbienceFrequencyScalingFactor = MIN(m_fAmbienceFrequencyScalingFactor + AE_AMBIENCE_STEP(0.25f),
+                                                        fWaterAmbienceFrequencyScalingFactor);
             }
             else if (fWaterAmbienceFrequencyScalingFactor < m_fAmbienceFrequencyScalingFactor)
             {
-                m_fAmbienceFrequencyScalingFactor =
-                    MAX(m_fAmbienceFrequencyScalingFactor - 0.25f, fWaterAmbienceFrequencyScalingFactor);
+                m_fAmbienceFrequencyScalingFactor = MAX(m_fAmbienceFrequencyScalingFactor - AE_AMBIENCE_STEP(0.25f),
+                                                        fWaterAmbienceFrequencyScalingFactor);
             }
         }
         else if (CGameLogic::LaRiotsActiveHere() && CGame::currArea == AREA_MAIN_MAP)
@@ -514,13 +522,13 @@ void CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()
             else if (m_RequestedSettings.TrackID != AUDIO_TRACK_AMBIENCE_RIOT)
             {
                 if (m_fAmbienceVolume > -40.0f)
-                    m_fAmbienceVolume -= 0.4f;
+                    m_fAmbienceVolume -= AE_AMBIENCE_STEP(0.4f);
                 else
                     StopAmbienceTrack();
             }
             else
             {
-                m_fAmbienceVolume = MIN(m_fAmbienceVolume + 1.0f, -12.0f);
+                m_fAmbienceVolume = MIN(m_fAmbienceVolume + AE_AMBIENCE_STEP(1.0f), -12.0f);
             }
         }
         else if (IsAmbienceTrackActive())
@@ -534,7 +542,7 @@ void CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()
             else
             {
                 if (bFadeOut && m_fAmbienceVolume > -40.0f)
-                    m_fAmbienceVolume -= 0.4f;
+                    m_fAmbienceVolume -= AE_AMBIENCE_STEP(0.4f);
                 else
                 {
                     StopAmbienceTrack();
@@ -553,7 +561,7 @@ void CAEAmbienceTrackManager::StartTrackPlayback()
 {
     AEAudioHardware.DisableBassEq();
     AEAudioHardware.SetChannelVolume(m_nHardwareClientHandle, AMBIENCE_STREAM, m_fAmbienceVolume, false);
-    AEAudioHardware.SetChannelFlags(m_nHardwareClientHandle, AMBIENCE_STREAM, 0x21);
+    AEAudioHardware.SetChannelFlags(m_nHardwareClientHandle, AMBIENCE_STREAM, AE_CHANNEL_FRONT_END | AE_CHANNEL_STREAM);
     AEAudioHardware.StartTrackPlayback();
 }
 

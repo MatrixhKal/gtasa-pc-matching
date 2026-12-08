@@ -69,6 +69,7 @@ public:
     void SetRotate(float ax, float ay, float az);
     void SetRotate(const CQuaternion &q);
 
+    // The numbers left bare in the Scale loops (#4452) are CMatrix's floats as rows of four (an axis and its pad).
     // Loops over the three axes (right, forward, up), scaling each one's x, y and z. The row index steps by 4 up to 12,
     // as C3dMarkers::DirectionArrowsDraw's inlined copies count it ([esp + eax*4 + 0x40]); a loop over i < 3 with
     // i * 4 unrolls, and an inner loop over the columns walks a pointer with a down-counter there. The original's

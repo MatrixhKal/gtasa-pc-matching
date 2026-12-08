@@ -9,8 +9,14 @@
 #include "AESoundManager.h"
 #include "../Maths/Maths.h"
 #include "../Maths/Vector.h"
+#include "../Core/Timer.h"
 
-float gfExplosionFrequencyVariations[3] = {1.12f, 1.0f, 0.88f};
+float gfExplosionFrequencyVariations[AE_EXPLOSION_NUM_FREQUENCY_VARIATIONS] = {1.12f, 1.0f, 0.88f};
+
+// The numbers left bare in this file (#4452) are Android's literals too: the layers' roll-offs (2, 4 and 7.5, the
+// distant one's 12, which is also the distance its volume falls off over), the distant layer's 3 dB less, the 0.06
+// frequency variance, and the 1.18921f pitch up of one side's distant layer (three semitones near enough, but not the
+// same float as AE_SEMITONES_UP_3)
 
 void CAEExplosionAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, CVector &vPosition, float fVolumeOffsetdB)
 {
@@ -30,22 +36,25 @@ void CAEExplosionAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, CVector &vPo
         {
             fEventVolume = m_pAudioEventVolumes[AudioEvent] + fVolumeOffsetdB;
 
-            ExplosionFrequencyIndex = (m_nLastExplosionFrequencyIndex + 1) % 3;
+            ExplosionFrequencyIndex = (m_nLastExplosionFrequencyIndex + 1) % AE_EXPLOSION_NUM_FREQUENCY_VARIATIONS;
             m_nLastExplosionFrequencyIndex = ExplosionFrequencyIndex;
 
             LocalSound.Initialise(SND_BANK_SLOT_EXPLOSIONS, SND_GENRL_EXPLOSIONS_NEAR_L, this,
                                   vPosition, fEventVolume, 2.0f,
-                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0, 4, 0.06f, 0);
+                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0,
+                                  SOUND_REQUEST_UPDATES, 0.06f, 0);
             AESoundManager.RequestNewSound(&LocalSound);
 
             LocalSound.Initialise(SND_BANK_SLOT_EXPLOSIONS, SND_GENRL_EXPLOSIONS_MAIN_L, this,
                                   vPosition, fEventVolume, 4.0f,
-                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0, 4, 0.06f, 0);
+                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0,
+                                  SOUND_REQUEST_UPDATES, 0.06f, 0);
             AESoundManager.RequestNewSound(&LocalSound);
 
             LocalSound.Initialise(SND_BANK_SLOT_EXPLOSIONS, SND_GENRL_EXPLOSIONS_LOWBEE_L, this,
                                   vPosition, fEventVolume, 7.5f,
-                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0, 4, 0.06f, 0);
+                                  gfExplosionFrequencyVariations[ExplosionFrequencyIndex], 1.0f, 0,
+                                  SOUND_REQUEST_UPDATES, 0.06f, 0);
             AESoundManager.RequestNewSound(&LocalSound);
 
             CAEAudioEnvironment::GetPositionRelativeToCamera(&vRelativePosition, &vPosition);
@@ -65,11 +74,15 @@ void CAEExplosionAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, CVector &vPo
             }
 
             LocalSound.Initialise(SND_BANK_SLOT_EXPLOSIONS, SND_GENRL_EXPLOSIONS_DISTANT_L, this,
-                                  vLeft, fDistVolume - 3.0f, 12.0f, fFrequencyScalingFactorL, 1.0f, 0, 0x1405, 0.0f, 0);
+                                  vLeft, fDistVolume - 3.0f, 12.0f, fFrequencyScalingFactorL, 1.0f, 0,
+                                  SOUND_FRONT_END | SOUND_REQUEST_UPDATES | SOUND_ROLLED_OFF | SOUND_FORCED_FRONT,
+                                  0.0f, 0);
             AESoundManager.RequestNewSound(&LocalSound);
 
             LocalSound.Initialise(SND_BANK_SLOT_EXPLOSIONS, SND_GENRL_EXPLOSIONS_DISTANT_L, this,
-                                  vRight, fDistVolume - 3.0f, 12.0f, fFrequencyScalingFactorR, 1.0f, 0, 0x1405, 0.0f, 0);
+                                  vRight, fDistVolume - 3.0f, 12.0f, fFrequencyScalingFactorR, 1.0f, 0,
+                                  SOUND_FRONT_END | SOUND_REQUEST_UPDATES | SOUND_ROLLED_OFF | SOUND_FORCED_FRONT,
+                                  0.0f, 0);
             AESoundManager.RequestNewSound(&LocalSound);
         }
     }
@@ -83,7 +96,11 @@ void CAEExplosionAudioEntity::UpdateParameters(CAESound *pSound, Int16 PlayTime)
     {
         if ((fOldEmittedVolume = pSound->GetEmittedVolume()) > 0.0f)
         {
-            pSound->SetEmittedVolume(MAX(fOldEmittedVolume - 1.0f, 0.0f));
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). An explosion's layers
+            // start above 0 dB and come down to it by 1 dB a frame, so a grenade's boom stayed above 0 dB for 0.84 s
+            // at 25 fps and 0.15 s at 140. Here the step is a time step's, half PC's a frame, so at 25 fps (2.0 of
+            // time step) nothing changes
+            pSound->SetEmittedVolume(MAX(fOldEmittedVolume - 0.5f * CTimer::GetTimeStep(), 0.0f));
         }
     }
 }

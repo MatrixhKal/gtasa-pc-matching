@@ -19,6 +19,10 @@
 // Android calls it where the source has it, and it leaves nothing behind
 #define TestMatrix(m)
 
+// The numbers left bare in this file (#4452) are Android's literals too: the near-zero lengths (0.00001f), the
+// radians to degrees (180 / PI), the facing and reach tests (0.997f, 0.95f, a blend past 0.98f), CanAccept's 999 for no
+// range and the look ats' 20-unit range
+
 IKChain_c::IKChain_c()
 {
 }
@@ -155,7 +159,6 @@ void IKChain_c::MoveBonesToTarget()
         float dot = RwV3dDotProduct(&boneToTarget, &boneToEffector);
         if (dot < 0.997f)
         {
-#if defined(GTA_FIXES)
             // A fix of PC's own bug (#4843): RwV3dNormalize's square root table leaves the two vectors up to 1.2e-4 off
             // unit length, so when the target is within a degree or so of straight behind the bone (opposite the
             // effector) their dot product can be below -1, and acos gives a NaN. The NaN angle makes the bone node's
@@ -164,9 +167,6 @@ void IKChain_c::MoveBonesToTarget()
             // from the hand (CWeapon::FireInstantHit's line of sight from NaN to NaN, which hung the game before
             // #4845). The dot is held at -1, as CPedIK::ExtractYawAndPitchWorld holds its own
             float angle = CMaths::ACos(MAX(dot, -1.0f)) * (180.0f / PI) * m_speed * pCurrNode->GetSpeed();
-#else
-            float angle = CMaths::ACos(dot) * (180.0f / PI) * m_speed * pCurrNode->GetSpeed();
-#endif
 
             RwV3d rotAxis;
             RwV3dCrossProduct(&rotAxis, &boneToEffector, &boneToTarget);
@@ -264,7 +264,7 @@ BoneNode_c *IKChain_c::GetBoneNodeFromTag(int32 boneTag)
 
 void IKChain_c::SetupBones(int32 effectorBoneTag, RwV3d effectorVec, int32 pivotBoneTag, AnimBlendFrameData *frameData)
 {
-    BoneNode_c *tempBoneNodes[32];
+    BoneNode_c *tempBoneNodes[NUM_BONE_INFOS];  // a bone at most once in a chain
 
     m_numBoneNodes = 0;
 
@@ -372,7 +372,7 @@ IKChainManager_c::~IKChainManager_c()
 
 bool8 IKChainManager_c::Init()
 {
-    for (int32 i = 0; i < 32; i++)
+    for (int32 i = 0; i < NUM_IK_CHAINS; i++)
         m_ikChainPool.AddItem(&m_ikChains[i]);
 
     return true;
@@ -400,7 +400,7 @@ void IKChainManager_c::Reset()
 
 void IKChainManager_c::Update(float deltaTime)
 {
-    for (int32 i = 0; i < 4; i++)
+    for (int32 i = 0; i < IK_MANAGER_NUM_SLOTS; i++)
     {
         CWorld::AdvanceCurrentScanCode();
 
@@ -482,7 +482,7 @@ bool8 IKChainManager_c::CanAcceptLookAt(CPed *pPed)
         return false;
     }
 
-    if (pPed->m_ik.IsFlagSet(0x10))
+    if (pPed->m_ik.IsFlagSet(PEDIK_EVERYTHING_USED))
         return false;
 
     if (RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, ANIM_GANG_DRINK))

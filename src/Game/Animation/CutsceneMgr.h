@@ -124,7 +124,7 @@ private:
     static CDirectory *ms_pCutsceneDir;
     static char ms_aUncompressedCutsceneAnims[MAX_UNCOMPRESSED_CUTSCENE_ANIMS][CUTSCENE_ITEM_NAME_LENGTH];
     static int32 ms_numUncompressedCutsceneAnims;
-    static int32 ms_iAttachObjectToBone[MAX_CUTSCENE_ATTACHMENTS][3];
+    static int32 ms_iAttachObjectToBone[MAX_CUTSCENE_ATTACHMENTS][3];  // #4452: the three CUTS_ATTACH_* columns
     static int32 ms_numAttachObjectToBones;
     static Int32 m_PrevExtraColour;
     static bool m_PrevExtraColourOn;

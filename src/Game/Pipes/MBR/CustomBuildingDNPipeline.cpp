@@ -11,16 +11,14 @@
 #include "../../../RenderWare/plugin/matfx/effectPipes.h"
 #include <math.h>
 #include <string.h>
-#if defined(GTA_PORT)
 #include <stdint.h>
-#endif
-// The DirectX 9.0b SDK's headers (#3339's way to deps). The original's file has every GUID d3dx9.h defines, as
+// The DirectX headers (the Windows SDK's, D3DX's from its NuGet package). The original's file has every GUID d3dx9.h defines, as
 // <initguid.h> makes them (selectany), after its MAX_HORIZ_MOUSE_ACCEL (86bb3c): 86bb40-86be90, ID3DXAnimationController
 // first and IID_ID3DXMatrixStack last, cl's reverse definition order. d3d9.h's own IIDs aren't there, so d3d9.h comes
 // in ahead of <initguid.h>
-#include "../../../deps/dx90bsdk/sdk/Include/d3d9.h"
+#include <d3d9.h>
 #include <initguid.h>
-#include "../../../deps/dx90bsdk/sdk/Include/d3dx9.h"
+#include <d3dx9.h>
 // the original's file works out Camera.h's constants at startup (8507c0, #383). Camera.h comes in after d3dx9.h: cl 13
 // writes a unit's data in reverse definition order, so MAX_HORIZ_MOUSE_ACCEL (86bb3c) is ahead of the GUIDs only when
 // it's defined after them (LINK 7 lays the object's .rdata out in that order)
@@ -29,6 +27,12 @@
 // RenderWare's D3D9 driver, not in the SDK's headers (_rwD3D9LightDirectionalEnable is the SDK's rpworld.h's): its
 // render state cache, and AmbientSaturated (d3d9device.h, which d3d9rendst.h reads)
 #include "../../../RenderWare/driver/d3d9/d3d9rendst.h"
+
+// The numbers left bare in this file (#4452) are Android's literals too: the vertex declaration's 5 elements (four and
+// D3DDECL_END), the environment map's 4 x 4 matrix and its diagonal, the specular level's byte (255) and the texture
+// factor's full alpha (0xFF000000). The day and night prelit colours are
+// worked out again once the balance has moved 0.01f, for an atomic's turn of the sixteen (the address's low bits) or
+// at once past 0.3f.
 
 // name ours, not the original's (unconfirmed): the geometry's day and night colour tables
 #define DNGEOMEXTENSION(_geometry) \
@@ -820,13 +824,9 @@ void nvc(RpAtomic *pAtomic, RwBool bForce)
 
     if (fDifference > 0.01f || bForce)
     {
-#if !defined(GTA_PORT)
-        if ((((uint32)pAtomic / sizeof(RpAtomic)) & 0xF) == CCustomBuildingDNPipeline::m_bCameraChange ||
-#else
         // the ports' (#4835): the address through a pointer-sized integer, its low 32 bits as PC's, as the Linux
         // port's form has it (port/linux/renderer/pipes)
         if ((((uint32)(uintptr_t)pAtomic / sizeof(RpAtomic)) & 0xF) == CCustomBuildingDNPipeline::m_bCameraChange ||
-#endif
             CCustomBuildingDNPipeline::m_AtmDNWorkingIndex || bForce || fDifference > 0.3f)
             UpdateAtomicPrelitColours(pAtomic, CCustomBuildingDNPipeline::m_fDNBalanceParam);
     }

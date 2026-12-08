@@ -14,11 +14,13 @@ public:
     CPtrListDoubleLink &GetOverlapDummyPtrList() { return m_dummyPtrListArray; }
 };
 
+#define NUM_REPEAT_SECTOR_LISTS 3  // real name unknown: a repeat sector's vehicle, ped and object lists
+
 // 12 bytes: CWorld::ms_aRepeatSectors is 16 x 16 of them
 class CRepeatSector
 {
 protected:
-    CPtrListDoubleLink m_ptrListArray[3];
+    CPtrListDoubleLink m_ptrListArray[NUM_REPEAT_SECTOR_LISTS];
 public:
     CPtrListDoubleLink *GetPtrListArray() { return m_ptrListArray; }
     CPtrListDoubleLink &GetOverlapVehiclePtrList() { return m_ptrListArray[0]; }

@@ -318,10 +318,14 @@ void CHeli::ProcessControl()
                 {
                     CVector ShotOrigin = GetMatrix() * CVector(0.0f, 3.5f, -1.0f);
 
-                    if (CTimer::GetTimeInMilliseconds() >
-                            m_LastTimeSearchLightWasTooFarAwayToShoot + WaitBeforeOpeningFire &&
-                        CTimer::GetPreviousTimeInMilliseconds() <=
-                            m_LastTimeSearchLightWasTooFarAwayToShoot + WaitBeforeOpeningFire)
+                    // A fix of PC's own (#4427, wrapA). PC compares the clock with the light's last miss plus the
+                    // wait, and the gun's next shot, as plain numbers, which go wrong when the clock wraps at 2^32 ms
+                    // (49.7 days, which a save carries on): a heli whose next shot was due then stopped firing until
+                    // the light lost the player, and one whose wait passed 2^32 opened fire at once. The times are
+                    // now the clock's signed differences from them; 0, a new heli's, keeps PC's own tests
+                    const UInt32 OpenFireTime = m_LastTimeSearchLightWasTooFarAwayToShoot + WaitBeforeOpeningFire;
+                    if ((Int32)(CTimer::GetTimeInMilliseconds() - OpenFireTime) > 0 &&
+                        (Int32)(CTimer::GetPreviousTimeInMilliseconds() - OpenFireTime) <= 0)
                     {
                         if (!CWorld::GetIsLineOfSightClear(ShotOrigin, TargetPos, true, false, false, false, false,
                                                            false, false))
@@ -331,10 +335,12 @@ void CHeli::ProcessControl()
                         }
                     }
 
-                    if (CTimer::GetTimeInMilliseconds() >
-                        m_LastTimeSearchLightWasTooFarAwayToShoot + WaitBeforeOpeningFire)
+                    if (m_LastTimeSearchLightWasTooFarAwayToShoot == 0
+                            ? CTimer::GetTimeInMilliseconds() > (UInt32)WaitBeforeOpeningFire
+                            : (Int32)(CTimer::GetTimeInMilliseconds() - OpenFireTime) > 0)
                     {
-                        if (CTimer::GetTimeInMilliseconds() > m_LastTimeGunFired)
+                        if (m_LastTimeGunFired == 0 ? CTimer::GetTimeInMilliseconds() > 0
+                                                    : (Int32)(CTimer::GetTimeInMilliseconds() - m_LastTimeGunFired) > 0)
                         {
                             CVector TargetCoors, ToExtendAWeeBit, Temp;
 
@@ -515,6 +521,12 @@ void CHeli::ProcessControlInputs(uint8 CtrlNum)
     }
 }
 
+// a heli's rotor spin-up a time step (#4956): HELI_ROTOR_SPIN_UP (0.001) a frame at PC's 25 fps, a frame being 2.0 of
+// time step
+#define HELI_ROTOR_SPIN_UP_PER_TIME_STEP 0.0005f
+// an RC heli's (the RC Raider's and the RC Goblin's): HELI_RC_ROTOR_SPIN_UP (0.003) a 25 fps frame
+#define HELI_RC_ROTOR_SPIN_UP_PER_TIME_STEP 0.0015f
+
 // The throttle test is against the double 0.0 (`fcomp qword`), as the original's is
 void CHeli::ProcessFlyingCarStuff()
 {
@@ -525,9 +537,18 @@ void CHeli::ProcessFlyingCarStuff()
         if (m_aWheelAngularVelocity[1] < HELI_ROTOR_MAX_SPEED && !m_nPhysicalFlags.bIsInWater)
         {
             if (GetModelIndex() == MODEL_RCRAIDER || GetModelIndex() == MODEL_RCGOBLIN)
-                m_aWheelAngularVelocity[1] += HELI_RC_ROTOR_SPIN_UP;
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES), the full-size helis' fix below for the RC
+                // helis: PC spins their rotor up by HELI_RC_ROTOR_SPIN_UP a frame, so one could fly 50 frames after it
+                // was handed over: 2 s at 25 fps, 0.36 s at 140 and at once uncapped. Here it's per time step, PC's
+                // 0.003 a 25 fps frame of 2.0 of time step, so at 25 fps nothing changes
+                m_aWheelAngularVelocity[1] += HELI_RC_ROTOR_SPIN_UP_PER_TIME_STEP * CTimer::GetTimeStep();
             else
-                m_aWheelAngularVelocity[1] += HELI_ROTOR_SPIN_UP;
+                // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC spins the
+                // rotor up by HELI_ROTOR_SPIN_UP a frame (and down, below, by HELI_ROTOR_SPIN_DOWN a time step), and a
+                // heli flies only once its rotor passes HELI_ROTOR_FLYING_SPEED, so the wait before it lifts off was
+                // 150 frames: 6 s at 25 fps, 5 at 30, 1.1 at 140, 0.5 at 300 and none uncapped. Here the spin-up is per
+                // time step, PC's 0.001 a 25 fps frame of 2.0 of time step, so at 25 fps nothing changes
+                m_aWheelAngularVelocity[1] += HELI_ROTOR_SPIN_UP_PER_TIME_STEP * CTimer::GetTimeStep();
         }
 
         if (m_aWheelAngularVelocity[1] > HELI_ROTOR_FLYING_SPEED)
@@ -830,6 +851,13 @@ void CHeli::InitHelis()
 
     NumberOfSearchLights = 0;
     bPoliceHelisAllowed = true;
+
+    // A fix of PC's own (#4427, backA): PC leaves the next random heli test's time as it is. That time is the clock
+    // plus 15 s, and the clock comes from the save, so after loading a save with an earlier clock in the same session
+    // (an older save, or a new game) the time stayed ahead of the clock by the difference in play time. Until the
+    // clock caught up there were no police or news helis at any wanted level: hours, after an older save. 0 is what
+    // a new process starts with, which DoHeliGenerationAndRemoval tests at once
+    TestForNewRandomHelisTimer = 0;
 }
 
 // Android's (its Heli.cpp:815); nothing reads it, but a global's definition is kept (8d3390)
@@ -878,7 +906,12 @@ void CHeli::UpdateHelis()
         bCreateNewsHeli = false;
 
     if (((bCreateNewsHeli && CStreaming::HasModelLoaded(MODEL_VCNMAV)) || (!bCreateNewsHeli && CStreaming::HasModelLoaded(MODEL_POLMAV))) &&
-        CTimer::GetTimeInMilliseconds() > TestForNewRandomHelisTimer)
+        // PC: `GetTimeInMilliseconds() > TestForNewRandomHelisTimer`, so a test due when the clock wrapped at 2^32 ms
+        // (49.7 days) left no new police or news helis until it came back round (#4427, wrapA): the signed
+        // difference; 0, the start's, keeps PC's own test
+        (TestForNewRandomHelisTimer == 0
+             ? CTimer::GetTimeInMilliseconds() > 0
+             : (Int32)(CTimer::GetTimeInMilliseconds() - TestForNewRandomHelisTimer) > 0))
     {
         TestForNewRandomHelisTimer = CTimer::GetTimeInMilliseconds() + HELI_NEW_RANDOM_HELI_TIME;
 
@@ -1310,6 +1343,15 @@ bool CHeli::SendDownSwat()
     if (m_nPhysicalFlags.bIsInWater || !CStreaming::HasModelLoaded(MODEL_SWAT))
         return false;
 
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). CHeli::ProcessControl calls
+    // this every frame, and the 1 in 128 chance below was drawn each time, so a police heli hovering near CJ sent its
+    // four SWAT men down the ropes far faster at high frame rates: a man every 5.1 s on average at 25 fps, 0.9 s at 140
+    // and 0.4 s at 300 (all four down in 1-4 s at 140 fps, 0.4 s uncapped). Here the chance is drawn once every 40 ms of
+    // the game clock, PC's frame at its 25 fps
+    if (CTimer::GetTimeInMilliseconds() / HELI_SWAT_FRAME_MS ==
+        CTimer::GetPreviousTimeInMilliseconds() / HELI_SWAT_FRAME_MS)
+        return false;
+
     if (CGeneral::GetRandomNumber() & 127)
         return false;
 
@@ -1337,8 +1379,9 @@ bool CHeli::SendDownSwat()
                                                NULL) ||
             WaterZ < TempZ)
         {
+            // RegisterRope gives true or false (#4427, see there)
             if (CRopes::RegisterRope((u_native)this + m_nSwatOnBoard - 1, ROPETYPE_OTHER, vecHeliPosition, false, 0, false, NULL,
-                                     HELI_SWAT_ROPE_LIFE_TIME) >= 0)
+                                     HELI_SWAT_ROPE_LIFE_TIME))
             {
                 pPed = CPopulation::AddPed(PEDTYPE_COP, COPTYPE_HELI_SWAT, vecHeliPosition, true);
 
@@ -1393,9 +1436,10 @@ void CHeli::BlowUpCar(CEntity *pCulprit, Bool8 bInACutscene)
 
     if (pCulprit == FindPlayerPed() || pCulprit == FindPlayerVehicle())
     {
-        CWorld::Players[CWorld::PlayerInFocus].HavocCaused += 20;
+        CWorld::Players[CWorld::PlayerInFocus].HavocCaused += BLOWN_UP_VEHICLE_HAVOC;
         CWorld::Players[CWorld::PlayerInFocus].CurrentChaseValue += 10.0f;
-        CStats::IncrementStat(PROPERTY_DESTROYED, CGeneral::GetRandomNumber() % 6000 + 4000);
+        CStats::IncrementStat(PROPERTY_DESTROYED, CGeneral::GetRandomNumber() % BLOWN_UP_VEHICLE_PROPERTY_SPREAD +
+                                                      BLOWN_UP_VEHICLE_PROPERTY_MIN);
     }
 
     if (GetModelIndex() == MODEL_VCNMAV)
@@ -1432,20 +1476,9 @@ void CHeli::BlowUpCar(CEntity *pCulprit, Bool8 bInACutscene)
         SetDoorDamage(REAR_LEFT_DOOR, false);
         SetDoorDamage(REAR_RIGHT_DOOR, false);
 
-#if defined(GTA_FIXES)
         // Fix from SilentPatch (MIT, by Silent): the wheel that comes off is the one the damage manager dropped, not
         // always the front left one (CAutomobile::HideDestroyedWheels)
         HideDestroyedWheels(true);
-#else
-        SpawnFlyingComponent(CAR_WHEEL_LF, CG_WHEEL);
-
-        RpAtomic *pCurrentAtomic = NULL;
-        RpAtomic **ppAtomicData = &pCurrentAtomic;
-
-        RwFrameForAllObjects(m_aCarNodes[CAR_WHEEL_LF], GetCurrentAtomicObjectCB, ppAtomicData);
-        if (pCurrentAtomic)
-            RpAtomicSetFlags(pCurrentAtomic, 0);
-#endif
     }
 
     m_nHealth = 0.0f;

@@ -231,8 +231,8 @@ public:
     class CVehicleStructure
     {
     public:
-        CVector m_positions[15];  // 0x0
-        UpgradePosnDesc m_upgrades[18];  // 0xb4
+        CVector m_positions[VEHICLE_MAX_POSNS];  // 0x0
+        UpgradePosnDesc m_upgrades[VEH_UPGRADE_MAX];  // 0xb4
         RpAtomic *m_pXtraAtomic[NUM_VEHICLE_EXTRAS];  // 0x2f4
         int8 m_numXtraAtomics;  // 0x30c
         uint32 m_nFlagDamageModelsAvailable;  // 0x310
@@ -245,6 +245,8 @@ public:
 
 private:
     CVehicleStructure *m_pStructure;  // 0x5c
+    // The numbers left bare in this header (#4452) are Android's literals too: the colour slots' material lists (49,
+    // 33, 17 and 17 entries), the dirt materials' 32 (below) and ms_lightsOn's four lights (the enum ahead of it)
     RpMaterial *m_firstColour[49];  // 0x60
     RpMaterial *m_secondColour[33];  // 0x124
     RpMaterial *m_thirdColour[17];  // 0x1a8
@@ -255,7 +257,7 @@ private:
     uint8 m_numPossibleColours;  // 0x2d0
     uint8 m_lastColUsed;  // 0x2d1
     uint8 m_lastCol[NUM_VEHICLE_COLOUR_SLOTS];  // 0x2d2
-    int16 m_upgradeModels[18];  // 0x2d6
+    int16 m_upgradeModels[VEH_UPGRADE_MAX];  // 0x2d6
     // texture dictionary slots here, where Android has the textures' names
     int16 m_remaps[NUM_VEHICLE_REMAPS];  // 0x2fa
     // the name of the animation file, until ConvertAnimFileIndex swaps it for the animation block's index, as in CClumpModelInfo
@@ -326,13 +328,9 @@ public:
     virtual void ConvertAnimFileIndex();
     virtual int32 GetAnimFileIndex()
     {
-#if defined(GTA_PORT)
         // an index in a pointer's slot (ConvertAnimFileIndex): a 64-bit port takes it through a pointer-wide integer.
         // The matching builds keep the one cast, as an added one in a header moves the count-fragile functions
         return (int32)(s_native)m_animFileIndex;
-#else
-        return (int32)m_animFileIndex;
-#endif
     }
     int32 GetVehicleClass() const { return m_vehicleType; }
     void GetWheelPosn(int32 num, CVector &posn, bool bSkipTransforms);
@@ -411,22 +409,16 @@ public:
     char *GetCustomCarPlateText();
     // ahead of SetCustomCarPlateDesign, where libGTASA's DWARF declares it after GetCustomCarPlateDesign (:299):
     // script10.cpp's copies run CustomCarPlatingAvailable 46a540, SetCustomCarPlateDesign 46a550
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): every vehicle makes its own plate (CVehicle::CustomCarPlate_TextureCreate),
     // so a custom plate's text or design is taken whether or not the model is loaded (PC needs the plate material
     // SetCarCustomPlate finds once it is, and ignores a script's custom plate before it)
     bool8 CustomCarPlatingAvailable() { return TRUE; }
-#else
-    bool8 CustomCarPlatingAvailable() { return pCustomPlateMaterial != NULL; }
-#endif
     void SetCustomCarPlateDesign(uint8 carplateDesign) { nCarplateDesign = carplateDesign; }
     uint8 GetCustomCarPlateDesign() { return nCarplateDesign; }
     static RpMaterial *HasAlphaMaterialCB(RpMaterial *pMaterial, void *pData);
     static void SetEditableMaterials(RpClump *pClump);
-#if defined(GTA_FIXES)
     // a detached part's (CObject::Render): its atomic's materials, as SetEditableMaterials does a clump's
     static void SetEditableMaterials(RpAtomic *pAtomic);
-#endif
     static RpAtomic *SetEditableMaterialsCB(RpAtomic *pAtomic, void *pData);
     void SetAtomicRenderCallbacks();
     void SetVehicleComponentFlags(RwFrame *pFrame, uint32 flags);

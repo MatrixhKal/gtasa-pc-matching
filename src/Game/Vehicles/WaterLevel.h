@@ -65,7 +65,8 @@ public:
         m_Z = Z;
         m_BigWaves = Big;
         m_SmallWaves = Small;
-        // no casts: libGTASA's WaterLevel.h:112/113 (:20/:22/:28) are this text's columns exactly
+        // no casts: libGTASA's WaterLevel.h:112/113 (:20/:22/:28) are this text's columns exactly. The flows are kept
+        // in 64ths, so the 64.0f stays written out (#4452)
         m_FlowX = FlowX * 64.0f;
         m_FlowY = FlowY * 64.0f;
     }
@@ -157,6 +158,71 @@ enum
 // with bSplitBigPolys, a flat water polygon wider or longer than this is drawn as two halves. Real name unknown:
 // Android has the literal
 #define WATER_MAX_POLY_SIZE 168  // real name unknown
+// a quad drawn into Sprite.h's temporary buffers takes 4 vertices and 6 indices (two triangles), a triangle 3 of each.
+// Real names unknown: Android has the literals
+#define WATER_QUAD_VERTICES 4  // real name unknown
+#define WATER_QUAD_INDICES 6  // real name unknown
+#define WATER_TRI_VERTICES 3  // real name unknown
+#define WATER_TRI_INDICES 3  // real name unknown
+// PreRenderWater looks for the nearest water's flow on one frame in 32, and the flow drawn moves towards it by this
+// much a time step. Real names unknown: Android has the literals
+#define WATER_FLOW_FRAME_MASK 31  // real name unknown
+#define WATER_FLOW_FRAME 29  // real name unknown
+#define WATER_FLOW_CHANGE_RATE 0.001f  // real name unknown
+// the main and second layers' textures per world unit (their scrolls and wobbles are in the same units; the highlight's
+// is the variable TEXTURE_SCALE_HIGHLIGHT), and the wobbles' periods in milliseconds (powers of two, so the time is
+// masked). Real names unknown: Android has the literals
+#define WATER_TEXTURE_SCALE 0.08f  // real name unknown
+#define WATER_SECOND_TEXTURE_SCALE 0.04f  // real name unknown
+#define WATER_TEXTURE_WOBBLE_PERIOD 4096  // real name unknown
+#define WATER_TEXTURE_WOBBLE_PERIOD_F 4096.0f  // real name unknown
+#define WATER_SECOND_WOBBLE_PERIOD 8192  // real name unknown
+#define WATER_SECOND_WOBBLE_PERIOD_F 8192.0f  // real name unknown
+// the waves CalculateWavesForCoordinate adds up: each one's period in milliseconds and wavelength in world units (the
+// first small waves run diagonally, twice as long in y; the second ones along y only). Real names unknown: Android has
+// the literals
+#define WATER_BIG_WAVES_PERIOD 5000  // real name unknown
+#define WATER_BIG_WAVES_PERIOD_F 5000.0f  // real name unknown
+#define WATER_BIG_WAVES_LENGTH 64.0f  // real name unknown
+#define WATER_SMALL_WAVES1_PERIOD 3500  // real name unknown
+#define WATER_SMALL_WAVES1_PERIOD_F 3500.0f  // real name unknown
+#define WATER_SMALL_WAVES1_LENGTH_X 26.0f  // real name unknown
+#define WATER_SMALL_WAVES1_LENGTH_Y 52.0f  // real name unknown
+#define WATER_SMALL_WAVES2_PERIOD 3000  // real name unknown
+#define WATER_SMALL_WAVES2_PERIOD_F 3000.0f  // real name unknown
+#define WATER_SMALL_WAVES2_LENGTH 20.0f  // real name unknown
+// each axis of the light the water is shaded by, (1, 1, 1) normalised; so also a flat polygon's shading. Real name
+// unknown: Android has the literal
+#define WATER_SUN_DIR 0.577f  // real name unknown
+// the sea bed's vertex grey and texture repeats per block. Real names unknown: Android has the literals
+#define WATER_SEABED_GREY 80  // real name unknown
+#define WATER_SEABED_TEXTURE_SCALE 8.0f  // real name unknown
+// ScanThroughBlocks' frustum: the far plane's four corners and the camera
+#define WATER_FRUSTUM_POINTS 5  // real name unknown
+// RenderBoatWakes: a wake fades out between these distances from the camera, and in over its first points; a segment's
+// direction is normalised when it's longer than 3 (squared here), and one longer than the maximum isn't drawn.
+// RenderWakeSegment draws a segment in slices across, its texture this much per world unit, and its waves' period in
+// milliseconds. Real names unknown: Android has the literals
+#define WATER_WAKE_FADE_START 50.0f  // real name unknown
+#define WATER_WAKE_FADE_END 80.0f  // real name unknown
+#define WATER_WAKE_FADE_IN_POINTS 3  // real name unknown
+#define WATER_WAKE_FADE_IN_POINTS_F 3.0f  // real name unknown
+#define WATER_WAKE_NORMALISE_LENGTH_SQR 9.0f  // real name unknown
+#define WATER_WAKE_MAX_SEGMENT_LENGTH 13.0f  // real name unknown
+#define WATER_WAKE_SLICES 4  // real name unknown
+#define WATER_WAKE_TEXTURE_SCALE 0.25f  // real name unknown
+#define WATER_WAKE_WAVE_PERIOD 4096  // real name unknown
+#define WATER_WAKE_WAVE_PERIOD_F 4096.0f  // real name unknown
+#define WATER_WAKE_WAVE_LENGTH 32.0f  // real name unknown
+// GetWaterLevel: a point deeper than this under the water isn't in it (unless bForceResult); TestQuadToGetWaterLevel
+// and TestTriangleToGetWaterLevel: a bLimitedDepth polygon's water is only this deep, and a point this far above it
+// isn't over it. Real names unknown: Android has the literals
+#define WATER_MAX_DEPTH_BELOW 3.0f  // real name unknown
+#define WATER_LIMITED_DEPTH 6.0f  // real name unknown
+#define WATER_MAX_HEIGHT_ABOVE 20.0f  // real name unknown
+// RenderWaterFog: after the player leaves a fog volume, the fog inside waits this many time steps to fade. Real name
+// unknown: Android has the literal
+#define WATER_FOG_LEAVE_FADE_WAIT 40.0f  // real name unknown
 // CreateBeachToy's toys are temporary objects that last this long (in milliseconds, 12 hours). Real name unknown:
 // Android has the literal
 #define BEACH_TOY_LIFETIME 43200000  // real name unknown

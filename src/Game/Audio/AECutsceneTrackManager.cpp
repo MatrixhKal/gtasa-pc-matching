@@ -1,10 +1,8 @@
 #include "AECutsceneTrackManager.h"
 #include "AEAudioHardware.h"
-#include "AEAudioUtility.h"
 #include "AEStreamingChannel.h"
 #include "AudioTracks.h"
 #include "../Core/Timer.h"
-#include <stdio.h>
 // for MIN_HORIZONTAL_ACCEL and handling.cfg's units, which the original's file works out at startup (84c430-84c4d0,
 // ahead of its own initialiser): in every section the original has their initialisers, .rdata (85f0b0), .CRT$XCU
 // entries (8a46a0) and .bss (b612c0) between AECollisionAudioEntity.cpp's and this file's own, where LINK puts this
@@ -17,6 +15,9 @@ enum eCutsceneStreams
 {
     CUTSCENE_STREAM,
 };
+
+// The numbers left bare in this file (#4452), Android's literals too: the 14 beat tracks a cutscene picks by number,
+// and the cutscene track's volume of -3 dB
 
 // PC's fifth entry is AUDIO_TRACK_BEATS_FPRESIDENT (177), where Android's is AUDIO_TRACK_BEATS_GTHANG (178)
 Int16 gBeatTrackLookup[14] = {
@@ -54,11 +55,6 @@ void CAECutsceneTrackManager::StopCutsceneTrack()
 
     m_bStartCutscenePlayback = false;
     m_bManuallyPauseTrack = false;
-}
-
-void CAECutsceneTrackManager::ForceStop()
-{
-    m_nCutsceneStatus = CUTSCENE_STOPPED;
 }
 
 Bool8 CAECutsceneTrackManager::IsCutsceneTrackActive()
@@ -104,7 +100,9 @@ void CAECutsceneTrackManager::PauseTrack(Bool8 On)
 void CAECutsceneTrackManager::StartTrackPlayback()
 {
     AEAudioHardware.DisableBassEq();
-    AEAudioHardware.SetChannelFlags(m_nHardwareClientHandle, CUTSCENE_STREAM, 0x27);
+    AEAudioHardware.SetChannelFlags(m_nHardwareClientHandle, CUTSCENE_STREAM,
+                                    AE_CHANNEL_FRONT_END | AE_CHANNEL_UNCOMPRESSABLE | AE_CHANNEL_UNDUCKABLE |
+                                        AE_CHANNEL_STREAM);
     AEAudioHardware.SetChannelVolume(m_nHardwareClientHandle, CUTSCENE_STREAM, -3.0f, false);
     AEAudioHardware.StartTrackPlayback();
 }
@@ -166,7 +164,11 @@ void CAECutsceneTrackManager::Service(int TrackPlayTime)
     case CUTSCENE_WAITING_TO_STOP:
         // An if chain, where Android has a switch: the original tests STOPPED, READY and then PAUSED, and cl compares
         // a switch's cases in value order whatever their order, default or type
-        if (m_ActiveSettings.PlayTime == STREAM_STATUS_STOPPED)
+        // A fix of PC's own bug (#4427): a track the stream thread couldn't open leaves no track, never
+        // STREAM_STATUS_STOPPED, so the blocking waits for the cutscene track to stop (StopCutsceneTrack's, and
+        // PreloadCutsceneTrack's and Reset's before another track) spun for good. No track is stopped, as the radio's
+        // RADIO_WAITING_TO_STOP already takes it
+        if (m_ActiveSettings.PlayTime == STREAM_STATUS_STOPPED || m_ActiveSettings.PlayTime == STREAM_STATUS_NO_TRACK)
             m_nCutsceneStatus = CUTSCENE_STOPPED;
         // the stream is still prepared or paused, so the stop hasn't taken yet: send it again
         else if (m_ActiveSettings.PlayTime == STREAM_STATUS_READY || m_ActiveSettings.PlayTime == STREAM_STATUS_PAUSED)
@@ -189,20 +191,18 @@ void CAECutsceneTrackManager::PreloadCutsceneTrack(Int16 TrackID, Bool8 bWaitFor
     // PC doesn't call SetPostLoadingTimer, StopTrack, Service or OS_ThreadSleep here, where Android does
     if (bWaitForPreload)
     {
-        // the port's guard: a track that cannot open never becomes ready, and this wait is the one that froze the
-        // game at the intro cutscene. After a few seconds the cutscene starts without its track
-        unsigned long long started = (unsigned long long)CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (m_nCutsceneStatus != CUTSCENE_READY_TO_PLAY)
         {
             Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if ((unsigned long long)CAEAudioUtility::GetCurrentTimeInMilliseconds() - started > 5000)
-            {
-                fprintf(stderr, "gta_sa: audio: cutscene track %d did not become ready, starting without it\n",
-                        (int)TrackID);
-                ForceStop();
+            // A fix of PC's own bug (#4427): if the stream thread couldn't open this track (its pack missing), it
+            // reports no track, with this track as the one it was asked for, and the track never becomes ready, so
+            // the wait (LOAD_CUTSCENE's) spun for good and the game froze. The wait ends there instead, and the track
+            // is left waiting to play, as a preload that isn't waited for is: the cutscene plays without it, and its
+            // stop (StopCutsceneTrack, which also drops the request to start it) ends at once
+            if (m_nCutsceneStatus == CUTSCENE_WAITING_TO_PLAY && m_ActiveSettings.PlayTime == STREAM_STATUS_NO_TRACK &&
+                m_ActiveSettings.PlayingTrackID == TrackID)
                 break;
-            }
         }
     }
 }

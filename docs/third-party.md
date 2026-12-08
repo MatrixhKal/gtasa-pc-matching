@@ -1,9 +1,8 @@
 # Third-party code
 
-Library code the exe links is built or taken from the library itself, not decompiled, and isn't counted
-(`tools/libraries.py`, `config/libraries.csv`, `config/libraries/<library>.csv` for where each code section goes and
-`<library>-data.csv` for each data section, which `tools/library-rows.py` and `tools/library-data.py` write). What a
-library's sections read that isn't placed from its objects, the asm's label for it, is in `<library>-references.csv`.
+Library code the game links is built or taken from the library itself, not decompiled. (The matching decompilation's
+records of where each library's code and data sit in the original exe are
+[gtasa-windows-matching](https://github.com/Almamu/gtasa-windows-matching)'s.)
 
 ## Vendored: committed under thirdparty/
 
@@ -23,44 +22,18 @@ The three open-source libraries are compiled from their upstream release's files
   (libjpeg's `jconfig.h`, libpng's `pngrwreal.h`) and unified diffs (`*.patch`). libjpeg's are its configuration and
   the game's two changes; libpng's are RenderWare's float to int conversion. zlib has none.
 - **Compiled from checked-in copies** (#4817): `thirdparty/prepared/<folder>/` is the folder's `.c` and `.h` files with
-  the headers added and the diffs applied, written by `tools/libsource.py` (run as a script; `--check` compares). Both
-  `tools/build.py` (libsource.py's compile into `build/obj/libraries/<library>/`) and every IDE's Matching
-  configuration compile these files in place with `config/libraries.csv`'s flags, so no tool prepares anything at
-  build time; zlib is compiled from `thirdparty/zlib-1.1.3` as it is. The diffs stay as the record of what changed:
-  `tools/gen-ide.py` runs libsource.py too, and its `--check` gate fails when a copy isn't upstream's with the diffs
-  applied. Don't edit the copies: change a patch and run `tools/gen-ide.py`.
+  the headers added and the diffs applied, written by `tools/libsource.py` (run as a script; `--check` compares, and
+  `verify.yml` runs it). The Windows exes (ide/vs2025's libjpeg, libpng and zlib projects) and the Linux and macOS port
+  (`port/linux/tools/thirdparty.py`) compile these files; zlib is compiled from `thirdparty/zlib-1.1.3` as it is. The
+  diffs stay as the record of what changed. Don't edit the copies: change a patch and run `tools/libsource.py`.
 - **Checking or updating a folder:** download the release from the URL in its `VENDOR.md` and run
   `tools/vendor-thirdparty.py <tarball>`. It tells the release by its sha256, reads the files out of it as data
   (nothing in it is run) and diffs them with the folder; `--update` writes them over it instead, keeping `VENDOR.md`.
-- `config/libraries.csv` names the folder in a library's `path` (a path under `thirdparty/` is the repository's;
-  every other is one of `deps/`), and no sha256: the vendor script is the check. How each is compiled (its files, cl
-  and flags) is its project's, `ide/vs2025/<library>.vcxproj`'s Matching configuration (#4817). zlib's and libpng's
-  flags are RenderWare's whole build setting, `/MT` included, as they're members of its rtpng
-  library (#3752): `/MT` changes nothing but the default library their objects ask for, LIBCMT.
-- **As libraries for LINK 7.0:** LIB.EXE 7.0 builds RenderWare's libraries from `link/lib/`'s response files (their source
-  since #4817, `config/archives.csv` until then; `tools/archives.py` reads them), with libpng's and zlib's objects in rtpng.lib after rtpng.obj, d3dx9.lib's members in
-  rpworld.lib and d3d9.lib's in rwcore.lib, as the RW 3.6 SDK's libraries have them; `tools/link7.py` links with
-  them. ld's link takes the objects as before.
 
-## The SecuROM pass's disassembler
+## Headers for the Windows exes' renderers
 
-Not linked into any exe of the game: capstone's C library, which the SecuROM pass (`tools/securom/securom.c`, #4822,
-the user's option 2 of 2026-12-03) links to disassemble cl's code, so that the compact exe's post-build steps run no
-Python. It's capstone 5.0.9, the release `tools/securom.py`'s Python capstone is, its x86 disassembler only, committed
-byte for byte as the libraries above are, with its C89 changes for cl 13 in `thirdparty/patches/capstone-5.0.9/` and
-the prepared copy in `thirdparty/prepared/capstone-5.0.9/` (its `.c` and `.h` files, folders kept; the `.inc` tables
-are compiled from the vendored folder). cl 13 builds it from `deps/` into `capstone.lib` in every Matching build
-(`tools/postlink.py`'s `build_securom`, `ide/matching.targets`, vs2005's and VS.NET 2002's projects). Its `VENDOR.md`
-has the patches, what was taken and the check that it disassembles as Python's capstone does.
-
-| Library | Folder | Upstream | Licence |
-|---|---|---|---|
-| capstone 5.0.9 | `thirdparty/capstone-5.0.9` | capstone's GitHub release `capstone-5.0.9.tar.xz` (28 May 2026): the x86 disassembler | BSD-3-Clause, LLVM's for its LLVM parts |
-
-## Headers for the clang-built exe's renderers
-
-Not linked into any matching build: the headers `tools/modern.py --link`'s OpenGL and Vulkan renderers compile
-against (`tools/modernrender.py`, #4713), committed so that a Windows machine with only LLVM's installer has them.
+The headers the Windows exes' OpenGL and Vulkan renderers compile against (`tools/windowsrender.py`, #4713), committed
+so that a Windows machine with only Visual Studio has them.
 Each folder's `VENDOR.md` gives the upstream commit, the files taken (only the ones the build includes) and their
 sha256; the files are byte for byte upstream's, with their licence headers. `GTASA_RENDER_INCLUDE` overrides them.
 
@@ -69,11 +42,10 @@ sha256; the files are byte for byte upstream's, with their licence headers. `GTA
 | GL ES 2, EGL, KHR | `thirdparty/khronos` | OpenGL-Registry `6af574a1`, EGL-Registry `aa39a347` | MIT (`gl2.h`, `gl2ext.h`, `khrplatform.h`), Apache-2.0 (`gl2platform.h`, `egl.h`, `eglplatform.h`) |
 | Vulkan 1.4.357 | `thirdparty/vulkan-headers-1.4.357` | Vulkan-Headers `v1.4.357` (`e3b1eec0`) | Apache-2.0 OR MIT |
 
-## Libraries for the IDE projects' Normal configuration
+## Libraries for the Windows exes
 
-Not linked into any matching build: the libraries the IDE projects' Normal configuration (`ide/README.md`, #4835)
-compiles as static-library projects of its solutions, for Win32 and x64, in place of the Ogg Vorbis 1.0.1 SDK's
-32-bit `vorbisfile.lib` (the game's `vorbisFile.dll`). Each folder's `VENDOR.md` gives the release's URL, sha256 and
+The libraries the Windows exes (`ide/README.md`, #4835) compile as static-library projects of the solution, for Win32
+and x64, in place of the Ogg Vorbis 1.0.1 SDK's 32-bit `vorbisfile.lib` (the game's `vorbisFile.dll`). Each folder's `VENDOR.md` gives the release's URL, sha256 and
 what was taken; the files are byte for byte upstream's, and `tools/vendor-thirdparty.py` checks them against the
 release's tarball. The Linux port takes its system's libogg and libvorbis instead.
 
@@ -82,117 +54,42 @@ release's tarball. The Linux port takes its system's libogg and libvorbis instea
 | libogg 1.3.6 | `thirdparty/libogg-1.3.6` | Xiph's `libogg-1.3.6.tar.gz` (16 June 2025) | BSD-3-Clause |
 | libvorbis 1.3.7 | `thirdparty/libvorbis-1.3.7` | Xiph's `libvorbis-1.3.7.tar.gz` (4 July 2020): the decoder and `vorbisfile`, no encoder | BSD-3-Clause |
 
-## Open source, prebuilt: kept in deps/
+## Prebuilt, downloaded: the Windows exes' libraries
 
-The IDE projects' Normal configuration in vs2025 (#4835, the user's choice of 2026-12-02) links two LGPL libraries
-dynamically, from their publishers' Windows builds: `tools/fetch-deps.py` downloads them (each checked against its
-sha256), `extract-deps.sh` keeps what the build needs in `build/` and `package-deps.py` packs that into the deps zip.
-Their DLLs go next to `gta_sa.exe` with their licences. They're not committed: they're binaries, and large.
+The Windows exes (`tools/windows.py` and ide/vs2025, x86 and x64) link three libraries dynamically, from their
+publishers' Windows builds: `tools/windows_libs.py` downloads them into `build/windows-libs/downloads/`, checks each
+against its sha256 and unpacks what the builds read (headers, import libraries, DLLs, licences). They're not committed:
+they're binaries, and large. Their DLLs go next to `gta_sa.exe`, and the releases ship them with their licences.
 
-- **OpenAL Soft 1.25.2** (`deps/openal-soft`, `openal-soft-1.25.2-bin.zip` from openal-soft.org, 18,574,944 bytes,
-  sha256 `67a0c4b8...`, the same file as the GitHub release's, whose sha256 GitHub lists; no signature is published):
-  its `AL/` headers, Win32's and Win64's `OpenAL32.lib` and `soft_oal.dll` (kept as `OpenAL32.dll`), `COPYING`
-  (LGPL-2.1-or-later) and `LICENSE-pffft`. The Linux port's DirectSound on OpenAL (`port/linux/audio/dsound_openal.cpp`)
-  runs on it, with EAX's reverb on EFX, in place of DirectSound and Creative's `EAX.DLL`.
-- **FFmpeg 8.1.4, LGPL shared build for 64-bit Windows** (`deps/ffmpeg-win64`, BtbN's FFmpeg-Builds
-  `ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip` of the 2026-12-02 autobuild, 81,589,117 bytes, sha256 `0bb240b7...` as the
-  GitHub release lists it): the `libavformat`, `libavcodec`, `libavutil` and `libswresample` headers, import
-  libraries and DLLs, and the build's `LICENSE.txt` (LGPL-3.0-or-later: the build enables version 3). x64's user
-  tracks decoder (`port/linux/audio/usertracks_ffmpeg.cpp`) in place of QuickTime. BtbN keeps an autobuild for a
-  limited time, so the URL may go: the deps zip carries the files.
+| Library | Download | sha256 | Licence | What for |
+|---|---|---|---|---|
+| D3DX9 (Microsoft.DXSDK.D3DX 9.29.952.8, the June 2010 DirectX SDK's) | https://api.nuget.org/v3-flatcontainer/microsoft.dxsdk.d3dx/9.29.952.8/microsoft.dxsdk.d3dx.9.29.952.8.nupkg (signed by Microsoft) | `ead0906ae8a26c18a7525da7490127a2110f7c58f18293738283e30e97c6ea4b` | Microsoft's (the DLL may be distributed with an application) | RenderWare's D3D9 driver: `D3DXAssembleShader` and six matrix and vector functions; its headers, `d3dx9.lib` and `D3DX9_43.dll` |
+| OpenAL Soft 1.25.2 | https://openal-soft.org/openal-binaries/openal-soft-1.25.2-bin.zip (the GitHub release's file) | `67a0c4b800bd860c93c04f38caf8cbe4875f9c84700ac430efc451f70e265434` | LGPL-2.1-or-later (`COPYING`, `LICENSE-pffft`) | the audio device, `port/linux/audio/dsound_openal.cpp`; `soft_oal.dll` kept as `OpenAL32.dll` |
+| FFmpeg 8.1.4, x64 (BtbN's FFmpeg-Builds, LGPL shared, the 2026-12-02 autobuild) | https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-02-15-56/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip | `0bb240b7edbdc115c647ae84164180412c0efa47fadffd2ba4ab70119f7d8bbd` | LGPL-3.0-or-later | the user tracks, `port/linux/audio/usertracks_ffmpeg.cpp`: avformat, avcodec, avutil, swresample |
+| FFmpeg 6.0, x86 (sudo-nautilus/FFmpeg-Builds-Win32: BtbN's scripts for 32-bit Windows, LGPL shared, built 2023-05-29) | https://github.com/sudo-nautilus/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n6.0-latest-win32-lgpl-shared-6.0.zip | `acb272b24862f938aebcca6c8e51b9739ea619e96cba5da89b831b1e64442552` | LGPL-3.0-or-later | the same, for x86: BtbN publishes no 32-bit Windows build |
 
-## Proprietary: kept in deps/
+BtbN keeps an autobuild for a limited time, and the 32-bit repository's `latest` is the only release it still has: a
+download that has gone (or changed: the sha256 is checked) stops the build with its URL. Then move the pin to another
+build of the same libraries (the user tracks use FFmpeg's API since 5.1) and update `tools/windows_libs.py` and this
+table.
 
-These are SDK binaries whose licences don't allow committing them. `tools/fetch-deps.sh` downloads them,
-`extract-deps.sh` unpacks them and `package-deps.py` packs them into the CI zip. `libraries.py` checks a library
-file `config/libraries.csv` names against its sha256 before taking its members.
-
-- **Visual Studio .NET 2002's C runtime** (`deps/vc7`), the game's own, with the compiler itself, and the
-  MSOBJ10.DLL that LINK's /DEBUG loads (from the image's COMMON7/IDE, as MSPDB70.DLL is).
-- **The DirectX 9.0b SDK's `d3dx9.lib`** (`deps/dx90bsdk`): D3DX.
-- **The QuickTime 6 SDK's `qtmlClient.lib`** (`deps/qt6sdk`): QuickTime for Windows' glue.
-- **Microsoft's `Microsoft.DXSDK.D3DX` package 9.29.952.8** (`deps/dxsdk-d3dx`, nuget.org's
-  `microsoft.dxsdk.d3dx.9.29.952.8.nupkg`, sha256 `ead0906a...`, signed by Microsoft Corporation and countersigned by
-  nuget.org): the June 2010 DirectX SDK's D3DX9 for the IDE projects' Normal x64 only, which links its x64
-  `d3dx9.lib` (`d3dx9_43.dll`'s import library) and copies `d3dx9_43.dll` next to the exe. DirectX 9.0b has no 64-bit
-  `d3dx9.lib`. Its licence (`build/LICENSE.txt`) lets the DLL be distributed with an application, not the package
-  itself, so it's fetched from nuget.org, not committed.
-- **The DirectX 9.0b SDK's `dinput8.lib`** (`deps/dx90bsdk`): its `c_rgodfDIMouse2` and `c_rgodfDIJoy2` object
-  formats (`dilib5.obj`, `dilib4.obj`), which the linker put in `.text` after `DirectInput8Create`'s thunk, and
-  their `c_dfDIMouse2` and `c_dfDIJoystick2` data formats in `.rdata` (885660-885a6c).
-- **The Windows Media Format 9 Series SDK** (`deps/wmfsdk9`, Microsoft's `WMFormatSDK.exe` from the Wayback Machine):
-  not from `wmvcore.lib`, which has none of it, but from its headers, which AEUserRadioTrackManager.cpp and
-  AEWMADecoder.cpp include (`#include "../../../deps/wmfsdk9/sdk/include/wmsdk.h"`). `wmsdkidl.h`'s 139 GUIDs
-  (85f440-860178) are `EXTERN_GUID`'s `selectany` definitions (RpcNdr.h's, `<initguid.h>` isn't needed), each a COMDAT
-  placed one by one, and between them are `drmexternals.h`'s 28 `g_wszWMDRM_*` strings, last defined first; its `static
-  const WCHAR *` pointers to them are each file's own `.data` (AEUserRadioTrackManager.cpp's at 8cbab8,
-  AEWMADecoder.cpp's at 8cc208). The `g_wszWM*` arrays of `wmsdkidl.h` are unreferenced `static const WCHAR[]` and
-  dropped.
-- **The Ogg Vorbis win32 SDK 1.0.1** (`deps/oggvorbis-win32sdk-1.0.1`, vorbis.com's `OggVorbis-win32sdk-1.0.1.zip` of
-  Nov 2003 from the Wayback Machine): AEVorbisDecoder.h includes its `<vorbis/vorbisfile.h>` (with `codec.h` and
-  `<ogg/ogg.h>`; `build.py` has its `include` folder on the path) for `ov_callbacks`, `OggVorbis_File`, `vorbis_info`
-  and the seven `ov_*` functions the game calls, and both links take its `lib/vorbisfile.lib`, a VC6 import library
-  whose hints are the exe's (`ov_clear` 2, `ov_info` 7, `ov_open_callbacks` 9, `ov_read` 20, `ov_time_seek` 28,
-  `ov_time_tell` 32, `ov_time_total` 33). It replaced a hand-written `config/imports/vorbisfile.def` and declarations.
-- **Creative's EAX 4.0 `eax.h`** (`deps/eax40/include`, revision 1.6.3 of 21 February 2003, as Jedi Academy's released
-  source has it): `EAXDirectSoundCreate8`'s declaration and the SDK's 22 GUIDs, which equal the exe's 85eedc-85f03c
-  byte for byte, last defined first.
-- **Creative's EAX Unified `eax.lib`** (`deps/eax-unified/lib`, 2,432 bytes, as the EAX 2.0 SDK in Dark Basic Pro's
-  released source has it; OpenXRay's copy has the same entries): EAX.DLL's import library, by ordinal only
-  (`EAXDirectSoundCreate` 5, `EAXDirectSoundCreate8` 6, `GetCurrentVersion` 7); both links take it for the exe's one
-  EAX import. It replaced a hand-written `config/imports/eax.def`; Creative's EAX 4.0 Unified SDK download is
-  login-only and was never archived.
-- **The DirectX 9.0b SDK's `dxguid.lib` and `strmiids.lib`, and the Platform SDK's `Uuid.Lib`** (`deps/dx90bsdk`,
-  `deps/vc7`): the GUIDs in `.rdata`, one 16-byte section each, in their members' section order (`cguid_i.obj`'s
-  `GUID_DEVINTERFACE_*` among them, which nothing in the game uses: the linker took the whole member). They're data
-  alone, so these libraries have no code rows, only `-data.csv`.
-
-## Not on disk: kept in asm/
-
-- **Aladdin's HASP4 API** (401000-403d60, 77 functions, `Libraries/HASP`). Every code section of every `.lib` and
-  `.obj` under `deps/` (445 files, about 145,000 sections of 5 bytes or more) was looked for in that range with its
-  relocations masked (2026-11-16, lib11). None is there but one 11-byte run of VC10's `libcmt.lib` in the middle of
-  `sub_4024C0`, which is chance. Without Aladdin's own object it stays asm/.
-
-## What's left in asm/ of the libraries
-
-Counted on 2026-11-21 (lib12), with `string.obj`'s `_Iosb`/`_Locbase` constants placed and the C runtime's commons
-(c9c080-c9e000) placed by #3682. `asm/text` has 77 files, all HASP's; `asm/bss` has none of a library's. The data left:
-
-| Library | File | Bytes | Why it stays |
-|---|---|---|---|
-| HASP4 | `asm/text`, 77 files (401000-403d60) | 11,616 | no object of it under `deps/` (above) |
-| Import tables | ~~`asm/imports/00858000`~~ (the IAT) | 0x378 | gone (iatc, 2026-11-28): imports.py writes it, with the dump's values, the loader's addresses, from `config/import-tables.csv`'s `dumped` column |
-| Import tables | ~~`asm/rdata/008a1fa4`~~ (delay-load hint/names) | 0x40 | gone (iatc, 2026-11-28): imports.py writes it, the two padding bytes after odd-length names, the linker's buffer, from `config/libraries/imports-padding.csv` |
-| The linker (/DEBUG) | `asm/rdata/0088df44` | 0x6c | the CodeView record, zeroed: LINK 7.0's `.rdata$debug`, between the `.rdata` group (`strupr.obj`'s scope table last) and `.rdata$r`. The cracked exe's moved debug directory gives it 0x69 bytes (RSDS, GUID, age and an 80-character PDB path), and the padding to 4 makes 0x6c. link7.py links with /DEBUG and a `/PDBALTPATH` of 80 characters, leaves the asm/ object out, and postlink.py zeroes the record (dat2, dbg, #3736); ld's link still takes the asm/ file |
-| C runtime | `asm/data/008a5a4c` | 0x34 | zeros between `crt0init.obj`'s `__xt_z` (the last `.CRT$X*` entry) and the game's first `.data` (streaming.cpp's, 8a5a80); no section has them |
-| The linker | ~~`asm/rdata/00858378`~~, `00858380` | 0x24 | zeros after the IAT, before `string.obj`'s `_Iosb<int>` constants (85839c): 858378's 8 were the IAT's terminating zero and the `.rdata` group's alignment, imports.py's IAT and its row's fill since iatc (2026-11-28), and 858380's 0x1c the debug directory of a /DEBUG link, zeroed, which LINK 7.0 puts first in the `.rdata` group (dat2, #3736): link7.py leaves both out, and postlink.py zeroes LINK's directory (dbg) |
-| EAX SDK | ~~`asm/rdata/0085eedc`~~ (85eedc-85f03c) | 0x160 | gone (adt, sdki, 2026-11-28): Creative's EAX 4.0 GUIDs, from the SDK's `eax.h` (`deps/eax40`, rev 1.6.3), which AEAudioChannel.cpp includes under `<initguid.h>`; its 22 equal the exe's byte for byte, last defined first |
-
-Two runs of SDK GUIDs are the game's own, from its headers, as wmsdkidl.h's and d3dx9.h's are (#3339, #3504), and no
-library of `deps/` has them as the original linked them:
-
-- `asm/rdata/00859704` (859704-859814): d3d9.h's 17 IIDs, last defined first (`IID_IDirect3DQuery9` ...
-  `IID_IDirect3D9`). Only d3dx9.lib's `init.obj` (and RenderWare's copy of it in rpworld.lib) has them, as COMDATs
-  57-73 of 71 GUIDs, and the other 54 aren't in the exe, so it isn't what was linked: a game file defined them, with
-  `<initguid.h>` before d3d9.h. Nothing reads them. They follow entryexits.cpp's `.rdata` and ddraw.h's GUIDs
-  (859604-859704, placed from dxguid.lib, in the same reverse order) and come before gamelogic.cpp's
-  `MAX_HORIZ_MOUSE_ACCEL` (859814): one of those two files, d3d9.h's then ddraw.h's included under INITGUID.
-- `asm/rdata/00874738`: `IID_IAMFilterGraphCallback`, strmif.h's `EXTERN_GUID` (a `selectany` definition, no INITGUID
-  needed), which no library has. It's right before osw.cpp's `MAX_HORIZ_MOUSE_ACCEL` (874748), after the run of
-  strmiids.lib's and dxguid.lib's GUIDs that starts after osw.cpp's first string (872ed8): osw.cpp's, once it includes
-  the DirectX 9.0b SDK's strmif.h. Nothing reads it.
+Nothing proprietary is used to build any more (2026-12-07): until then `deps/` (the toolchain zip) had VS.NET 2002's C
+runtime and `rc.exe`, the Platform SDK, the DirectX 9.0b, QuickTime 6, Windows Media Format 9, Ogg Vorbis and EAX
+SDKs, and RenderWare 3.6's SDK headers, which the matching build ([gtasa-windows-matching](https://github.com/Almamu/gtasa-windows-matching))
+still uses. The Windows exes take the Windows SDK's DirectX headers and libraries, D3DX's package above, FFmpeg's user
+tracks in place of QuickTime and Windows Media, OpenAL Soft in place of DirectSound and EAX (with sa_modern's own
+minimal `src/Game/Audio/eax.h`), and RenderWare's headers are sa_modern's own ([renderware-headers.md](renderware-headers.md)).
 
 ## Fixes from SilentPatch
 
-Some `GTA_FIXES` fixes come from SilentPatch for GTA San Andreas, by Adrian Zdanowicz (Silent), used with his permission
+Some fixes of PC's own bugs come from SilentPatch for GTA San Andreas, by Adrian Zdanowicz (Silent), used with his permission
 (the user, 2026-12-04) and under its MIT licence, kept in `thirdparty/silentpatch/LICENSE` (from
 https://github.com/CookiePLMonster/SilentPatch, `LICENSE` on master). SilentPatch patches the released exe at run time;
-here a fix is rewritten as plain source under `GTA_FIXES`, with no hooks or byte patches, so the matching builds are
-unchanged and only the builds with the fixes on carry it.
+here a fix is rewritten as plain source, with no hooks or byte patches (until 2026-12-07 under `GTA_FIXES`, so that
+the matching builds were unchanged).
 
 - **Each fix is credited where it is:** a `// Fix from SilentPatch (MIT, by Silent): <what>` comment at the code, and
   "from SilentPatch" in its pull request and in its entry on the wiki's
-  [Fixes](https://github.com/Almamu/gtasa-pc-matching/wiki/Fixes) page.
-- **Only SilentPatch, only for fixes.** The matching code comes from the Android decompilation and our own reversing
+  [Fixes](https://github.com/Almamu/sa_modern/wiki/Fixes) page.
+- **Only SilentPatch, only for fixes.** The decompiled code comes from the Android decompilation and our own reversing
   alone, and no other fix or patch project, mod or decompilation is a source.

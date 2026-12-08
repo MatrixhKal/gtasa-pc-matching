@@ -95,6 +95,12 @@
 // file need them; libGTASA's rows 3380:16, 3381:16, 3382:16 and 3712:17 put the multiply and the divide in one column
 // (was written out, `x * PI / 180.0f`)
 
+// The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
+// used once with no meaning beyond it. Android's script12.cpp has 3 of their 3 values as literals too, and no name is
+// known for them, so they stay numbers (#4452).
+// Its ints left are Android's literals too: the local text buffers' sizes, a menu's eleven optional labels (one
+// argument each), the closest-search's 9999 start and an intro rectangle's black at alpha 190.
+
 bool IsVecIn2dAngledArea(CVector &vecPos, float TargetX1, float TargetY1, float TargetX2, float TargetY2,
                          float DistanceFrom1To4);
 bool IsVecIn3dAngledArea(CVector &vecPos, float TargetX1, float TargetY1, float TargetZ1, float TargetX2,
@@ -948,7 +954,7 @@ Int8 CRunningScript::ProcessCommands2200To2299(Int32 CurrCommand)
         {
             CZone *pZone = CTheZones::FindSmallestZoneForPosition(&TempVec, true);
             pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
-            strncpy((char *)pGlobalVar, (char *)&pZone->InfoLabel, 8);
+            strncpy((char *)pGlobalVar, (char *)&pZone->InfoLabel, SCRIPT_TEXT_LABEL_LENGTH);
         }
         return 0;
     case COMMAND_VEHICLE_CAN_BE_TARGETTED_BY_HS_MISSILE:
@@ -1006,7 +1012,7 @@ Int8 CRunningScript::ProcessCommands2200To2299(Int32 CurrCommand)
         pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
         ReadTextLabelFromScript(LongTextLabel, SCRIPT_TEXT_LABEL16_LENGTH);
         LatestCmpFlagResult = FALSE;
-        if (strncmp((char *)pGlobalVar, LongTextLabel, 16) == 0)
+        if (strncmp((char *)pGlobalVar, LongTextLabel, SCRIPT_TEXT_LABEL16_LENGTH) == 0)
             LatestCmpFlagResult = TRUE;
         UpdateCompareFlag(LatestCmpFlagResult);
         return 0;
@@ -1014,7 +1020,7 @@ Int8 CRunningScript::ProcessCommands2200To2299(Int32 CurrCommand)
         pLocalVar = GetPointerToScriptVariable(SCOPE_LOCAL);
         ReadTextLabelFromScript(LongTextLabel, SCRIPT_TEXT_LABEL16_LENGTH);
         LatestCmpFlagResult = FALSE;
-        if (strncmp((char *)pLocalVar, LongTextLabel, 16) == 0)
+        if (strncmp((char *)pLocalVar, LongTextLabel, SCRIPT_TEXT_LABEL16_LENGTH) == 0)
             LatestCmpFlagResult = TRUE;
         UpdateCompareFlag(LatestCmpFlagResult);
         return 0;
@@ -1200,6 +1206,12 @@ Int8 CRunningScript::ProcessCommands2300To2399(Int32 CurrCommand)
     case COMMAND_START_NEW_STREAMED_SCRIPT:
     {
         CRunningScript *pNewOne;
+        // all the scripts running: this one waits on this command (CTheScripts::AllScriptsRunning)
+        if (CTheScripts::AllScriptsRunning())
+        {
+            PCPointer -= sizeof(Int16);
+            return 1;
+        }
         CollectParameters(1);
         ScriptParams[0] = CTheScripts::StreamedScripts.GetProperIndexFromIndexUsedByScript(ScriptParams[0]);
         pNewOne = CTheScripts::StreamedScripts.StartNewStreamedScript(ScriptParams[0]);
@@ -2208,7 +2220,8 @@ Int8 CRunningScript::ProcessCommands2400To2499(Int32 CurrCommand)
         {
             const int iCopy = CDecisionMakerTypes::GetDecisionMakerTypes()->CopyDecisionMaker(iDecisionMakerIndex, 0,
                                                                                               IsThisAMissionScript);
-            TempID = CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER);
+            // -1 when the decision makers are taken: PC wrote ScriptReferenceIndex[-1] (#4427, see AddDecisionMaker)
+            TempID = iCopy >= 0 ? CTheScripts::GetNewUniqueScriptThingIndex(iCopy, SCRIPT_THING_DECISION_MAKER) : -1;
             ScriptParams[0] = TempID;
             if (IsThisAMissionScript)
             {
@@ -2389,14 +2402,14 @@ Int8 CRunningScript::ProcessCommands2400To2499(Int32 CurrCommand)
 
         if (CurrCommand == COMMAND_STRING_CAT16)
         {
-            if (string_length + string_length2 >= 16)
+            if (string_length + string_length2 >= SCRIPT_TEXT_LABEL16_LENGTH)
             {
                 return 0;
             }
         }
         else
         {
-            if (string_length + string_length2 >= 8)
+            if (string_length + string_length2 >= SCRIPT_TEXT_LABEL_LENGTH)
             {
                 return 0;
             }

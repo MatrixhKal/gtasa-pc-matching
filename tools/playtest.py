@@ -34,9 +34,8 @@ import time
 import pefile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import vc7
 
-ROOT = vc7.ROOT
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, "deps", "game")
 PREFIX = os.path.join(ROOT, "deps", "wine-game")
 OUTPUT = os.path.join(ROOT, "build", "playtest")
@@ -279,7 +278,7 @@ def main():
     parser.add_argument("--name")
     parser.add_argument("--with-intro", action="store_true")
     options = parser.parse_args()
-    if vc7.WINDOWS:
+    if os.name == "nt":
         sys.exit("this drives wine, on Windows the game can just be run")
     name = options.name or os.path.basename(options.exe)[:-4]
     output = os.path.join(OUTPUT, name)

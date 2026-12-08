@@ -12,6 +12,8 @@
 // the largest block the small heap takes (Android's name, which its text marks as its own and not confirmed)
 #define SMALL_HEAP_MAX_ALLOC 2048
 
+// The number left bare in this file (#4452): the memory ids' stack's 16 levels, as Android and MemoryMgr.h have it
+
 static CMemoryHeap gMainHeap;
 static CMemoryHeap gSmallHeap;
 static CMemoryHeap gScratchPadHeap;
@@ -151,7 +153,7 @@ void *CMemoryMgr::Calloc(size_t numObj, size_t sizeObj, uint32)
 
 void CMemoryMgr::InitScratchPad()
 {
-    gScratchPadHeap.Init(PC_Scratch, 16384, false);
+    gScratchPadHeap.Init(PC_Scratch, sizeof(PC_Scratch), false);
 }
 
 void *CMemoryMgr::MallocFromScratchPad(size_t size)

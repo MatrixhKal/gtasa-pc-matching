@@ -25,6 +25,14 @@ class Interior_c;
 #define MAX_INTERIOR_PEDS 16  // real name unknown
 #define MAX_INTERIOR_EFFECT_PARTS 8  // real name unknown
 #define MAX_VISIBLE_INTERIOR_EFFECTS 32  // real name unknown
+// GetVisibleEffects looks at the objects within this range of the camera, and Update keeps the nearest of their
+// effects, up to this many effect parts in all and within this distance of the camera (PruneVisibleEffects)
+#define INTERIOR_EFFECTS_SEARCH_RANGE 100.0f  // real name unknown
+#define INTERIOR_EFFECTS_KEPT_PARTS 8  // real name unknown
+#define INTERIOR_EFFECTS_KEPT_DIST 20.0f  // real name unknown
+// Interior_c::AddPickups adds an interior's pickups at most this often (ms), and Init starts the clock that long ago.
+// Real name unknown: Android has the literal
+#define INTERIOR_PICKUPS_INTERVAL 180000  // real name unknown
 
 typedef struct
 {

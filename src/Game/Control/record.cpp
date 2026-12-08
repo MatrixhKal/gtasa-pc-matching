@@ -124,7 +124,7 @@ void CVehicleRecording::SetRecordingToPointClosestToCoors(Int32 C, CVector Coors
 {
     Int32 IndexInRecording;
     IndexInRecording = 0;
-    float NearestDist = 999999.9f;
+    float NearestDist = 999999.9f;  // #4452: further than any point, Android's literal
     while (IndexInRecording < PlaybackBufferSize[C])
     {
         CVehicleStateEachFrame *pVehState = (CVehicleStateEachFrame *)&pPlaybackBuffer[C][IndexInRecording];

@@ -1,6 +1,7 @@
 // The Win32 shim's file calls given a handle that isn't an open file (#4758): INVALID_HANDLE_VALUE (a failed
 // CreateFileA's), NULL, a closed handle, another kind of handle. Each fails with ERROR_INVALID_HANDLE as on Windows,
-// where it used to crash (CAETrackLoader::ReadTrackHeader reads from a stream whose open failed). Run by ctest.
+// where it used to crash (CAETrackLoader::ReadTrackHeader reads from a stream whose open failed). And the threads'
+// handles (CheckThreads). Run by ctest.
 #include <windows.h>
 
 #include <stdio.h>
@@ -51,6 +52,93 @@ static void CheckBadHandle(HANDLE handle)
     CHECK(GetLastError() == invalidHandle);
 }
 
+// The values the test's threads share are read and written atomically. Two ShortThreads run at once (CheckThreads'
+// `early` and `late`), and their count was a plain `+= 1`, one unlocked `incl` on i386, which lost one of the two when
+// both came at the same moment: the check that both ran failed now and then (#4427, flkA)
+static int Load(volatile int *value) { return __atomic_load_n(value, __ATOMIC_SEQ_CST); }
+
+static DWORD WINAPI ShortThread(LPVOID parameter)
+{
+    Sleep(1);
+    __atomic_fetch_add((volatile int *)parameter, 1, __ATOMIC_SEQ_CST);
+    return 0;
+}
+
+// runs until *parameter is set
+static DWORD WINAPI WaitingThread(LPVOID parameter)
+{
+    while (!Load((volatile int *)parameter))
+        Sleep(1);
+    return 0;
+}
+
+// the process's mapped size in KB (/proc/self/status VmSize)
+static long MappedKb()
+{
+    long kb = -1;
+    char line[128];
+    FILE *status = fopen("/proc/self/status", "r");
+    while (status && fgets(line, sizeof(line), status))
+        if (sscanf(line, "VmSize: %ld", &kb) == 1)
+            break;
+    if (status)
+        fclose(status);
+    return kb;
+}
+
+// threads (#4427, audA): a thread's stack is freed when it ends, whether or not its handle is ever closed, as on
+// Windows; the user track scan never closes its thread's handle (CUserTracksStuff::startUtraxThread), and each scan's
+// 8 MB stack stayed mapped. A handle closed before or after its thread ends, and waited on, works as Windows' does
+static void CheckThreads()
+{
+    volatile int ran = 0;
+    long before = MappedKb();
+    for (int i = 0; i < 64; i++) {
+        // never waited on or closed, as the scan's
+        HANDLE thread = CreateThread(NULL, 0, ShortThread, (LPVOID)&ran, 0, NULL);
+        CHECK(thread != NULL);
+        while (Load(&ran) < i + 1)
+            Sleep(1);
+    }
+    // each has returned: let them end. A kept stack never goes, so waiting longer on a loaded runner hides no leak
+    long grown = MappedKb() - before;
+    for (int i = 0; i < 1000 && grown >= 64 * 1024; i++) {
+        Sleep(10);
+        grown = MappedKb() - before;
+    }
+    CHECK(Load(&ran) == 64);
+    // 64 kept stacks were 512 MB; glibc keeps a few ended threads' stacks for reuse
+    CHECK(grown < 64 * 1024);
+    if (grown >= 64 * 1024)
+        fprintf(stderr, "win32_handles: 64 ended threads left %ld KB mapped\n", grown);
+
+    // closed while it runs, then it ends; closed once it has ended; a closed handle is no longer one
+    HANDLE early = CreateThread(NULL, 0, ShortThread, (LPVOID)&ran, CREATE_SUSPENDED, NULL);
+    CHECK(early != NULL);
+    CHECK(ResumeThread(early) == 1);
+    CHECK(CloseHandle(early));
+    HANDLE late = CreateThread(NULL, 0, ShortThread, (LPVOID)&ran, 0, NULL);
+    CHECK(WaitForSingleObject(late, INFINITE) == WAIT_OBJECT_0);
+    CHECK(WaitForSingleObject(late, INFINITE) == WAIT_OBJECT_0);  // an ended thread stays signalled
+    CHECK(CloseHandle(late));
+    SetLastError(0);
+    CHECK(!CloseHandle(late) && GetLastError() == invalidHandle);
+    // up to 10 seconds: long for a loaded runner, and a thread that never ends still fails
+    for (int i = 0; i < 1000 && Load(&ran) < 66; i++)
+        Sleep(10);
+    CHECK(Load(&ran) == 66);
+
+    // a wait with a time limit (#4427, lifeB: the game's end waiting for a stopped user track scan) ends after it
+    // while the thread runs, and at once when it has ended
+    volatile int go = 0;
+    HANDLE waiting = CreateThread(NULL, 0, WaitingThread, (LPVOID)&go, 0, NULL);
+    CHECK(WaitForSingleObject(waiting, 50) == WAIT_TIMEOUT);
+    __atomic_store_n(&go, 1, __ATOMIC_SEQ_CST);
+    CHECK(WaitForSingleObject(waiting, 5000) == WAIT_OBJECT_0);
+    CHECK(WaitForSingleObject(waiting, 0) == WAIT_OBJECT_0);
+    CHECK(CloseHandle(waiting));
+}
+
 int main()
 {
     char folder[] = "/tmp/win32-handles-XXXXXX";
@@ -95,6 +183,8 @@ int main()
     SetLastError(0);
     CHECK(!FindClose(find) && GetLastError() == invalidHandle);
     CHECK(!FindNextFileA(INVALID_HANDLE_VALUE, &data) && GetLastError() == invalidHandle);
+
+    CheckThreads();
 
     CHECK(DeleteFileA("test.dat"));
     chdir("/");

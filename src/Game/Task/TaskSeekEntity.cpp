@@ -18,6 +18,12 @@
 #include "TaskCollisionResponse.h"
 #include "TaskGoTo.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the vehicle seek's positions by m_posId (0 to
+// 2 down the left side, 3 to 5 down the right; the comment in ComputeEntitySeekPos says which), the follow offsets'
+// eight moving slots by index and their 0.25 gap, the footsteps' route of up to 8 points (CPointRoute's own
+// MAX_NUM_ROUTE_ELEMENTS, private to it), a 1 in 50 chance, the 8.0f blend deltas (tuning, as in every task) and the
+// tuning floats
+
 void CEntitySeekPosCalculatorXYOffset::ComputeEntitySeekPos(const CPed &ped, const CEntity &entity,
                                                             CVector &vSeekPos) const
 {

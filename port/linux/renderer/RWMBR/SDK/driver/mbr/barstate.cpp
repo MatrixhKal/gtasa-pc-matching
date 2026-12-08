@@ -66,6 +66,9 @@ typedef struct
     RwStencilOperation stencilZFail;
     RwStencilOperation stencilZPass;
     RwUInt32 stencilClearVal;
+    // PC (GTA_FIXES): D3D9's colour write mask (D3DRS_COLORWRITEENABLE's red 1, green 2, blue 4 and alpha 8), which
+    // RenderWare has no render state for: RwOpenGLSetColorWriteMask
+    RwUInt32 colorWriteMask;
     RwCullMode cullMode;
     // PC: D3D9's alpha test function and reference (rwRENDERSTATEALPHATESTFUNCTION/REF), which Android's ignored
     RwAlphaTestFunction alphaTestFunction;
@@ -924,6 +927,7 @@ void _rwOpenGLSetInitialRenderState()
     RenderState.stencilZFail = rwSTENCILOPERATIONKEEP;
     RenderState.stencilZPass = rwSTENCILOPERATIONKEEP;
     RenderState.stencilClearVal = 0;
+    RenderState.colorWriteMask = 0xf;
 
     RenderState.fogStart = -1.0f;
     RenderState.fogEnd = -1.0f;
@@ -992,4 +996,16 @@ void RwOpenGLSetStencilClear(RwUInt32 stencilValue)
 RwUInt32 RwOpenGLGetStencilClear()
 {
     return RenderState.stencilClearVal;
+}
+
+// PC (GTA_FIXES): the channels draws write, D3D9's D3DRS_COLORWRITEENABLE (render_null.cpp's RwD3D9SetRenderState):
+// the moon's phases write only alpha (clouds.cpp)
+void RwOpenGLSetColorWriteMask(RwUInt32 mask)
+{
+    mask &= 0xf;
+    if (RenderState.colorWriteMask != mask)
+    {
+        RenderState.colorWriteMask = mask;
+        EMU_QUEUE1(rqColorWriteMask, unsigned int, mask);
+    }
 }

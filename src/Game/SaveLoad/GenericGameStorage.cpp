@@ -22,7 +22,7 @@
 #include "../Vehicles/handlingMgr.h"
 
 // the file's .data (8d2bd4-8d2be4), Android's, in its order
-UInt32 TimeToStayFadedBeforeFadeOut = 1750;
+UInt32 TimeToStayFadedBeforeFadeOut = 1750;  // #4452: in ms, Android's literal
 char CGenericGameStorage::ms_BlockTagName[SAVE_BLOCK_TAG_LENGTH + 1] = "BLOCK";
 uint32 CGenericGameStorage::ms_WorkBufferSize = SAVE_WORK_BUFFER_SIZE;
 

@@ -3,10 +3,20 @@
 #include "../Core/dma.h"
 #include "../Maths/Vector.h"
 
+// an audio zone's name (m_Name's characters). Real name unknown: Android has the literal
+#define AUDIO_ZONE_NAME_LENGTH 8  // real name unknown
+// CAudioBox keeps its corners as Int16 eighths of a unit. Real name unknown: Android has the literal
+#define AUDIO_BOX_COORD_SCALE 8.0f  // real name unknown
+// the audio spheres and boxes CAudioZones can hold, and how many of each can be active at once. Real names unknown:
+// Android has the literals
+#define NUM_AUDIO_SPHERES 3  // real name unknown
+#define NUM_AUDIO_BOXES 158  // real name unknown
+#define NUM_ACTIVE_AUDIO_ZONES 10  // real name unknown
+
 class CAudioZoneData
 {
 public:
-    char m_Name[8];
+    char m_Name[AUDIO_ZONE_NAME_LENGTH];
     Int16 m_Sound;
     Int16 m_bActive : 1;
 };
@@ -27,39 +37,39 @@ public:
     Int16 m_iMaxX;
     Int16 m_iMaxY;
     Int16 m_iMaxZ;
-    float GetMinX() { return m_iMinX / 8.0f; }
-    float GetMinY() { return m_iMinY / 8.0f; }
-    float GetMinZ() { return m_iMinZ / 8.0f; }
-    float GetMaxX() { return m_iMaxX / 8.0f; }
-    float GetMaxY() { return m_iMaxY / 8.0f; }
-    float GetMaxZ() { return m_iMaxZ / 8.0f; }
+    float GetMinX() { return m_iMinX / AUDIO_BOX_COORD_SCALE; }
+    float GetMinY() { return m_iMinY / AUDIO_BOX_COORD_SCALE; }
+    float GetMinZ() { return m_iMinZ / AUDIO_BOX_COORD_SCALE; }
+    float GetMaxX() { return m_iMaxX / AUDIO_BOX_COORD_SCALE; }
+    float GetMaxY() { return m_iMaxY / AUDIO_BOX_COORD_SCALE; }
+    float GetMaxZ() { return m_iMaxZ / AUDIO_BOX_COORD_SCALE; }
     CVector GetMinCoors();
     CVector GetMaxCoors();
     void SetMinCoors(CVector Val)
     {
-        m_iMinX = Val.x * 8.0f;
-        m_iMinY = Val.y * 8.0f;
-        m_iMinZ = Val.z * 8.0f;
+        m_iMinX = Val.x * AUDIO_BOX_COORD_SCALE;
+        m_iMinY = Val.y * AUDIO_BOX_COORD_SCALE;
+        m_iMinZ = Val.z * AUDIO_BOX_COORD_SCALE;
     }
     void SetMaxCoors(CVector Val)
     {
-        m_iMaxX = Val.x * 8.0f;
-        m_iMaxY = Val.y * 8.0f;
-        m_iMaxZ = Val.z * 8.0f;
+        m_iMaxX = Val.x * AUDIO_BOX_COORD_SCALE;
+        m_iMaxY = Val.y * AUDIO_BOX_COORD_SCALE;
+        m_iMaxZ = Val.z * AUDIO_BOX_COORD_SCALE;
     }
 };
 
 class CAudioZones
 {
 public:
-    static CAudioSphere m_aSpheres[3];
-    static CAudioBox m_aBoxes[158];
+    static CAudioSphere m_aSpheres[NUM_AUDIO_SPHERES];
+    static CAudioBox m_aBoxes[NUM_AUDIO_BOXES];
     static Int32 m_NumSpheres;
     static Int32 m_NumBoxes;
     static Int32 m_NumActiveSpheres;
     static Int32 m_NumActiveBoxes;
-    static Int32 m_aActiveSpheres[10];
-    static Int32 m_aActiveBoxes[10];
+    static Int32 m_aActiveSpheres[NUM_ACTIVE_AUDIO_ZONES];
+    static Int32 m_aActiveBoxes[NUM_ACTIVE_AUDIO_ZONES];
     static bool m_bRenderAudioZones;
     static void Init();
     static void Update(bool bForceUpdate, CVector TestCoors);

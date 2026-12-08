@@ -1,9 +1,9 @@
 # Khronos GL ES 2 and EGL headers (vendored)
 
-The clang-built Windows exe's OpenGL renderer (`tools/modern.py --link`, `tools/modernrender.py`: RWMBR's GL ES 2
-render queue on WGL, #4713) compiles against these headers, and `tools/modernrender.py` writes `gl_win32.cpp` from
+The Windows exes' OpenGL renderer (`tools/windows.py`, `tools/windowsrender.py`: RWMBR's GL ES 2
+render queue on WGL, #4713) compiles against these headers, and `tools/windowsrender.py` writes `gl_win32.cpp` from
 `GLES2/gl2.h`. Neither LLVM's Windows installer nor the Vulkan SDK has them, so they're committed here and are
-`modernrender.py`'s default; `GTASA_RENDER_INCLUDE` still overrides them. Nothing of them is in the matching builds,
+`windowsrender.py`'s default; `GTASA_RENDER_INCLUDE` still overrides them. Nothing of them is in the matching builds,
 and the Linux port takes its system's (libglvnd's) instead. See `docs/third-party.md`.
 
 - **Upstream:** the Khronos registries, each pinned to a commit:

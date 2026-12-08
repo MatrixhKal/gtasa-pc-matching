@@ -12,6 +12,10 @@
 // CCustomCarEnvMapPipeline::SetEnvMapLightingMult and GetEnvMapLightingMult (5d5aa0, 5d5ab0), as the original's do
 #include "../Effects/fxManager.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the dirt textures' white (255) and alpha
+// byte (+ 3), and RemapDirt's 16 materials (PC's loop; Android has 64) next to the GTA_FIXES block's 32 (all of
+// m_aDirtMaterials), left as the block has it
+
 RwTexture *CCarFXRenderer::ms_aDirtTextures[NUM_DIRT_TEXTURES];
 
 RwBool CCarFXRenderer::Initialise()
@@ -174,7 +178,6 @@ RpAtomic *CCarFXRenderer::AtomicRemapDirtCB(RpAtomic *pAtomic, void *pData)
 
 void CCarFXRenderer::RemapDirt(CVehicleModelInfo *pModelInfo, UInt32 dirtLevel)
 {
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): all of the model's dirt materials, which FindEditableMaterialList now
     // fills in order, up to m_aDirtMaterials' 32 slots (PC's loop takes 16)
     for (int32 i = 0; i < 32; i++)
@@ -185,14 +188,4 @@ void CCarFXRenderer::RemapDirt(CVehicleModelInfo *pModelInfo, UInt32 dirtLevel)
 
         RpMaterialSetTexture(pMaterial, ms_aDirtTextures[dirtLevel]);
     }
-#else
-    // every slot of the model's dirt materials (m_aDirtMaterials): 16 here, where Android has 64
-    for (int32 i = 0; i < 16; i++)
-    {
-        RpMaterial *pMaterial = pModelInfo->GetDirtMaterial(i);
-
-        if (pMaterial)
-            RpMaterialSetTexture(pMaterial, ms_aDirtTextures[dirtLevel]);
-    }
-#endif
 }

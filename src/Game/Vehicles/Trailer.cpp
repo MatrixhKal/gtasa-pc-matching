@@ -30,6 +30,11 @@ const float TRAILER_TOWBAR_OFFSET_Y = -0.05f;
 float CTrailer::m_fTrailerSuspensionForce = 1.5f;
 float CTrailer::m_fTrailerDampingForce = 0.1f;
 
+// The numbers left bare in this file (#4452) are Android's literals too: the ride height's 4.0f (Automobile.cpp's
+// form), the supports' 0.1f (extended past it they go on at full rate, and they only push once the shortest support
+// ratio is above it), the 0.35f ground normal, the quarter of the traction the supports get, ProcessCarWheelPair's
+// 1000.0f friction and the prop's 0.1f top speed
+
 CTrailer::CTrailer(int nModelIndex, UInt8 CreatedBy)
     : CAutomobile(nModelIndex, CreatedBy, false)
 {
@@ -462,7 +467,6 @@ bool CTrailer::GetTowHitchPos(CVector &vecResult, bool bGenericPosOk, CVehicle *
 
 bool CTrailer::GetTowBarPos(CVector &vecResult, bool bGenericPosOk, CVehicle *pVeh)
 {
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): an artict3 tows another trailer from its hook, the misc_b frame its model
     // has at the back (CAR_MISC_B), so artict3s chain. PC's trailer gives a tow bar only when asked for the generic
     // position, which a trailer's search for its tractor (ScanForTowLink) doesn't ask, so no trailer took another
@@ -471,7 +475,6 @@ bool CTrailer::GetTowBarPos(CVector &vecResult, bool bGenericPosOk, CVehicle *pV
         vecResult = RwFrameGetLTM(m_aCarNodes[CAR_MISC_B])->pos;
         return true;
     }
-#endif
 
     if (bGenericPosOk || GetModelIndex() == MODEL_BAGBOXA || GetModelIndex() == MODEL_BAGBOXB)
     {

@@ -173,6 +173,7 @@ struct CInteriorAttr
     int8 m_rWindowEnd;
     int8 m_tWindowStart;
     int8 m_tWindowEnd;
+    // #4452: the interior's three no-go areas, as Android's 2DEffect.h and the IDE reader have them
     int8 m_noGoLeft[3];
     int8 m_noGoBottom[3];
     int8 m_noGoWidth[3];
@@ -206,7 +207,7 @@ struct CRoadsignAttrFlags
     uint16 nNumLines : 2;
     uint16 nNumLetters : 2;
     uint16 nPaletteID : 2;
-    uint16 : 10;
+    uint16 : 10;  // #4452: the 16 bits' unused rest
 };
 
 struct CRoadsignAttr
@@ -472,6 +473,7 @@ inline uint32 RpGeometryGetNum2dEffects(RpGeometry *pGeom)
 
 inline C2dEffect *RpGeometryGet2dEffect(RpGeometry *pGeom, uint32 index)
 {
+    // #4452: the effects follow the plugin data's 4-byte count (RpGeometryGet2dEffectCount's word)
     C2dEffect *pEffects = (C2dEffect *)(*RWPLUGINOFFSET(uint8 *, pGeom, g2dEffectPluginOffset) + 4);
     return &pEffects[index];
 }

@@ -214,7 +214,10 @@ void CInformFriendsEvent::Process()
 {
     if (!m_pPedToInform)
         Flush();
-    else if ((uint32)m_informTime < CTimer::GetTimeInMilliseconds())
+    // A fix of PC's own (#4427, wrapA): PC tests `(uint32)m_informTime < now` here (and in CInformGroupEvent's),
+    // so once the game clock (saved with the game) wrapped to 0 after 2^32 ms (49.7 days) an inform time from before
+    // the wrap was never reached and the friends were never told. -1 (none) is never reached, as in PC's test
+    else if (m_informTime != -1 && CTimer::HasPassed((uint32)m_informTime))
     {
         m_pPedToInform->GetPedIntelligence()->AddEvent(*m_pEvent, false);
         Flush();
@@ -322,7 +325,7 @@ void CInformGroupEvent::Process()
 {
     if (!m_pPedWhoInformed)
         Flush();
-    else if ((uint32)m_informTime < CTimer::GetTimeInMilliseconds())
+    else if (m_informTime != -1 && CTimer::HasPassed((uint32)m_informTime))  // PC: (uint32)time < now (#4427)
     {
         CPedGroup *pPedGroup = CPedGroups::GetPedsGroup(m_pPedWhoInformed);
         if (pPedGroup)
@@ -1218,7 +1221,6 @@ void CPedDamageResponseCalculator::ComputeWillKillPed(CPed *pVictim, CPedDamageR
             {
                 if (m_eWeaponUsed == WEAPONTYPE_DROWNING)
                     pVictim->Say(CONTEXT_GLOBAL_PAIN_CJ_DROWNING, 0, 1.0f, false, false, false);
-#if defined(GTA_FIXES)
                 // Fix from SilentPatch (MIT, by Silent): a ped sprayed with a spray can or an extinguisher, or
                 // choking on tear gas, says its PAIN_SPRAYED line. The speech table has the context for peds, cops,
                 // gangs and girlfriends, but nothing ever said it, so they gave the usual low or high pain line. Not
@@ -1230,7 +1232,6 @@ void CPedDamageResponseCalculator::ComputeWillKillPed(CPed *pVictim, CPedDamageR
                            ((CPed *)m_pInflictor)->GetPedIntelligence()->GetTaskUseGun()->GetCurrentCommand() ==
                                GCOMMAND_PISTOLWHIP))
                     pVictim->Say(CONTEXT_GLOBAL_PAIN_SPRAYED, 0, 1.0f, false, false, false);
-#endif
                 else
                 {
                     if (m_fRawDamage < PAIN_LOW_MAX_DAMAGE && pVictim->m_nHealth > PAIN_LOW_MIN_HEALTH)
@@ -2102,7 +2103,11 @@ void CEventDamage::ComputeDamageAnim(CPed *pPed, bool bAtGenerateEventStage)
             m_nAnimId = (AnimationId)(ANIM_STD_HITBYGUN_FRONT + m_iPedHitDir);
             if (pPed->IsPlayer())
             {
-                if (CTimer::GetTimeInMilliseconds() > pPed->GetPlayerData()->m_nHitAnimDelayTimer &&
+                // A fix of PC's own (#4427, wrapA): PC tests `now > m_nHitAnimDelayTimer` here and `now <=` below,
+                // so once the game clock (saved with the game) wrapped to 0 after 2^32 ms (49.7 days) a delay set
+                // before the wrap stopped the player's hit anims for 49.7 days. CTimer::HasPassed takes the clock's
+                // signed difference
+                if (CTimer::HasPassed(pPed->GetPlayerData()->m_nHitAnimDelayTimer) &&
                     pPed->GetPedState() != PED_DRIVING)
                 {
                     if (m_eWeaponUsed == WEAPONTYPE_M4)
@@ -2121,7 +2126,7 @@ void CEventDamage::ComputeDamageAnim(CPed *pPed, bool bAtGenerateEventStage)
             bool bSkipAnim = false;
             if (pPed->IsPlayer() && m_eWeaponUsed >= WEAPONTYPE_PISTOL)
             {
-                if (CTimer::GetTimeInMilliseconds() <= pPed->GetPlayerData()->m_nHitAnimDelayTimer ||
+                if (!CTimer::HasPassed(pPed->GetPlayerData()->m_nHitAnimDelayTimer) ||  // PC: now <= timer (#4427)
                     pPed->GetPedState() == PED_DRIVING)
                     bSkipAnim = true;
                 else
@@ -3959,9 +3964,10 @@ CEventCarUpsideDown::CEventCarUpsideDown(CVehicle *pVehicle)
 
 CEventCarUpsideDown::~CEventCarUpsideDown()
 {
-    // The original registers the reference again here instead of cleaning it up (a bug in the game).
-    if (m_pVehicle)
-        REGREF(m_pVehicle, (CEntity **)&m_pVehicle);
+    // A memory-safety fix of PC's own code (#4427, found by the sanitizer run): PC registers the reference again
+    // here instead of cleaning it up, so the dead event's member (on the stack in CTaskSimpleCarDrive::ProcessPed, or
+    // a freed clone) stays registered, and deleting the car later writes NULL into whatever then uses that memory
+    TIDYREF(m_pVehicle, (CEntity **)&m_pVehicle);
 }
 
 bool CEventCarUpsideDown::AffectsPed(CPed *pPed) const

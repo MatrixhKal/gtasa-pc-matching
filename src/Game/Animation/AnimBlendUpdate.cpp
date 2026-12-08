@@ -16,6 +16,9 @@
 #include "../Core/Camera.h"
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452): the root keyframe's height adjustment between -0.8f and -0.4f (its
+// 2.5f and 2.0f), as Android has them
+
 void CAnimBlendAssociation::UpdateTimeStep(float fTimeStep, float oneOverTotalTime)
 {
     if (IsFlagSet(ABA_FLAG_ISPLAYING))

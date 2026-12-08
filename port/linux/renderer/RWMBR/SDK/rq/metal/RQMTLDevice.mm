@@ -289,10 +289,15 @@ void Present()
         frameNumber++;
         UpdateGammaTable();
 
+        // the flip's vsync; with PORT_RASTERFLIPMAILBOX too (GTA_FIXES' frame limit above the refresh, or none), as
+        // CAMetalLayer has no mailbox present: displaySyncEnabled off would tear, so a limit above the refresh is
+        // capped there
         if (swapVsync != PortRendererSwapVsync())
         {
             swapVsync = PortRendererSwapVsync();
             layer.displaySyncEnabled = swapVsync;
+            if (getenv("GTASA_PORT_TRACE"))
+                fprintf(stderr, "renderer: displaySyncEnabled %s\n", swapVsync ? "YES" : "NO");
         }
         int windowWidth, windowHeight;
         PortWindowGetDrawableSize(&windowWidth, &windowHeight);

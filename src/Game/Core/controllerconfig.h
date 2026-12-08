@@ -8,7 +8,7 @@
 #define DIRECTINPUT_VERSION 0x0800
 #endif
 #include <windows.h>
-#include <prerelease/dinput.h>
+#include <dinput.h>
 // windows.h defines these as macros, which would rename what CMemoryMgr and CMenuSystem declare
 #undef MoveMemory
 #undef InsertMenu
@@ -172,6 +172,10 @@ const int MAX_NO_POSSIBLE_BUTTON_RESPONSES = 17;  // Android's; libGTASA's DWARF
 
 // the length of a controller action's name, in GXT characters (m_arrControllerActionName's rows)
 #define CONTROLLER_ACTION_NAME_LEN 40  // real name unknown
+// GetControllerSettingTextKeyBoard's text of a key, and the text of a numbered key or button that it and
+// GetControllerSettingTextJoystick/Mouse make with CMessages::InsertNumberInString
+#define CONTROLLER_KEY_TEXT_SIZE 50  // real name unknown
+#define CONTROLLER_NUMBER_TEXT_SIZE 30  // real name unknown
 // PC only: the one joypad (by its DirectInput vendor and product ids) whose face buttons InitDefaultControlConfigJoyPad
 // and UpdateJoyInConfigMenus_ButtonDown/Up number another way
 #define CONTROLLER_SPECIAL_JOY_VENDOR_ID 0x3427  // real name unknown

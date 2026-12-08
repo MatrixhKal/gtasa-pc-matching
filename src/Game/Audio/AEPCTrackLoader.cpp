@@ -14,6 +14,9 @@
 // getDvdGamePath
 #include "../win/osw.h"
 
+// The numbers left bare in this file (#4452): the file names' room past the pack's base name (47 and 21 characters,
+// for the folders, the extension and the terminator)
+
 CAETrackLoader::CAETrackLoader()
     : m_bInitialised(false),
       m_pDvdGamePath(NULL)
@@ -151,29 +154,36 @@ CAEDataStream *CAETrackLoader::GetDataStream(unsigned int TrackID)
 
     unsigned int size;
 
+    // A fix of PC's own bug (#4427). This runs on the stream thread (CAEStreamThread::Service), and PC's opens the pack
+    // by a path relative to the process's current folder, after a CFileMgr::SetDir("") of its own. The current folder is
+    // one for the whole process (Windows' SetCurrentDirectory as much as chdir), and the game's thread moves it for its
+    // own loads (LOAD_MISSION_TEXT's TEXT, the decision makers' data\decision\allowed, DATA, the user folder). If it
+    // moved between that SetDir and the open, the open failed: the stream thread marks the track invalid, and
+    // GetTrackPlayTime gives STREAM_STATUS_NO_TRACK until the next track opens. A track waiting to stop then never sees
+    // STREAM_STATUS_STOPPED, and CAudioEngine::PreloadCutsceneTrack, which waits for the ambience track to stop (or the
+    // radio, or a cutscene track to stop or load), spun for good: a mission's LOAD_CUTSCENE froze the game. The other
+    // way round, the SetDir took the game's thread back to the game's folder in the middle of its load. Here the pack
+    // is opened by its full path (the DVD's already is), and the current folder is left alone
     if (m_bStreamsOnDvd)
         size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) +
                lstrlenA(m_pDvdGamePath) + 21;
     else
-        size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) + 21;
+        size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) +
+               lstrlenA(CFileMgr::GetRootDirectory()) + 21;
 
     fileName = new char[size];
 
     if (m_bStreamsOnDvd)
-    {
         lstrcpyA(fileName, m_pDvdGamePath);
-        lstrcatA(fileName, "AUDIO\\STREAMS\\");
-    }
     else
-        lstrcpyA(fileName, "AUDIO\\STREAMS\\");
+        lstrcpyA(fileName, CFileMgr::GetRootDirectory());
+    lstrcatA(fileName, "AUDIO\\STREAMS\\");
 
     lstrcatA(fileName, m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename);
 
     CAEDataStream *stream =
         new CAEDataStream(TrackID, fileName, m_pTrackLookupTable[TrackID].FileOffset + sizeof(tTrackHeader),
                           m_pTrackLookupTable[TrackID].NumBytes, true);
-
-    CFileMgr::SetDir("");
 
     if (!stream->Initialise())
     {

@@ -268,15 +268,15 @@ void CCullZones::Update()
 {
     CVector TestCoors;
 
-    switch (CTimer::m_FrameCounter & 7)
+    switch (CTimer::m_FrameCounter & CULLZONES_UPDATE_FRAME_MASK)
     {
-    case 2:
+    case CULLZONES_UPDATE_CAMERA_FRAME:
         TestCoors = *TheCamera.GetGameCamPosition();
 
         CurrentFlags_Camera = FindAttributesForCoors(TestCoors);
         break;
 
-    case 6:
+    case CULLZONES_UPDATE_PLAYER_FRAME:
         TestCoors = FindPlayerCoors();
 
         CurrentFlags_Player = FindAttributesForCoors(TestCoors);

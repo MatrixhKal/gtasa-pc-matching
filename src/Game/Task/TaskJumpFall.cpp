@@ -217,7 +217,7 @@ bool CTaskSimpleGetUp::MakeAbortable(CPed *pPed, const int iPriority, const CEve
     if (iPriority == ABORT_PRIORITY_IMMEDIATE)
     {
         if (m_pAnim)
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         pPed->m_nPedFlags.bStuckUnderCar = false;
         return true;
     }
@@ -337,9 +337,11 @@ bool CTaskSimpleGetUp::StartAnim(CPed *pPed)
         RpAnimBlendClumpGetFirstAssociation((RpClump *)pPed->m_pRwObject, ABA_FLAG_USER4);
     if (pFallAnim)
         m_pAnim =
-            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_GET_UP_FRONT, 1000.0f);
+            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_GET_UP_FRONT,
+                                         ANIM_INSTANT_BLEND_DELTA);
     else
-        m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_GET_UP, 1000.0f);
+        m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_GET_UP,
+                                               ANIM_INSTANT_BLEND_DELTA);
     m_pAnim->SetFinishCallback(FinishAnimGetUpCB, this);
     pPed->SetPedState(PED_IDLE);
     return true;
@@ -349,7 +351,7 @@ void CTaskSimpleGetUp::FinishAnimGetUpCB(CAnimBlendAssociation *pAnim, void *pDa
 {
     CTaskSimpleGetUp *p = (CTaskSimpleGetUp *)pData;
     p->m_bIsFinished = true;
-    p->m_pAnim->SetBlendDelta(-1000.0f);
+    p->m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
     p->m_pAnim = NULL;
     p->m_bHasPedGotUp = true;
 }
@@ -440,9 +442,9 @@ bool CTaskSimpleFall::MakeAbortable(CPed *pPed, const int iPriority, const CEven
     {
         CAnimBlendAssociation *pAnim = RpAnimBlendClumpGetAssociation((RpClump *)pPed->GetRwObject(), m_animID);
         if (pAnim)
-            pAnim->SetBlendDelta(-1000.0f);
+            pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         if (pFallingAnim)
-            pFallingAnim->SetBlendDelta(-1000.0f);
+            pFallingAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
 
         m_bIsFinished = true;
         m_nPauseCountdown = 0;
@@ -1003,7 +1005,7 @@ bool CTaskSimpleInAir::ProcessPed(CPed *pPed)
     CEntity *pEntity;
 
     if (m_FallScreamTimer.IsSet() && m_FallScreamTimer.IsOutOfTime() && pPed->GetPedState() != PED_ABSEIL_FROM_HELI &&
-        pPed->m_vecMoveSpeed.z * 50.0f <= -IN_AIR_FALL_SCREAM_SPEED)
+        pPed->m_vecMoveSpeed.z * TIMER_STEPS_PER_SECOND <= -IN_AIR_FALL_SCREAM_SPEED)
     {
         if (pPed->IsPlayer())
             pPed->Say(CONTEXT_GLOBAL_PAIN_CJ_HIGH_FALL, 0, 1.0f, false, false, false);
@@ -1108,7 +1110,7 @@ bool CTaskSimpleInAir::ProcessPed(CPed *pPed)
             {
                 if (m_pAnim && m_bIsFallingToDeath)
                 {
-                    m_pAnim->SetBlendDelta(-1000.0f);
+                    m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
                     m_pAnim->SetFlag(ABA_FLAG_ISBLENDAUTOREMOVE);
                     m_pAnim->SetFinishCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
                     m_pAnim = NULL;
@@ -1192,7 +1194,7 @@ bool CTaskSimpleLand::MakeAbortable(CPed *pPed, const int iPriority, const CEven
     {
         if (m_pAnim)
         {
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim->SetFlag(ABA_FLAG_ISBLENDAUTOREMOVE);
             m_pAnim->SetFinishCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
@@ -1321,7 +1323,7 @@ bool CTaskComplexFallToDeath::MakeAbortable(CPed *pPed, const int iPriority, con
             CAnimBlendAssociation *pKnockedBackAnim =
                 RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, m_KnockedBackAnimID);
             if (pKnockedBackAnim)
-                pKnockedBackAnim->SetBlendDelta(-1000.0f);
+                pKnockedBackAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         }
 
         if (m_DeathAnimID != -1)
@@ -1329,7 +1331,7 @@ bool CTaskComplexFallToDeath::MakeAbortable(CPed *pPed, const int iPriority, con
             CAnimBlendAssociation *pDeathAnim =
                 RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, m_DeathAnimID);
             if (pDeathAnim)
-                pDeathAnim->SetBlendDelta(-1000.0f);
+                pDeathAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         }
         return true;
     }
@@ -1372,7 +1374,8 @@ CTask *CTaskComplexFallToDeath::CreateFirstSubTask(CPed *pPed)
     if (m_KnockedBackAnimID >= 0 && m_KnockedBackAnimID < 4)  // PC's: < 4
     {
         CAnimBlendAssociation *pKnockedBackAnim =
-            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, m_KnockedBackAnimID, 1000.0f);
+            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, m_KnockedBackAnimID,
+                                         ANIM_INSTANT_BLEND_DELTA);
     }
 
     return new CTaskSimpleInAir(false, true, false);
@@ -1407,7 +1410,7 @@ CTask *CTaskComplexFallToDeath::CreateNextSubTask(CPed *pPed)
                     CAnimBlendAssociation *pKnockedBackAnim =
                         RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, m_KnockedBackAnimID);
                     if (pKnockedBackAnim)
-                        pKnockedBackAnim->SetBlendDelta(-1000.0f);
+                        pKnockedBackAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
                 }
                 m_DeathAnimID = ANIM_STD_HIGHIMPACT_FRONT;
                 CAnimBlendAssociation *pDeathAnim =
@@ -1448,7 +1451,7 @@ CTask *CTaskComplexFallToDeath::ControlSubTask(CPed *pPed)
             CAnimBlendAssociation *pKnockedBackAnim =
                 RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, m_KnockedBackAnimID);
             if (pKnockedBackAnim)
-                pKnockedBackAnim->SetBlendDelta(-1000.0f);
+                pKnockedBackAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         }
 
         if (m_DeathAnimID != -1)
@@ -1456,7 +1459,7 @@ CTask *CTaskComplexFallToDeath::ControlSubTask(CPed *pPed)
             CAnimBlendAssociation *pDeathAnim =
                 RpAnimBlendClumpGetAssociation((RpClump *)pPed->m_pRwObject, m_DeathAnimID);
             if (pDeathAnim)
-                pDeathAnim->SetBlendDelta(-1000.0f);
+                pDeathAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
         }
 
         pNewSubtask = new CTaskSimpleLand(ANIM_STD_HIGHIMPACT_FRONT);
@@ -1775,13 +1778,15 @@ void CTaskSimpleJump::Launch(CPed *pPed)
         RwMatrix *pMatrix = &RpHAnimHierarchyGetMatrixArray(pHierarchy)[bone];
         RwV3dTransformPoints(&vec, &vec, 1, pMatrix);
 
-        // a blood footprint under each foot: a full-brightness red shadow kept 3000 ms, as Android writes it
+        // a blood footprint under each foot: a full-brightness red shadow kept PED_BLOODY_FOOTPRINT_LIFETIME ms (Ped.h)
         const CVector vecFwd = pPed->GetMatrix().GetForward();
         const CVector vecRgt = pPed->GetMatrix().GetRight();
-        vec.z += -0.1f;
-        vec += 0.2f * vecFwd;
-        CShadows::AddPermanentShadow(SHAD_TYPE_DARK, gpBloodPoolTex, &vec, vecFwd.x * 0.26f, vecFwd.y * 0.26f,
-                                     vecRgt.x * 0.14f, vecRgt.y * 0.14f, 255, 255, 0, 0, 4.0f, 3000, 1.0f);
+        vec.z += -PED_FOOTPRINT_DROP;
+        vec += PED_FOOTPRINT_FORWARD * vecFwd;
+        CShadows::AddPermanentShadow(SHAD_TYPE_DARK, gpBloodPoolTex, &vec, vecFwd.x * PED_FOOTPRINT_HALF_LENGTH,
+                                     vecFwd.y * PED_FOOTPRINT_HALF_LENGTH, vecRgt.x * PED_BLOODY_FOOTPRINT_HALF_WIDTH,
+                                     vecRgt.y * PED_BLOODY_FOOTPRINT_HALF_WIDTH, 255, 255, 0, 0, 4.0f,
+                                     PED_BLOODY_FOOTPRINT_LIFETIME, 1.0f);
 
         vec = CVector(0.0f, 0.0f, 0.0f);
         pHierarchy = GetAnimHierarchyFromSkinClump((RpClump *)pPed->m_pRwObject);
@@ -1789,14 +1794,16 @@ void CTaskSimpleJump::Launch(CPed *pPed)
         pMatrix = &RpHAnimHierarchyGetMatrixArray(pHierarchy)[bone];
         RwV3dTransformPoints(&vec, &vec, 1, pMatrix);
 
-        vec.z += -0.1f;
-        vec += 0.2f * vecFwd;
-        CShadows::AddPermanentShadow(SHAD_TYPE_DARK, gpBloodPoolTex, &vec, vecFwd.x * 0.26f, vecFwd.y * 0.26f,
-                                     vecRgt.x * 0.14f, vecRgt.y * 0.14f, 255, 255, 0, 0, 4.0f, 3000, 1.0f);
+        vec.z += -PED_FOOTPRINT_DROP;
+        vec += PED_FOOTPRINT_FORWARD * vecFwd;
+        CShadows::AddPermanentShadow(SHAD_TYPE_DARK, gpBloodPoolTex, &vec, vecFwd.x * PED_FOOTPRINT_HALF_LENGTH,
+                                     vecFwd.y * PED_FOOTPRINT_HALF_LENGTH, vecRgt.x * PED_BLOODY_FOOTPRINT_HALF_WIDTH,
+                                     vecRgt.y * PED_BLOODY_FOOTPRINT_HALF_WIDTH, 255, 255, 0, 0, 4.0f,
+                                     PED_BLOODY_FOOTPRINT_LIFETIME, 1.0f);
 
         // m_nTimeOfDeath counts the bloody footprints left (as in CPed's own footprints): 20 a step, 40 for both feet
-        if (pPed->m_nTimeOfDeath > 40)
-            pPed->m_nTimeOfDeath -= 40;
+        if (pPed->m_nTimeOfDeath > PED_BLOODY_FOOTPRINT_STEP * 2)
+            pPed->m_nTimeOfDeath -= PED_BLOODY_FOOTPRINT_STEP * 2;
         else
         {
             pPed->m_nTimeOfDeath = 0;
@@ -2130,7 +2137,15 @@ bool CTaskSimpleClimb::ProcessPed(CPed *pPed)
         else if (fDiff < CLIMB_TARGET_NEAR_DIST_SQR)
         {
             pPed->SetIsStanding(false);
-            pPed->m_vecMoveSpeed = vecDiff / CTimer::GetTimeStep();
+            // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). Near the hold
+            // position PC moves the ped the whole gap in one frame, as a speed of the gap over the time step. Where
+            // the hold position lies in the ground (a grab at a wall about 2 m high), the ground stops him every frame
+            // and CPed::ProcessEntityCollision takes that speed for a landing: at 25 fps it is the gap over 2.0, too
+            // slow to hurt, but at 140 fps the same gap hurts 114 health a frame and from 300 fps it is a deadly
+            // landing, so CJ died at random climbing walls and fences. Here the speed is 25 fps's, the gap over
+            // CLIMB_HOLD_TIME_STEP, so a frame closes the time step's share of a 25 fps frame's move; at 25 fps and
+            // below nothing changes
+            pPed->m_vecMoveSpeed = vecDiff / CMaths::Max(CTimer::GetTimeStep(), CLIMB_HOLD_TIME_STEP);
             pPed->m_vecMoveSpeed += vecSpeedOfHandHold;
 
             if (!m_pAnim->IsFlagSet(ABA_FLAG_ISPLAYING) && m_nHeightForAnim == CLIMB_STANDUP)
@@ -2311,7 +2326,7 @@ void CTaskSimpleClimb::StartAnim(CPed *pPed)
             if (m_pAnim)
                 m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_PULLUP,
-                                                   1000.0f);
+                                                   ANIM_INSTANT_BLEND_DELTA);
             m_nHeightForPos = CLIMB_PULLUP;
         }
         m_bChangePosition = false;
@@ -2321,7 +2336,8 @@ void CTaskSimpleClimb::StartAnim(CPed *pPed)
         if (m_pAnim)
             m_pAnim->SetDeleteCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
         m_pAnim =
-            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_STANDUP, 1000.0f);
+            CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_STANDUP,
+                                         ANIM_INSTANT_BLEND_DELTA);
         m_bChangeAnimation = false;
         m_bChangePosition = true;
         break;
@@ -2334,14 +2350,15 @@ void CTaskSimpleClimb::StartAnim(CPed *pPed)
                                                    16.0f);
         else
             m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_VAULTOVER,
-                                                   1000.0f);
+                                                   ANIM_INSTANT_BLEND_DELTA);
         m_bChangeAnimation = false;
         m_bChangePosition = true;
         break;
     }
     case CLIMB_FINISHED:
     case CLIMB_FINISHED_V:
-        CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE, 1000.0f);
+        CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE,
+                                     ANIM_INSTANT_BLEND_DELTA);
         pPed->SetMoveState(PEDMOVE_STILL);
         pPed->SetMoveAnim();
         if (pPed->GetPlayerData())
@@ -2353,10 +2370,10 @@ void CTaskSimpleClimb::StartAnim(CPed *pPed)
         // PC's: two calls, where Android picks the anim with ?:
         if (m_nHeightForAnim == CLIMB_FINISHED_V)
             m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_VAULTFINISH,
-                                                   1000.0f);
+                                                   ANIM_INSTANT_BLEND_DELTA);
         else
             m_pAnim = CAnimManager::BlendAnimation((RpClump *)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_CLIMB_STANDFINISH,
-                                                   1000.0f);
+                                                   ANIM_INSTANT_BLEND_DELTA);
         m_bChangeAnimation = false;
         m_bChangePosition = true;
         break;
@@ -2543,9 +2560,19 @@ bool CTaskSimpleClimb::TestForVault(CPed *pPed, CVector &vecHoldPos, float fHold
     vecTargetPos.y += CMaths::Cos(fHoldHeading) * ms_fAtEdgeOffsetHorz;
     vecTargetPos.z += ms_fAtEdgeOffsetVert;
 
-    if (!m_pClimbEnt->GetIsTypeVehicle() && !ScanToGrab(pPed, vecTemp, fTemp, nTemp, false, false, true, &vecTargetPos))
-        return true;
-    return false;
+    // A change to PC's behaviour at the user's request (#4956, GTA_FIXES: the wiki's Fixes page). ScanToGrab turns the
+    // vault col model by the ped's matrix, which ProcessPed only turns to the hold heading at the end of the climb's
+    // first frame. When the ped is already near the hold position on that frame, PC tested along his run heading: at
+    // 45-60 degrees to a low fence the col model's front sphere lands in the fence itself, so he stood on top instead
+    // of vaulting. Whether that first frame is near enough depends on the jump launch's frames of latency, so it
+    // changed with the frame rate. Here the scan always looks along the hold heading, as fHoldHeading's offset does:
+    // CJ vaults at every angle and rate where there is room, including the cases where PC stood on top at 25 fps
+    CMatrix matPed = pPed->GetMatrix();
+    pPed->SetOrientation(0.0f, 0.0f, fHoldHeading);
+    bool bVault =
+        !m_pClimbEnt->GetIsTypeVehicle() && !ScanToGrab(pPed, vecTemp, fTemp, nTemp, false, false, true, &vecTargetPos);
+    pPed->GetMatrix() = matPed;
+    return bVault;
 }
 
 bool CTaskSimpleClimb::TestForStandUp(CPed *pPed, CVector &vecHoldPos, float fHoldHeading)
@@ -3043,8 +3070,9 @@ bool CTaskSimpleJetPack::ProcessPed(CPed *pPed)
             else if (m_fThrustStrafe < -JETPACK_DEAD_STRAFE_LIMIT)
                 m_fThrustStrafe = -JETPACK_DEAD_STRAFE_LIMIT;
 
+            // the clock's low 24 bits (#4956, CTimer::GetTimeInMillisecondsForPhase)
             pPed->m_fDesiredHeading += JETPACK_TURN_RATE *
-                                       CMaths::Sin(CTimer::GetTimeInMilliseconds() * HALFPI / 1000.0f) *
+                                       CMaths::Sin(CTimer::GetTimeInMillisecondsForPhase() * HALFPI / 1000.0f) *
                                        CGeneral::GetRandomNumberInRange(0.0f, 1.0f) * CTimer::GetTimeStep();
 
             if (pPed->GetPlayerData())
@@ -3115,7 +3143,7 @@ void CTaskSimpleJetPack::ProcessControlInput(CPlayerPed *pPlayerPed)
     }
 
     CVector2D vec2DStickVector = CVector2D(pPad->GetPedWalkLeftRight(), pPad->GetPedWalkUpDown());
-    float moveBlendRatio = vec2DStickVector.Magnitude() / 60.0f;
+    float moveBlendRatio = vec2DStickVector.Magnitude() / PLAYER_STICK_PER_MOVE_BLEND;
 
     if (CCamera::m_bUseMouse3rdPerson && !pPlayerPed->GetIsStanding())
     {
@@ -3183,15 +3211,11 @@ void CTaskSimpleJetPack::ProcessControlInput(CPlayerPed *pPlayerPed)
         }
     }
 
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): hovering on the keyboard and mouse. The pad hovers with look behind (both
     // look buttons) in the branch below, but with the mouse camera this branch was always taken in the air, so the
     // keyboard had no way to hover. Holding look behind (next and previous weapon, Q and E by default) now hovers there
     // too
     if (CCamera::m_bUseMouse3rdPerson && !pPlayerPed->GetIsStanding() && !pPad->GetLookBehindForCar())
-#else
-    if (CCamera::m_bUseMouse3rdPerson && !pPlayerPed->GetIsStanding())
-#endif
     {
         m_nThrustStop = 0;
         if (pPad->GetBrake())
@@ -3422,9 +3446,11 @@ void CTaskSimpleJetPack::RenderJetPack(CPed *pPed)
             pos = pNozzleMatrix->pos;
             if (m_nThrustStop)
             {
-                fXRot = CMaths::Sin(CTimer::GetTimeInMilliseconds() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
+                // the clock's low 24 bits (#4956, CTimer::GetTimeInMillisecondsForPhase): the hovering jetpack's
+                // nozzles circle twice a second, and at 27.6 hours of play their angle was out by up to 8 degrees
+                fXRot = CMaths::Sin(CTimer::GetTimeInMillisecondsForPhase() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
                         JETPACK_NOZZLE_WOBBLE_ANGLE;
-                fYRot = CMaths::Cos(CTimer::GetTimeInMilliseconds() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
+                fYRot = CMaths::Cos(CTimer::GetTimeInMillisecondsForPhase() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
                         JETPACK_NOZZLE_WOBBLE_ANGLE;
             }
             else
@@ -3445,9 +3471,9 @@ void CTaskSimpleJetPack::RenderJetPack(CPed *pPed)
             pos = pNozzleMatrix->pos;
             if (m_nThrustStop)
             {
-                fXRot = CMaths::Sin(CTimer::GetTimeInMilliseconds() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
+                fXRot = CMaths::Sin(CTimer::GetTimeInMillisecondsForPhase() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
                         -JETPACK_NOZZLE_WOBBLE_ANGLE;
-                fYRot = CMaths::Cos(CTimer::GetTimeInMilliseconds() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
+                fYRot = CMaths::Cos(CTimer::GetTimeInMillisecondsForPhase() / JETPACK_STATIC_NOZZLE_ROTATE_PERIOD) *
                         JETPACK_NOZZLE_WOBBLE_ANGLE;
             }
             else

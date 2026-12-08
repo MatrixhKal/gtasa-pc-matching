@@ -23,6 +23,8 @@ void CProfile::ShowResults()
     int32 nYPos = 0;
 }
 
+// The numbers left bare in this file (#4452): the bars' colours, as 0xAARRGGBB literals
+
 void CProfile::Initialise()
 {
     CDebug::DebugLog("Initialising CProfile...\n");

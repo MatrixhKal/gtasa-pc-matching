@@ -12,6 +12,10 @@
 
 #include "../RwStuff/handy.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the plate text's layout (explained at
+// GeneratePlateText), getCharPXPY's charset cells, and platecharset.dat's palette lines (3 components clamped to 255,
+// alpha 128)
+
 // in the reverse of the original's .bss order, as the precompiled header lays out the last defined first
 static uint8 currentCarPlateDesign;
 static RpMaterial *pPlateMaterial;
@@ -415,7 +419,7 @@ static bool8 drawPlateTextEE(char *TheText, RwRaster *pCharsetRaster, uint16 *pP
         int32 PX = 1, PY = 1;
         getCharPXPY(TheText[LETTER], &PX, &PY);
 
-        uint8 *Src = pCharset + (PY * 64 + PX) * CARPLATE_CHAR_BYTES;
+        uint8 *Src = pCharset + (PY * (CARPLATE_CHAR_HEIGHT * CARPLATE_CHARSET_COLUMNS) + PX) * CARPLATE_CHAR_BYTES;
         uint8 *Dst = &pDestRaster[LETTER * CARPLATE_CHAR_BYTES];
 
         for (int32 j = 0; j < CARPLATE_CHAR_HEIGHT; j++)

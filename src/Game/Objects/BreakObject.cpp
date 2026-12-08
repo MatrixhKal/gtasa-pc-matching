@@ -17,7 +17,6 @@
 #include "../RwStuff/lights.h"
 #include <rpworld.h>
 #include <math.h>
-#if defined(GTA_PORT)
 #include "../Core/Arch64Serialize.h"
 
 // BreakInfo_t as a breakable geometry's plugin data stores it (#4421; Android's Arch64Serialize.h has it, the arm64
@@ -39,7 +38,6 @@ typedef struct
     fakePtr matCols;
 } BreakInfo_tSerialize;
 static_assert(sizeof(BreakInfo_tSerialize) == 0x34, "the breakable plugin's header is 0x34 bytes");
-#endif
 
 // Update's angle conversion is Maths.h's RADTODEG: libGTASA's row 1244:14 puts the multiply and the divide in one
 // column (was `angle * 180.0f / PI`)
@@ -79,7 +77,11 @@ void *BreakableDestructor(void *geom, RwInt32 offset, RwInt32 size)
                 RwTextureDestroy(pInfo->pTexture[groupId]);
         }
 
-        delete pInfo;
+        // A memory-safety fix of PC's own code (#4427, found by the sanitizer run): BreakableStreamRead makes the info
+        // and its arrays as one `new char[]` block, which PC frees with `delete` as one BreakInfo_t. That's undefined:
+        // cl's and the ports' runtimes happen to free it the same way, but a sized `delete` (C++14) would tell the
+        // allocator the block is sizeof(BreakInfo_t) bytes, not its kilobytes. Free it as what it was made as
+        delete[] (char *)pInfo;
     }
 
     return geom;
@@ -89,22 +91,15 @@ RwStream *BreakableStreamWrite(RwStream *pStream, RwInt32 len, const void *pData
 {
     BreakInfo_t **ppInfo = RWPLUGINOFFSET(BreakInfo_t *, pData, g_BreakablePlugin);
 
-#if !defined(GTA_PORT)
-    RwStreamWrite(pStream, ppInfo, sizeof(BreakInfo_t *));
-#else
     // the ports' (#4421): the pointer as PC's 32-bit presence value
     fakePtr Present = *ppInfo != NULL;
     RwStreamWrite(pStream, &Present, sizeof(Present));
-#endif
 
     BreakInfo_t *pInfo = *ppInfo;
 
     if (!pInfo)
         return pStream;
 
-#if !defined(GTA_PORT)
-    RwStreamWrite(pStream, pInfo, sizeof(BreakInfo_t));
-#else
     BreakInfo_tSerialize Header;
     memset(&Header, 0, sizeof(Header));
     Header.version = pInfo->version;
@@ -112,7 +107,6 @@ RwStream *BreakableStreamWrite(RwStream *pStream, RwInt32 len, const void *pData
     Header.numTris = pInfo->numTris;
     Header.numGroups = pInfo->numGroups;
     RwStreamWrite(pStream, &Header, sizeof(Header));
-#endif
 
     RwStreamWrite(pStream, pInfo->verts, pInfo->numVerts * 3 * sizeof(float));
     RwStreamWrite(pStream, pInfo->texCoords, pInfo->numVerts * 2 * sizeof(float));
@@ -130,22 +124,14 @@ RwStream *BreakableStreamRead(RwStream *pStream, RwInt32 len, void *pData, RwInt
 {
     BreakInfo_t **ppInfo = RWPLUGINOFFSET(BreakInfo_t *, pData, g_BreakablePlugin);
 
-#if !defined(GTA_PORT)
-    RwStreamRead(pStream, ppInfo, sizeof(BreakInfo_t *));
-#else
     // the ports' (#4421): PC's 32-bit presence value, then PC's 0x34-byte header
     fakePtr Present = 0;
     RwStreamRead(pStream, &Present, sizeof(Present));
     *ppInfo = (BreakInfo_t *)(u_native)Present;
-#endif
 
     if (*ppInfo == NULL)
         return pStream;
 
-#if !defined(GTA_PORT)
-    BreakInfo_t info;
-    RwStreamRead(pStream, &info, sizeof(BreakInfo_t));
-#else
     BreakInfo_tSerialize Header;
     RwStreamRead(pStream, &Header, sizeof(Header));
     BreakInfo_t info;
@@ -154,7 +140,6 @@ RwStream *BreakableStreamRead(RwStream *pStream, RwInt32 len, void *pData, RwInt
     info.numVerts = Header.numVerts;
     info.numTris = Header.numTris;
     info.numGroups = Header.numGroups;
-#endif
 
     int32 sizePInfo = sizeof(BreakInfo_t);
     int32 sizeVerts = info.numVerts * 3 * sizeof(float);
@@ -628,6 +613,14 @@ void BreakObject_c::DoCollision(BreakGroup_t *group, float timeStep)
 void BreakObject_c::Update(float timeStep)
 {
     bool8 allTimersEnded = true;
+    // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). PC counts a broken object's
+    // age and its pieces' timers (256-288, or 32-64 for a smashed piece that has landed) once a frame, so its pieces
+    // tumbled for 5 frames and stayed 256-288: 0.2 s and 10-11.5 s at 25 fps, 0.04 s and 1.8-2.1 s at 140, 0.017 s
+    // and 0.9-1 s at 300, while their fall is on the time step, so above 60 fps they were gone before they had all
+    // landed. Here they count once every 40 ms of the game clock, PC's frame at its 25 fps, so the debris lasts
+    // 25 fps's time at every rate; at 25 fps nothing changes
+    bool bNewFrame = CTimer::GetTimeInMilliseconds() / BREAK_OBJECT_FRAME_MS !=
+                     CTimer::GetPreviousTimeInMilliseconds() / BREAK_OBJECT_FRAME_MS;
 
     for (int32 j = 0; j < m_numGroups; j++)
     {
@@ -676,7 +669,8 @@ void BreakObject_c::Update(float timeStep)
             DoCollision(&m_groups[j], timeStep);
         }
 
-        m_groups[j].m_timer--;
+        if (bNewFrame)
+            m_groups[j].m_timer--;
 
         if (m_groups[j].m_timer > 0)
         {
@@ -693,7 +687,8 @@ void BreakObject_c::Update(float timeStep)
         Exit();
     }
 
-    m_age++;
+    if (bNewFrame)
+        m_age++;
 }
 
 void BreakObject_c::Render(bool8 renderAlphas)

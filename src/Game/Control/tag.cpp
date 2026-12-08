@@ -19,6 +19,8 @@ void EmptyTagFunction() // real name unknown: an empty function nothing calls (w
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (84b390-84b430, #383)
 #include "../Vehicles/handlingMgr.h"
 
+// The numbers left bare in this file (#4452): the percentages' 100 and the alpha bytes' 255, as Android has them
+
 // libGTASA's DWARF has it as the file's static (tag.cpp:28, `_ZL17gpTagMaterialPipe`, the file's only RxPipeline *, with
 // no location: nothing sets it, so clang folded it to the NULL Android's SetupAtomic stores). Only SetupAtomic reads it
 // here too (was CTagManager::ms_pPipeline_a9ad78)

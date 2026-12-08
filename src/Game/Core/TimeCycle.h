@@ -87,6 +87,13 @@ public:
 #define NUM_TIMECYCLE_HOURS 8  // real name unknown
 #define NUM_TIMECYCLE_WEATHERS 23  // real name unknown
 
+// The timecyc boxes AddOne takes, and the ring of sun directions and ped shadow values CalcColoursForPoint keeps (the
+// last 16 calls', m_CurrentStoredValue the newest). Real names unknown: Android has the literals
+#define TIMECYCLE_MAX_BOXES 32  // real name unknown
+#define TIMECYCLE_NUM_STORED_VALUES 16  // real name unknown
+// The numbers left bare in this header (#4452), as Android has them: the directional light's multiplier in 256ths of
+// a 255 colour, and timecyc.dat's sun, sprite and light sizes and brightnesses in tenths
+
 class CTimeCycle
 {
 public:
@@ -145,7 +152,7 @@ public:
     static float GetWaterGreen() { return m_CurrentColours.m_fWaterGreen; }
     static float GetWaterBlue() { return m_CurrentColours.m_fWaterBlue; }
     static float GetWaterAlpha() { return m_CurrentColours.m_fWaterAlpha; }
-    static CTimeCycleBox m_aBoxes[32];
+    static CTimeCycleBox m_aBoxes[TIMECYCLE_MAX_BOXES];
     static Int32 m_NumBoxes;
     static Int32 m_FogReduction;
     static Int32 m_ExtraColour;
@@ -158,13 +165,13 @@ public:
     static float m_BrightnessAddedToAmbientGreen;
     static float m_BrightnessAddedToAmbientBlue;
     static UInt32 m_CurrentStoredValue;
-    static CVector m_VectorToSun[16];
-    static float m_fShadowFrontX[16];
-    static float m_fShadowFrontY[16];
-    static float m_fShadowSideX[16];
-    static float m_fShadowSideY[16];
-    static float m_fShadowDisplacementX[16];
-    static float m_fShadowDisplacementY[16];
+    static CVector m_VectorToSun[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowFrontX[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowFrontY[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowSideX[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowSideY[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowDisplacementX[TIMECYCLE_NUM_STORED_VALUES];
+    static float m_fShadowDisplacementY[TIMECYCLE_NUM_STORED_VALUES];
 
     static uint16 GetSkyTopRed() { return m_CurrentColours.m_nSkyTopRed; }
     static uint16 GetSkyTopGreen() { return m_CurrentColours.m_nSkyTopGreen; }

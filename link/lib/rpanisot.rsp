@@ -1,4 +1,0 @@
-/NOLOGO
-/MACHINE:X86
-/OUT:archives\rpanisot.lib
-"..\src\src_RenderWare_plugin_anisot_rpanisot.obj"

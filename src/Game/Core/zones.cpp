@@ -64,7 +64,6 @@ void CTheZones::ResetZonesRevealed()
 
 bool8 CTheZones::GetCurrentZoneLockedOrUnlocked(float x, float y)
 {
-#if defined(GTA_FIXES)
     // Fix from SilentPatch (MIT, by Silent): the visited squares are a 10x10 grid of 600-unit squares from -3000 to
     // 3000, and PC takes a position's square as (UInt8)((x + 3000) / 600) with no bounds test, so from x or y 3000 on
     // (index 10) or below -3600 (a negative index cast to a byte: 255 and down) it reads outside the grid, and
@@ -79,12 +78,6 @@ bool8 CTheZones::GetCurrentZoneLockedOrUnlocked(float x, float y)
     if (ZonesVisited[(int32)column][ZONES_VISITED_GRID_SIZE - 1 - (int32)row])
         return true;
     return false;
-#else
-    if (ZonesVisited[(UInt8)((x + 3000.0f) / ZONES_VISITED_CELL_SIZE)]
-                    [ZONES_VISITED_GRID_SIZE - 1 - (UInt8)((y + 3000.0f) / ZONES_VISITED_CELL_SIZE)])
-        return true;
-    return false;
-#endif
 }
 
 void CTheZones::AssignZoneInfoForThisZone(UInt16 NewZoneIndex)

@@ -8,6 +8,10 @@
 class CAESound;
 class CVector;
 
+// gfExplosionFrequencyVariations' pitches, which each new explosion takes in turn. Real name unknown: Android has the
+// literal
+#define AE_EXPLOSION_NUM_FREQUENCY_VARIATIONS 3  // real name unknown
+
 class CAEExplosionAudioEntity : public CAEAudioEntity
 {
     Int8 m_nLastExplosionFrequencyIndex;

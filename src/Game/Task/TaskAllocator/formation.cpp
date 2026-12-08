@@ -23,6 +23,10 @@ CPedList CFormation::m_Peds;
 Int32 CFormation::m_aPedLinkToDestinations[FORMATION_MAX_PEDS];
 Int32 CFormation::m_aFinalPedLinkToDestinations[FORMATION_MAX_PEDS];
 
+// The numbers left bare in this file (#4452) are Android's literals too: the gather radius's `case`s (a group of 3 or
+// 4, each named by its FORMATION_GATHER_RADIUS_*), the far-away starts of the nearest-distance searches (10000000.0f,
+// 999999.9f), a box's corners by index (`(C + 2) & 3` the one opposite C) and the tuning floats
+
 void CPedList::Empty()
 {
     m_nMembers = 0;
@@ -601,8 +605,8 @@ void CFormation::FindCoverPointsBehindBox(CPointList *pPointList, CVector Target
                                           const CVector *pBoxOffset, const CVector *pBoxMin, const CVector *pBoxMax,
                                           float CutoffDist)
 {
-    CVector aCornerCoors[4];
-    float aCornerDist[4];
+    CVector aCornerCoors[FORMATION_BOX_NUM_CORNERS];
+    float aCornerDist[FORMATION_BOX_NUM_CORNERS];
     float NearestDist;
     Int32 NearestPoint;
     Int32 C;
@@ -614,14 +618,14 @@ void CFormation::FindCoverPointsBehindBox(CPointList *pPointList, CVector Target
         aCornerCoors[2] = *pMat * CVector(pBoxMax->x, pBoxMax->y, 0.0f);
         aCornerCoors[3] = *pMat * CVector(pBoxMax->x, pBoxMin->y, 0.0f);
 
-        for (C = 0; C < 4; C++)
+        for (C = 0; C < FORMATION_BOX_NUM_CORNERS; C++)
         {
             aCornerDist[C] = (aCornerCoors[C] - Target).Magnitude2D();
         }
 
         NearestDist = aCornerDist[0];
         NearestPoint = 0;
-        for (C = 1; C < 4; C++)
+        for (C = 1; C < FORMATION_BOX_NUM_CORNERS; C++)
         {
             if (aCornerDist[C] < NearestDist)
             {
@@ -630,7 +634,7 @@ void CFormation::FindCoverPointsBehindBox(CPointList *pPointList, CVector Target
             }
         }
 
-        for (C = 0; C < 4; C++)
+        for (C = 0; C < FORMATION_BOX_NUM_CORNERS; C++)
         {
             if (C != NearestPoint && ((C + 2) & 3) != NearestPoint)
             {

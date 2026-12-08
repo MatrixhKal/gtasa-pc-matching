@@ -3,8 +3,8 @@
 The PC game on macOS (Apple Silicon and Intel), as a `.app`, next to the Linux port ([linux-port.md](linux-port.md),
 #4427) and the x64 build (#4421). Tracking issue: #4657. The same rules as the Linux port's apply (user, 2026-11-30):
 
-- **Compact and Normal stay byte for byte.** The port's code is behind its platform define, and `src/` changes only
-  through `GTA_PORT` forms (an `#if defined(GTA_PORT)` arm with the original text in the `#else`).
+- **The port's code is behind its platform define.** (Until the split of 2026-12-07, `src/` changed only through
+  `GTA_PORT` forms, with the original text in the `#else`; sa_modern's `src/` now has those forms without the switch.)
 - **PC's own code over thin platform layers**, PC's visuals and behaviour only (no Android visual changes).
 - **No game files** in the tree, in CI or in the `.app`: the player points it at their own copy of the PC game.
 
@@ -86,7 +86,6 @@ On a Mac with Xcode's command line tools and Homebrew:
 
 ```sh
 brew install cmake pkgconf sdl2 openal-soft ffmpeg libvorbis libogg shaderc spirv-cross
-python3 tools/fetch-deps.py   # or from the public toolchain zip: deps/rw36/RW36/Graphics/rwsdk, deps/eax40/include, deps/dx90bsdk/sdk/Include
 cmake -S port/linux -B build/macos -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build/macos -j8
 build/macos/gtasa-pc.app/Contents/MacOS/gtasa-pc --data "/path/to/GTA San Andreas"
@@ -122,7 +121,7 @@ there (a clone of the repo, the builds, a copy of the user's PC game files), wit
 Homebrew already had `sdl2` (sdl2-compat 2.32.10 on `sdl3` 3.4.22), `libvorbis` and `libogg`. Installed for the port:
 `cmake`, `ninja`, `pkgconf`, `openal-soft` (1.25.2, keg-only: CMake finds it) and `ffmpeg` (9.1; the Mac's
 `ffmpeg-full` is keg-only and pkg-config doesn't see it), and `spirv-cross` for the Metal backend's shaders (#4680).
-The SDK headers came from the public toolchain zip, as CI takes them. Xcode's `metal` compiler isn't installed
+(The SDK headers came from the toolchain zip then; since 2026-12-07 nothing does.) Xcode's `metal` compiler isn't installed
 (`xcodebuild -downloadComponent MetalToolchain` would fetch it): nothing needs it, as Metal compiles MSL source at run
 time.
 
@@ -311,9 +310,8 @@ These were run on the user's Mac (M4 Pro, macOS 27.2.1) without opening a window
 ## CI
 
 `.github/workflows/macos-port.yml` (#4664): on pull requests that touch `port/**`, `src/**`, `thirdparty/**` or the
-workflow, and by hand (`workflow_dispatch`). It was manual only while macOS waited (2026-12-01 to 2026-12-04). It's separate from `verify.yml`, whose `gates` stays the one required check. No secrets and no
-game files: the SDK headers (RenderWare, EAX 4.0, DirectX) come from the public toolchain zip, checked against
-`tools/deps-zip.sha256`.
+workflow, and by hand (`workflow_dispatch`). It was manual only while macOS waited (2026-12-01 to 2026-12-04). It's separate from `verify.yml`, whose `gates` stays the one required check. No secrets, no
+game files and no SDK: RenderWare's headers are `src/RenderWare/include`'s ([renderware-headers.md](renderware-headers.md)).
 
 - `build (arm64)` on `macos-15` (GitHub has retired `macos-14`: a job on it is refused as "not supported") and
   `build (x86_64)` on `macos-15-intel`: Homebrew's libraries, configure, build, the `.app`'s layout, load commands and
@@ -338,7 +336,7 @@ game files: the SDK headers (RenderWare, EAX 4.0, DirectX) come from the public 
   buffer completed, cleared texture reads 00ff00`, `ok`.
 - `universal`: the two joined, checked with `lipo` and `codesign`, started the same way, the x86_64 slice under
   Rosetta (the `macos-15` runner has it).
-- The first green run: https://github.com/Almamu/gtasa-pc-matching/actions/runs/46532031362 (arm64 in 2 min,
+- The first green run: https://github.com/Almamu/sa_modern/actions/runs/46532031362 (arm64 in 2 min,
   x86_64 in 5 min, universal 20 s). The `.app` has 6 libraries: SDL2 (sdl2-compat), SDL3, OpenAL Soft, libvorbis,
   libvorbisfile, libogg. FFmpeg comes in with the GL ES 2 renderer, as the movies draw with it.
 - The `.app`s are kept as the run's artifacts for 7 days.

@@ -27,6 +27,11 @@
 #define NUM_MIRROR_ATTRIBUTE_ZONES 72  // real name unknown
 // CMirrorAttributeZone::MirrorNormalX/Y/Z: the normal's components in hundredths, in an Int8 each. Real name unknown
 #define MIRROR_NORMAL_SCALE 100.0f  // real name unknown
+// CCullZones::Update looks the zones up every eighth frame, the camera's on one frame and the player's on another.
+// Real names unknown: Android has the literals
+#define CULLZONES_UPDATE_FRAME_MASK 7  // real name unknown
+#define CULLZONES_UPDATE_CAMERA_FRAME 2  // real name unknown
+#define CULLZONES_UPDATE_PLAYER_FRAME 6  // real name unknown
 
 class CZoneDef
 {

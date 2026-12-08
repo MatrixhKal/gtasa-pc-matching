@@ -19,6 +19,9 @@
 #endif
 #endif
 
+/* The numbers left in this file: cpuid's four registers (regs[0] to [3]) and the extended leaves' top bit
+   (0x80000000) (#4452) */
+
 /* cpuid's leaf into regs (eax, ebx, ecx, edx), returning whether the processor has that leaf: a standard leaf up to
    leaf 0's eax, an extended one (0x80000000 and up) up to 0x80000000's. regs are zeros where it doesn't. Every x86-64
    processor has cpuid; the original's EFLAGS.ID test is for the 486s that didn't */

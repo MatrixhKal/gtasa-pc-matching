@@ -24,6 +24,12 @@
 // unknown
 #define SKIDMARK_HEIGHT_ABOVE_GROUND 0.1f  // real name unknown
 #define SKIDMARK_V_PER_POINT 5.01f  // real name unknown
+// the vertex indices Render draws per point: two triangles between it and the next. Real name unknown: Android has
+// the literal
+#define SKIDMARK_INDICES_PER_POINT 6  // real name unknown
+// RegisterOne stops a skidmark being bloody once it has more points than this. Real name unknown: Android has the
+// literal
+#define SKIDMARK_BLOODY_POINTS 8  // real name unknown
 
 enum eSkidmarkType
 {

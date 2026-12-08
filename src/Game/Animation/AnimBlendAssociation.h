@@ -94,6 +94,9 @@ enum
 // UpdateTime's fade-out of an ABA_FLAG_ISFINISHAUTOREMOVE animation that has finished. Real name unknown: Android has
 // the literal
 #define ANIM_FINISHED_BLEND_OUT_DELTA 4.0f  // real name unknown
+// a blend delta (blend amount a second) that blends an animation fully in or out on the next update, for a switch with
+// no blend. Real name unknown: Android has the literal
+#define ANIM_INSTANT_BLEND_DELTA 1000.0f  // real name unknown
 // Each run of member functions is in libGTASA's DWARF declaration order, the order of the original's copies of the
 // inline bodies (cl 13 writes them out in definition order; the virtuals keep the vtable's order)
 class CAnimBlendAssociation

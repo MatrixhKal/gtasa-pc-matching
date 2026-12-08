@@ -48,9 +48,9 @@ class CAEAmbienceTrackManager
     tAmbienceSettings m_RequestedSettings;
     tAmbienceSettings m_ActiveSettings;
 public:
-    // FAKEMATCH (#4400): Reset()'s stores written out in place of the call. The call inlines Reset, which the unit
-    // defines later, so the constructor waits a round; the original writes it first in AEAmbienceTrackManager.obj
-    // (4d6c70), ahead of the destructor and Reset. Same bytes.
+    // Reset()'s stores written out for Android's `Reset();` (readable, untagged: CONTRIBUTING 2026-11-24; was #4400).
+    // The call inlines Reset, which the unit defines later, so the constructor waits a round; the original writes it
+    // first in AEAmbienceTrackManager.obj (4d6c70), ahead of the destructor and Reset. Same bytes.
     CAEAmbienceTrackManager()
     {
         m_nHardwareClientHandle = -1;
@@ -68,7 +68,6 @@ public:
     void Reset();
     Bool8 DoesAmbienceTrackOverrideRadio() { return m_bOverrideRadio; }
     void StopAmbienceTrack();
-    void ForceStop();  // the port's timeout in CAudioEngine's waits: report stopped at once
     Bool8 IsAmbienceTrackActive();
     Int8 GetAmbienceTrackStatus();
     Bool8 IsAmbienceRadioActive();

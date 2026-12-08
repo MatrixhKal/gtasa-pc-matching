@@ -36,23 +36,12 @@
 #include "../Core/player.h"
 
 #include "AEUserRadioTrackManager.h"
-#include "AEAudioUtility.h"
 
-// The port's guard for the audio engine's waits. They spin until the stream thread reports a new state, and a stream
-// that cannot open (a damaged or missing Ogg, or the stub decoder a build may use) leaves them waiting forever: with
-// real audio that froze the game at the intro cutscene, just before the airport. After this long the wait gives up,
-// logs it, and the game goes on without that track.
-static const unsigned AUDIO_WAIT_LIMIT_MS = 5000;
+// IsForeground, for Shutdown
+#include "../win/osw.h"
 
-static bool AudioWaitOver(unsigned startMs)
-{
-    return CAEAudioUtility::GetCurrentTimeInMilliseconds() - startMs > AUDIO_WAIT_LIMIT_MS;
-}
-
-static void ReportAudioWait(const char *what)
-{
-    fprintf(stderr, "gta_sa: audio: %s did not finish in %u ms, continuing\n", what, AUDIO_WAIT_LIMIT_MS);
-}
+// The numbers left bare in this file (#4452): the effects fader's 0.005f step a frame, and the menu volumes' 64
+// (Frontend.h's VOLUME_MAX, which this file doesn't include)
 
 CAudioEngine AudioEngine;
 
@@ -68,11 +57,11 @@ void CAudioEngine::Service()
     TrackPlayTime = AEAudioHardware.GetTrackPlayTime();
     AEAudioHardware.GetChannelPlayTimes(m_nAudioStreamClientHandle, NULL);
 
-    if (m_bPlayingMissionCompleteTrack && TrackPlayTime == -4)
+    if (m_bPlayingMissionCompleteTrack && TrackPlayTime == STREAM_STATUS_STARVED)
     {
         m_bStoppingMissionCompleteTrack = true;
     }
-    else if (m_bStoppingMissionCompleteTrack && TrackPlayTime == -6)
+    else if (m_bStoppingMissionCompleteTrack && TrackPlayTime == STREAM_STATUS_STOPPED)
     {
         m_bStoppingMissionCompleteTrack = false;
 
@@ -84,7 +73,13 @@ void CAudioEngine::Service()
     AEAmbienceTrackManager.Service(TrackPlayTime);
     AERadioTrackManager.Service(TrackPlayTime);
 
-    if (FindPlayerPed(0))
+    // A memory-safety fix of PC's own code (#4427, ubG; GTA_FIXES: the wiki's Fixes page): InitialisePostLoading
+    // calls Service before it makes m_pGlobalWeaponAudioEntity, so after a load PC calls ServiceAmbientGunFire on
+    // NULL. Mostly it reads no member there, but in LA's weather region, on a frame its ambient gunfire is due
+    // (EVERY_N_FRAMES(1024) on PC: a frame counter loaded as a multiple of 1024, or a new game's 0), it sets
+    // m_pGunFirePhysical's position through NULL, and in SF's fog or near LV's waterfall it starts a sound for a NULL
+    // entity. It's also undefined for every compiler. The gunfire waits for the entity, made a moment later
+    if (FindPlayerPed(0) && m_pGlobalWeaponAudioEntity)
         m_pGlobalWeaponAudioEntity->ServiceAmbientGunFire();
 
     m_CollisionAudioEntity.Service();
@@ -126,8 +121,6 @@ Bool8 CAudioEngine::IsLoadingTuneActive()
 
 void CAudioEngine::InitialisePostLoading()
 {
-    unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
-
     m_FrontendAudioEntity.AddAudioEvent(AUDIO_EVENT_FRONTEND_LOADING_TUNE_STOP, 0.0f, 1.0f);
     AudioEngine.Service();
 
@@ -150,11 +143,6 @@ void CAudioEngine::InitialisePostLoading()
              AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_APACHE_D, SND_BANK_SLOT_COP_HELI)))
     {
         AEAudioHardware.Service();
-        if (AudioWaitOver(started))
-        {
-            ReportAudioWait("sound banks loading");
-            break;
-        }
     }
 }
 
@@ -166,17 +154,10 @@ void CAudioEngine::Reset()
     {
         AERadioTrackManager.StopRadio(NULL, true);
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (IsRadioOn())
         {
             AERadioTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the radio");
-                AERadioTrackManager.ForceStop();
-                break;
-            }
         }
     }
     else if (IsAmbienceTrackActive())
@@ -188,17 +169,10 @@ void CAudioEngine::Reset()
     {
         AECutsceneTrackManager.StopCutsceneTrack();
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (AECutsceneTrackManager.IsCutsceneTrackActive())
         {
             AECutsceneTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the cutscene track");
-                AECutsceneTrackManager.ForceStop();
-                break;
-            }
         }
     }
 
@@ -263,7 +237,6 @@ void CAudioEngine::Restart()
 
 void CAudioEngine::Shutdown()
 {
-#if defined(GTA_FIXES)
     // A fix of PC's own bug (#4910): WinMain shuts the audio down at every exit, but it's initialised only at
     // GS_INIT_ONCE (CGame::InitialiseCoreDataAfterRW), after the logo and intro movies. A window closed during the
     // movies gets here with nothing initialised, and the frontend events below read m_pAudioEventVolumes, still NULL
@@ -271,11 +244,15 @@ void CAudioEngine::Shutdown()
     // and there's nothing to shut down
     if (!CAEAudioEntity::m_pAudioEventVolumes)
         return;
-#endif
     if (IsRadioOn())
         AERadioTrackManager.StopRadio(NULL, true);
+    // (fix) PC waited here for the ambience track to stop whatever the window's state, but the stream thread that
+    // stops it does nothing while the game is in the background (CAEStreamThread::MainLoop tests IsForeground). A game
+    // quit while another window had the focus (closed from a task bar, killed from a terminal, a session's end) in an
+    // interior or anywhere else with an ambience track spun here at full CPU for ever. In the background the track is
+    // only told to stop: Terminate, below, ends the stream thread either way
     else if (IsAmbienceTrackActive())
-        StopAmbienceTrack(true);
+        StopAmbienceTrack(IsForeground());
     else if (AECutsceneTrackManager.IsCutsceneTrackActive())
         AECutsceneTrackManager.StopCutsceneTrack();
 
@@ -493,17 +470,10 @@ void CAudioEngine::PreloadCutsceneTrack(Int16 TrackID, Bool8 bWaitForPreload)
         AERadioTrackManager.StopRadio(CAEVehicleAudioEntity::StaticGetPlayerVehicleAudioSettingsForRadio(), true);
         ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_RADIO_RETUNE_STOP, 0.0f, 1.0f);
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (IsRadioOn())
         {
             AERadioTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the radio before a cutscene");
-                AERadioTrackManager.ForceStop();
-                break;
-            }
         }
     }
     else if (IsAmbienceTrackActive())
@@ -515,17 +485,10 @@ void CAudioEngine::PreloadCutsceneTrack(Int16 TrackID, Bool8 bWaitForPreload)
         if (AECutsceneTrackManager.IsCutsceneTrackActive())
             AECutsceneTrackManager.StopCutsceneTrack();
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (AECutsceneTrackManager.IsCutsceneTrackActive())
         {
             AECutsceneTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the previous cutscene track");
-                AECutsceneTrackManager.ForceStop();
-                break;
-            }
         }
     }
 
@@ -543,17 +506,10 @@ void CAudioEngine::StopCutsceneTrack(Bool8 bWaitForFinish)
 
     if (bWaitForFinish)
     {
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (AECutsceneTrackManager.IsCutsceneTrackActive())
         {
             AECutsceneTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the cutscene track");
-                AECutsceneTrackManager.ForceStop();
-                break;
-            }
         }
 
         if (m_nActiveRadioStationBeforeCutscene >= 0)
@@ -596,17 +552,10 @@ void CAudioEngine::PreloadBeatTrack(Int16 BeatTrack)
         AERadioTrackManager.StopRadio(CAEVehicleAudioEntity::StaticGetPlayerVehicleAudioSettingsForRadio(), true);
         ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_RADIO_RETUNE_STOP, 0.0f, 1.0f);
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (IsRadioOn())
         {
             AERadioTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the radio before a cutscene");
-                AERadioTrackManager.ForceStop();
-                break;
-            }
         }
     }
     else if (IsAmbienceTrackActive())
@@ -618,17 +567,10 @@ void CAudioEngine::PreloadBeatTrack(Int16 BeatTrack)
         if (AECutsceneTrackManager.IsCutsceneTrackActive())
             AECutsceneTrackManager.StopCutsceneTrack();
 
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (AECutsceneTrackManager.IsCutsceneTrackActive())
         {
             AECutsceneTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the previous cutscene track");
-                AECutsceneTrackManager.ForceStop();
-                break;
-            }
         }
     }
 
@@ -681,17 +623,10 @@ void CAudioEngine::StopAmbienceTrack(Bool8 bWaitForFinish)
 
     if (bWaitForFinish)
     {
-        unsigned started = CAEAudioUtility::GetCurrentTimeInMilliseconds();
         while (IsAmbienceTrackActive())
         {
             AEAmbienceTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
             AEAudioHardware.Service();
-            if (AudioWaitOver(started))
-            {
-                ReportAudioWait("stopping the ambience track");
-                AEAmbienceTrackManager.ForceStop();
-                break;
-            }
         }
     }
 }

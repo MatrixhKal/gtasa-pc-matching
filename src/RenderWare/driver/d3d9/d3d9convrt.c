@@ -24,7 +24,7 @@ static const char rcsid[] = "@@@@(#)$Id: //RenderWare/RW36Active/rwsdk/driver/d3
    0xff is full alpha, 24, 16 and 8 the bytes of a 32-bit pixel. `/ 255` scales by a colour's alpha; L16's converter
    uses D3D9LUMINANCE's weights with one division by 25500 (its 100 times 255), then scales to 16 bits. Image
    and raster depths (4, 8, 16, 24, 32, and 64 and 128 bits a pixel) and the adapter's colour depth are counts, not
-   codes */
+   codes (#4452) */
 
 /* A palettised image's or raster's palette entries: 16 at a depth of 4, 256 at a depth of 8 */
 #define D3D9PAL4ENTRIES 16 /* real name unknown */

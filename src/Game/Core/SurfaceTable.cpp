@@ -17,6 +17,9 @@ SurfaceInfos_c::~SurfaceInfos_c()
 
 SurfaceInfos_c g_surfaceInfos;
 
+// The numbers left bare in this file (#4452) are Android's literals too: the loaders' line buffers (a surface name's
+// 256 and 64, the other columns' 32). Named since: the tyre grip's and wet multiplier's fixed point (SurfaceTable.h)
+
 void SurfaceInfos_c::Init()
 {
     LoadAdhesiveLimits();
@@ -117,8 +120,8 @@ void SurfaceInfos_c::LoadSurfaceInfos()
         else if (strcmp(adhesionGroup, "WET") == 0)
             m_surfaceInfos[surfaceId].adhesionGroup = ADHESION_GROUP_WET;
 
-        m_surfaceInfos[surfaceId].tyreGrip = typeGrip * 10.0f;
-        m_surfaceInfos[surfaceId].wetMult = wetMult * 100.0f;
+        m_surfaceInfos[surfaceId].tyreGrip = typeGrip * SURFACE_TYRE_GRIP_SCALE;
+        m_surfaceInfos[surfaceId].wetMult = wetMult * SURFACE_WET_MULT_SCALE;
 
         if (strcmp(skidmarkType, "DEFAULT") == 0)
             m_surfaceInfos[surfaceId].skidmarkType = SKIDMARKTYPE_DEFAULT;
@@ -586,12 +589,12 @@ int32 SurfaceInfos_c::GetAdhesionGroup(uint32 surfaceId)
 
 float SurfaceInfos_c::GetTyreGrip(uint32 surfaceId)
 {
-    return m_surfaceInfos[surfaceId].tyreGrip / 10.0f;
+    return m_surfaceInfos[surfaceId].tyreGrip / SURFACE_TYRE_GRIP_SCALE;
 }
 
 float SurfaceInfos_c::GetWetMultiplier(uint32 surfaceId)
 {
-    float wetMult = m_surfaceInfos[surfaceId].wetMult / 100.0f;
+    float wetMult = m_surfaceInfos[surfaceId].wetMult / SURFACE_WET_MULT_SCALE;
     return 1.0f + CWeather::WetRoads * wetMult;
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Vulkan renderer's SPIR-V for the clang-built Windows exe (#4724), compiled on the build's host.
+"""The Vulkan renderer's SPIR-V for the Windows exes (#4724), compiled on the build's host.
 
 usage: vkspirv.py [--out FILE]
        vkspirv.py --merge LOG [LOG ...]
@@ -29,12 +29,10 @@ vulkan/missing-shaders.txt, a log --merge reads.
 
 --check: whether every set in the logs is in the table's sets (NEUTRAL's flags aside); exits 1 naming the missing ones.
 
-modernrender.py calls table() for modern.py --link; without glslc or a host compiler the exe is linked without Vulkan.
+windowsrender.py calls table() for tools/windows.py; without glslc or a host compiler the exe is linked without Vulkan.
 
-On Windows (#4713) glslc is the Vulkan SDK's (the PATH's, or %VULKAN_SDK%\\Bin), and spirv-sources is built as the
-exe's own code is, by vc7_generator: LLVM's installer's clang for i686-pc-windows-msvc against deps/'s VC7 headers and
-LIBCMT, linked by its lld-link, so no Visual Studio is needed (a host clang++ would want its headers and libraries).
-GTASA_HOST_CXX=vc7 takes that way on any host (the program then runs under wine). A host without glslc can be given
+On Windows (#4713) glslc is the Vulkan SDK's (the PATH's, or %VULKAN_SDK%\\Bin), and spirv-sources is built by MSVC's cl
+(msvc_generator, in tools/windows.py's Developer Command Prompt environment). A host without glslc can be given
 the table another host made (vkspirv.py --out FILE there) in $GTASA_VULKAN_SPIRV_TABLE: it's taken once every shader
 of this tree is in it (spirv-sources' keys), else refused as another revision's.
 """
@@ -177,11 +175,11 @@ def find_glslc():
 def host_compilers():
     """The host's C++ compiler command lines to try, in order: $GTASA_HOST_CXX; clang++ linking with lld and its own
     C++ runtime inside the program (the devenv's unprefixed ld was mingw's binutils until #4478, which a host link
-    couldn't use); then clang++, c++ and g++ as they are. On Windows, VC7 (vc7_generator) comes before
+    couldn't use); then clang++, c++ and g++ as they are. On Windows, MSVC's cl (msvc_generator) comes before
     those."""
     given = os.environ.get("GTASA_HOST_CXX")
     if given:
-        return [] if given == VC7_HOST else [[given]]
+        return [[given]]
     out = []
     clang = shutil.which("clang++")
     lld = shutil.which("ld.lld")
@@ -196,56 +194,22 @@ def host_compilers():
     return out
 
 
-# $GTASA_HOST_CXX's value for vc7_generator alone, on any host (elsewhere than Windows the program runs under wine)
-VC7_HOST = "vc7"
-
-
-def vc7_generator(gl_include, exe, clang=None):
-    """spirv-sources built as the exe's own code is (#4713): clang for i686-pc-windows-msvc against deps/'s VC7 headers
-    (with modern.py's fixed copies) and LIBCMT, linked by lld-link. On Windows it needs only LLVM's installer, where a
-    host clang++ would want Visual Studio's headers and libraries. Gives the exe, or None with no clang or lld-link."""
-    import modern
-    import vc7
-    clang = clang or os.environ.get("GTASA_CLANG") or vc7.llvm_tool("clang")
-    clang = clang and modern.real_clang(clang)
-    linker = os.environ.get("GTASA_LLD_LINK") or vc7.llvm_tool("lld-link", clang)
-    if not clang or not linker:
+def msvc_generator(gl_include, exe):
+    """spirv-sources built by MSVC's cl, on Windows in a Developer Command Prompt (cl on the PATH, as tools/windows.py
+    runs it): gives the exe, or None without cl or when it doesn't build."""
+    cl = shutil.which("cl")
+    if os.name != "nt" or not cl:
         return None
     folder = os.path.dirname(exe)
-    fixed = os.path.join(folder, "include")
-    modern.fixed_headers(fixed)
-    flags = [clang, "--target=i686-pc-windows-msvc", "-fms-extensions", "-fms-compatibility",
-             f"-fms-compatibility-version={modern.MSVC_VERSION}", "-nostdlibinc", *modern.CPP_FLAGS, "-O1", "-w",
-             f"-I{RENDERER}", "-include", os.path.join(ROOT, "port", "windows", "renderer", "win32_compat.h")]
-    if not vc7.WINDOWS:
-        # header names without case, as modern.py gives them
-        overlay = os.path.join(folder, "headers.yaml")
-        with open(overlay, "w") as f:
-            json.dump({"version": 0, "case-sensitive": "false", "roots": [
-                {"type": "directory", "name": path, "contents": [
-                    {"type": "file", "name": name, "external-contents": os.path.join(path, name)}
-                    for name in sorted(os.listdir(path)) if os.path.isfile(os.path.join(path, name))]}
-                for path in [fixed] + vc7.SYSTEM_INCLUDES[:2]]}, f)
-        flags += ["-ivfsoverlay", overlay]
-    for path in ([gl_include] if gl_include else []) + [fixed] + vc7.SYSTEM_INCLUDES[:2]:
-        flags += ["-isystem", path]
-    objects = []
-    for unit in GENERATOR_UNITS:
-        target = os.path.join(folder, "vc7-" + os.path.splitext(os.path.basename(unit))[0] + ".obj")
-        if subprocess.run(flags + ["-c", "-o", target, unit], capture_output=True).returncode:
-            return None
-        objects.append(target)
-    libraries = [os.path.join(vc7.VC7, "LIB", name) for name in ("LIBCMT.LIB", "LIBCPMT.LIB", "OLDNAMES.LIB",
-                                                                 "KERNEL32.LIB")]
-    linked = subprocess.run([linker, "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/SAFESEH:NO", "/NODEFAULTLIB",
-                             f"/OUT:{exe}", *objects, *libraries], capture_output=True)
-    return exe if linked.returncode == 0 else None
+    command = [cl, "/nologo", "/EHsc", "/O1", "/w", f"/I{RENDERER}",
+               "/FI" + os.path.join(ROOT, "port", "windows", "renderer", "win32_compat.h")]
+    command += [f"/I{gl_include}"] if gl_include else []
+    command += GENERATOR_UNITS + [f"/Fe{exe}", f"/Fo{folder}{os.sep}"]
+    return exe if subprocess.run(command, capture_output=True).returncode == 0 else None
 
 
 def host_command(exe):
-    """How to run a program generator() built: itself, or a Windows one (vc7_generator's) under wine elsewhere."""
-    if exe.endswith(".exe") and os.name != "nt":
-        return ["wine", exe]
+    """How to run a program generator() built."""
     return [exe]
 
 
@@ -256,7 +220,7 @@ def run(command, what):
     return result.stdout
 
 
-def generator(gl_include, folder, clang=None):
+def generator(gl_include, folder):
     """spirv-sources, built for the host (again only when its sources changed), or None with no host compiler that
     builds it."""
     digest = hashlib.sha256()
@@ -264,8 +228,7 @@ def generator(gl_include, folder, clang=None):
     for path in GENERATOR_UNITS + headers:
         with open(path, "rb") as f:
             digest.update(f.read())
-    vc7_host = os.name == "nt" or os.environ.get("GTASA_HOST_CXX") == VC7_HOST
-    exe = os.path.join(folder, "spirv-sources" + (".exe" if vc7_host else ""))
+    exe = os.path.join(folder, "spirv-sources" + (".exe" if os.name == "nt" else ""))
     stamp = exe + ".sha256"
     if os.path.isfile(exe) and os.path.isfile(stamp) and open(stamp).read() == digest.hexdigest():
         return exe
@@ -278,7 +241,7 @@ def generator(gl_include, folder, clang=None):
             return True
         return False
 
-    if vc7_host and vc7_generator(gl_include, exe, clang) and runs():
+    if msvc_generator(gl_include, exe) and runs():
         return exe
     flags = ["-std=c++14", "-O1", "-w", f"-I{RENDERER}"] + ([f"-I{gl_include}"] if gl_include else [])
     for compiler in host_compilers():
@@ -464,10 +427,10 @@ def given_table(path, out, sources, quiet):
     return out, summary
 
 
-def table(out=None, gl_include=None, quiet=False, clang=None):
+def table(out=None, gl_include=None, quiet=False):
     """Writes the table (out, else build/vkspirv/vk_spirv_table.cpp): (its path, a line saying what's in it), or
     (None, why there's none) when the host has no glslc or C++ compiler. Without glslc, $GTASA_VULKAN_SPIRV_TABLE
-    names a table made elsewhere (given_table). clang: modern.py's, for the host program on Windows."""
+    names a table made elsewhere (given_table)."""
     glslc = find_glslc()
     precompiled = os.environ.get("GTASA_VULKAN_SPIRV_TABLE")
     if not glslc and not precompiled:
@@ -477,7 +440,7 @@ def table(out=None, gl_include=None, quiet=False, clang=None):
         return None, f"$GTASA_VULKAN_SPIRV_TABLE ({precompiled}) isn't a file"
     os.makedirs(OUTPUT, exist_ok=True)
     out = out or os.path.join(OUTPUT, "vk_spirv_table.cpp")
-    exe = generator(gl_include, OUTPUT, clang)
+    exe = generator(gl_include, OUTPUT)
     if not exe:
         if not glslc:
             return given_table(precompiled, out, None, quiet)

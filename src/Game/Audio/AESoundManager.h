@@ -70,6 +70,9 @@ public:
     Bool16 m_bRequestedStopped;
     float m_fHeadroom;
     Int16 m_nLength;
+    // the play time's fraction of a millisecond, in 1/65536 (UpdatePlayTime, #4956): in the tail padding, so the
+    // structure's size is PC's
+    UInt16 m_nPlayTimeFraction;
     CAESound() { m_pPhysicalEntity = NULL; }
     CAESound(Int16, Int16, CAEAudioEntity *, CVector, float, float, float, float, UInt8, UInt16, float);
     CAESound(CAESound &);
@@ -180,8 +183,8 @@ class CAESoundManager
     CAEPhysicallyPlayingSound *m_PhysicallyPlayingSoundList;
     Int16 *m_ChannelPosition;
     tSoundReference *m_PrioritisedSoundList;
-    Int16 m_VirtualChannelSoundLengths[300];
-    Int16 m_VirtualChannelSoundLoopStartTimes[300];
+    Int16 m_VirtualChannelSoundLengths[MAX_VIRTUAL_SOUNDS];
+    Int16 m_VirtualChannelSoundLoopStartTimes[MAX_VIRTUAL_SOUNDS];
     UInt32 m_TimeLastCalled;
     Bool8 m_GamePausedLastFrame;
     Bool8 m_bManualPause;

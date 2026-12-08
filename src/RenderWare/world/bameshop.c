@@ -132,12 +132,19 @@ struct _rpTriStripEdge
 #define TRISTRIPTAKENINDEX 0xFFFF  /* real name unknown */
 #define TRISTRIPMESHFILL 0xCD  /* real name unknown */
 
-/* The bare numbers left are a triangle's: its 3 vertices, indices and edges (`% 3`, `numIndices / 3`, `* 3`), and
-   RpTriStripMeshQuick's 6 directions, each edge both ways (j < 3 the first vertex, else the second), with its adjList
-   by neighbour count as the bins are; TriStripMeshGenerate's vertex tags are a bitset of 32-bit words (`>> 5`, `& 31`,
-   `+ 31) / 8` bytes); joining strips reserves 6 more indices a strip for the stitching; the free lists' sizes are
-   tuning (a tenth of the triangles plus 5, blocks of 4); RpTriStripDefaultCost's 40000 base and 10000 a fan are its
-   weights, and the tunneller's 0.001f its quality's base (minCoeff = 0.001 to the quality) */
+/* RpTriStripDefaultCost's weights: a strip's base cost and what each fan in it adds (#4452) */
+#define TRISTRIPCOSTBASE 40000  /* real name unknown */
+#define TRISTRIPCOSTFAN 10000  /* real name unknown */
+
+/* TriStripJoin's room for the stitching, a strip: the repeated vertices it writes between two strips (#4452) */
+#define TRISTRIPJOINEXTRA 6  /* real name unknown */
+
+/* The bare numbers left (#4452) are a triangle's: its 3 vertices, indices and edges (`% 3`, `numIndices / 3`, `* 3`),
+   the three trial offsets (cases 0-2), and RpTriStripMeshQuick's 6 directions, each edge both ways (j < 3 the first
+   vertex, else the second), with its adjList by neighbour count as the bins are (TRISTRIPNUMBINS); the bins' and
+   adjList's heads are cleared one subscript a line; TriStripMeshGenerate's vertex tags are a bitset of 32-bit words
+   (`>> 5`, `& 31`, `+ 31) / 8` bytes); the free lists' sizes are tuning (a tenth of the triangles plus 5, blocks of 4);
+   and the tunneller's 0.001f is its quality's base (minCoeff = 0.001 to the quality) */
 
 /* The drafts are compiled in the matching build too, though not linked: the static helpers here are only kept, out of
  * line as in the original, while their callers are compiled. All are static, as in Android and in the SDK's
@@ -297,14 +304,17 @@ static RpMesh *SortPolygonsInTriListMesh(RpMesh *mesh, RpMeshHeader *meshHeader,
                 {
                     RxVertexIndex *testInds = &oldIndices[inIndex * 3];
 
+                    /* A fix of PC's own shifts (#4427, ubF; GTA_FIXES: the wiki's Fixes page): `1 << 31`, for the
+                     * 32nd vertex of each word, overflows a signed int, which is undefined in C. The tags are bits of
+                     * an RwUInt32, so the shifts are unsigned; cl's shl gives the same bits */
                     if ((testInds[0] & testInds[1] & testInds[2]) != TRISTRIPTAKENINDEX &&
-                        !(vertexTagBuffer[testInds[0] >> 5] & (1 << (testInds[0] & 31))) &&
-                        !(vertexTagBuffer[testInds[1] >> 5] & (1 << (testInds[1] & 31))) &&
-                        !(vertexTagBuffer[testInds[2] >> 5] & (1 << (testInds[2] & 31))))
+                        !(vertexTagBuffer[testInds[0] >> 5] & (1U << (testInds[0] & 31))) &&
+                        !(vertexTagBuffer[testInds[1] >> 5] & (1U << (testInds[1] & 31))) &&
+                        !(vertexTagBuffer[testInds[2] >> 5] & (1U << (testInds[2] & 31))))
                     {
-                        vertexTagBuffer[testInds[0] >> 5] |= 1 << (testInds[0] & 31);
-                        vertexTagBuffer[testInds[1] >> 5] |= 1 << (testInds[1] & 31);
-                        vertexTagBuffer[testInds[2] >> 5] |= 1 << (testInds[2] & 31);
+                        vertexTagBuffer[testInds[0] >> 5] |= 1U << (testInds[0] & 31);
+                        vertexTagBuffer[testInds[1] >> 5] |= 1U << (testInds[1] & 31);
+                        vertexTagBuffer[testInds[2] >> 5] |= 1U << (testInds[2] & 31);
 
                         *indices++ = testInds[0];
                         *indices++ = testInds[1];
@@ -1109,7 +1119,7 @@ static RwBool TriStripStripTris(RpBuildMeshTriangle *triList, RwUInt32 numTris, 
         }
         else
         {
-            currentAttempt = 3;
+            currentAttempt = TRISTRIPNUMTRIALS - 1;
         }
         if (binListArray[0].head)
         {
@@ -1350,7 +1360,7 @@ static RwBool TriStripJoin(TriStripList *stripList, RwBool maintainWinding)
     newStrip->stripSize = 0;
     for (stripPtr = stripList->head; stripPtr; stripPtr = stripPtr->next)
     {
-        newStrip->stripSize += stripPtr->stripLen + 6;
+        newStrip->stripSize += stripPtr->stripLen + TRISTRIPJOINEXTRA;
     }
     newStrip->strip = (RwUInt16 *)RwMalloc(newStrip->stripSize * sizeof(RwUInt32), rwMEMHINTDUR_EVENT | rwID_MESHMODULE);
 
@@ -2681,7 +2691,7 @@ static RwBool TriStripStripTrisExhaustive(RpBuildMeshTriangle *triList, RwUInt32
 
             bestTri = NULL;
             bestLength = RwInt32MINVAL;
-            for (i = 1; i < 4; i++)
+            for (i = 1; i < TRISTRIPNUMBINS; i++)
             {
                 TriBinEntry *entry = binListArray[i].head;
 
@@ -2767,16 +2777,16 @@ static RwBool TriStripStripTrisExhaustive(RpBuildMeshTriangle *triList, RwUInt32
             buildStrip->strip[2] = source->vertIndex[(2 + offset) % 3];
             buildStrip->stripLen = 3;
 
-            TriStripMarkTriUsed(bestTri, binListArray, 4);
+            TriStripMarkTriUsed(bestTri, binListArray, TRISTRIPNUMTRIALS);
             trisUsed = startTrisUsed + 1;
-            trisUsed += TriStripFollow(buildStrip, nextEdge, binListArray, triList, 4);
+            trisUsed += TriStripFollow(buildStrip, nextEdge, binListArray, triList, TRISTRIPNUMTRIALS);
 
             if (EDGEAVAIL(firstEdge))
             {
                 revBuildStrip->strip[0] = buildStrip->strip[1];
                 revBuildStrip->strip[1] = buildStrip->strip[0];
                 revBuildStrip->stripLen = 2;
-                trisUsed += TriStripFollow(revBuildStrip, firstEdge, binListArray, triList, 4);
+                trisUsed += TriStripFollow(revBuildStrip, firstEdge, binListArray, triList, TRISTRIPNUMTRIALS);
 
                 if (revBuildStrip->stripLen & 1)
                 {
@@ -3016,7 +3026,7 @@ RwUInt32 RpTriStripDefaultCost(RpTriStripPolygon *startPolygon, RwUInt32 testFra
     RpTriStripPolygon *polygon, *next, *next2, *next3;
     RwUInt32 beforeFan, afterFan;
 
-    cost = 40000;
+    cost = TRISTRIPCOSTBASE;
     beforeFan = 1;
     afterFan = 0;
 
@@ -3048,7 +3058,7 @@ RwUInt32 RpTriStripDefaultCost(RpTriStripPolygon *startPolygon, RwUInt32 testFra
         next3->testFrame = testFrame;
         if (_rpTriStripPolygonSharedVertex4(polygon, next, next2, next3))
         {
-            cost += 10000;
+            cost += TRISTRIPCOSTFAN;
             afterFan = 1;
         }
         else if (afterFan)
@@ -3152,7 +3162,7 @@ RpTriStripMesh *RpTriStripMeshTunnel(RpTriStripMesh *mesh, void *data)
 RpTriStripMesh *RpTriStripMeshQuick(RpTriStripMesh *mesh, void *data)
 {
     RwLLLink *end, *curr;
-    RwLinkList adjList[4];
+    RwLinkList adjList[TRISTRIPNUMBINS];
     RwUInt32 i, j;
     RpTriStripPolygon *polygon;
     RwUInt32 bestLength, bestDir;
@@ -3189,7 +3199,7 @@ RpTriStripMesh *RpTriStripMeshQuick(RpTriStripMesh *mesh, void *data)
     testFrame = 0;
 
     i = 0;
-    while (i < 4)
+    while (i < TRISTRIPNUMBINS)
     {
         curr = rwLinkListGetFirstLLLink(&adjList[i]);
         end = rwLinkListGetTerminator(&adjList[i]);

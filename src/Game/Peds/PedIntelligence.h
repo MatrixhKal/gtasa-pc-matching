@@ -84,6 +84,10 @@ public:
 // the entries CInterestingEvents keeps (m_Events). Real name unknown: Android has the literal
 #define NUM_INTERESTING_EVENTS 8  // real name unknown
 
+// CAttractorScanner::GetClosestAttractorOfType and CPedIntelligence::LookAtInterestingEntities: the most entities one
+// CWorld::FindObjectsInRange call returns into their arrays. Real name unknown: Android has the literal
+#define PED_AI_MAX_NEAR_ENTITIES 1024  // real name unknown
+
 class CAttractorScanner
 {
     friend class CPedIntelligence;
@@ -91,6 +95,8 @@ class CAttractorScanner
     CTaskTimer m_timer;  // 0x04
     C2dEffect *m_pPreviousEffect;  // 0x10
     CEntity *m_pPreviousEntity;  // 0x14
+    // [10] is 2DEffect.h's MAX_NUM_QUEUE_TYPES, one per attractor type (#4452; this header doesn't include it, and
+    // Clear loops to it)
     CEntity *m_entities[10];  // 0x18
     C2dEffect *m_effects[10];  // 0x40
     float m_minDistanceSquared[10];  // 0x68
@@ -250,7 +256,7 @@ public:
 
 class CVehicleThreats
 {
-    int m_threats[4];
+    int m_threats[4];  // the four threats it keeps, Android's literal (#4452)
 public:
     CVehicleThreats();
     ~CVehicleThreats() {}
@@ -367,6 +373,13 @@ public:
     void ScanForEvents(CPed &ped);
     static uint32 m_sDeadPedWalkingTimer;
 };
+
+// CPedStuckChecker::TestPedStuck: the heights it gives the probes either side of a stuck ped (fZ1, fZ2) when they find
+// no ground or the way there is blocked, both above STUCK_NO_GROUND_MIN_Z, with fZ2's above fZ1's. Real names unknown:
+// Android has the literals
+#define STUCK_NO_GROUND_MIN_Z 5000.0f  // real name unknown
+#define STUCK_NO_GROUND_Z1 5001.0f  // real name unknown
+#define STUCK_NO_GROUND_Z2 5002.0f  // real name unknown
 
 class CPedStuckChecker
 {
@@ -496,7 +509,13 @@ public:
         MAX_NUM_CHOICES = 6
     };
 private:
-    CTaskTypes::eTaskType m_tasks[MAX_NUM_CHOICES];  // 0x00
+    // the choices' task types (CTaskTypes::eTaskType), -1 for an empty choice. PC declares them as eTaskType; ints
+    // here, as the enum can't hold every value they take: SetDefault's and the decision files' -1 (MSVC's enums are
+    // ints, but clang and GCC give this enum, with no negative value, an unsigned type of range 0-2047), and the
+    // decision files' 7930784 (R_Tough.ped and R_Weak.ped, event 16's sixth choice, which no event source picks). A
+    // value outside an enum's range is undefined (UBSan's report on every start), and clang's -fstrict-enums made
+    // Add's empty-choice test always fail. Same size and values as PC's
+    int m_tasks[MAX_NUM_CHOICES];  // 0x00
     uint8 m_probs[MAX_NUM_CHOICES][4];  // 0x18: per event source (CEventSource's EVENT_SOURCE_*)
     bool m_bools[MAX_NUM_CHOICES][2];  // 0x30: whether the response applies on foot, in a vehicle
 public:
@@ -507,6 +526,8 @@ public:
         From(src);
         return *this;
     }
+    // the [4]s are the event sources (EventSources.h's EVENT_SOURCE_*, not included here), [2] on foot and in a vehicle,
+    // and [6] the facial expressions' chances, as Android writes them (#4452)
     void Set(int *pTasks, float (*probs)[4], int (*bools)[2], float (*facialProbs)[6]);
     void Add(const int iTaskType, float *pProbs, int *pBools);
     void SetDefault();
@@ -614,6 +635,7 @@ public:
     static UInt16 ScriptReferenceIndex[MAX_NUM_DECISION_MAKER_TYPES];
     static uint8 m_types[MAX_NUM_DECISION_MAKER_TYPES];
 private:
+    // [96] is EventTypes.h's MAX_NUM_EVENT_TYPES, one per event type from PedEvent.txt (#4452; not included here)
     int m_eventIndices[96];  // 0xc034
     CDecisionMaker m_defaultRandomPedDecisionMaker;  // 0xc1b4
     CDecisionMaker m_defaultMissionPedDecisionMaker;  // 0xcb50

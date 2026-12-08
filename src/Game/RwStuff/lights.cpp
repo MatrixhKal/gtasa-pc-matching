@@ -145,7 +145,9 @@ void WorldReplaceScorchedLightsWithNormal(RpWorld *world)
     RpLightSetFlags(pDirect, rpLIGHTLIGHTATOMICS);
 }
 
-float LightStrengths[6];
+// The numbers left bare in this file (#4452), Android's literals too: the flashing colours' 256 ms bit of the clock,
+// their and the bright markers' light levels (0.75f, 0.9f, 0.65f, 0.6f), and the road group colours' channels over 255
+float LightStrengths[NUM_EXTRA_DIRECTIONALS];
 
 void AddAnExtraDirectionalLight(RpWorld *world, float DirX, float DirY, float DirZ, float R, float G, float B)
 {
@@ -162,9 +164,9 @@ void AddAnExtraDirectionalLight(RpWorld *world, float DirX, float DirY, float Di
 
     SlotToBeAdded = -1;
 
-    NumExtraDirectionalsWeCanHave = 4;
+    NumExtraDirectionalsWeCanHave = NUM_EXTRA_DIRECTIONALS_MAIN_MAP;
     if (CGame::currArea != AREA_MAIN_MAP)
-        NumExtraDirectionalsWeCanHave = 6;
+        NumExtraDirectionalsWeCanHave = NUM_EXTRA_DIRECTIONALS;
 
     if (NumExtraDirLightsInWorld < NumExtraDirectionalsWeCanHave)
     {
@@ -213,7 +215,7 @@ void RemoveExtraDirectionalLights(RpWorld *world)
 {
     Int32 C;
 
-    for (C = 0; C < 6; C++)
+    for (C = 0; C < NUM_EXTRA_DIRECTIONALS; C++)
         RpLightSetFlags(pExtraDirectionals[C], 0);
 
     NumExtraDirLightsInWorld = 0;
@@ -302,15 +304,15 @@ void ActivateDirectional()
     RpLightSetFlags(pDirect, rpLIGHTLIGHTATOMICS);
 }
 
-UInt8 IndicateR[7] = {0, 255, 0, 0, 255, 255, 0};
-UInt8 IndicateG[7] = {0, 0, 255, 0, 255, 0, 255};
-UInt8 IndicateB[7] = {0, 0, 0, 255, 0, 255, 255};
+UInt8 IndicateR[NUM_ROAD_GROUP_COLOURS] = {0, 255, 0, 0, 255, 255, 0};
+UInt8 IndicateG[NUM_ROAD_GROUP_COLOURS] = {0, 0, 255, 0, 255, 0, 255};
+UInt8 IndicateB[NUM_ROAD_GROUP_COLOURS] = {0, 0, 0, 255, 0, 255, 255};
 
 void SetAmbientColoursToIndicateRoadGroup(Int32 Number)
 {
-    AmbientLightColour.red = IndicateR[Number % 7] / 255.0f;
-    AmbientLightColour.green = IndicateG[Number % 7] / 255.0f;
-    AmbientLightColour.blue = IndicateB[Number % 7] / 255.0f;
+    AmbientLightColour.red = IndicateR[Number % NUM_ROAD_GROUP_COLOURS] / 255.0f;
+    AmbientLightColour.green = IndicateG[Number % NUM_ROAD_GROUP_COLOURS] / 255.0f;
+    AmbientLightColour.blue = IndicateB[Number % NUM_ROAD_GROUP_COLOURS] / 255.0f;
 
     RpLightSetColor(pAmbient, &AmbientLightColour);
 }

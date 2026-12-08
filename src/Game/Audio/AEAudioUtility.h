@@ -13,6 +13,10 @@ extern uint64 StartTimeInMilliseconds;
 
 // m_sfLogLookup's rows: ratios from 0 up to 10 and their logarithms. Real name unknown: Android has the literal
 #define AE_LOG_LOOKUP_SIZE 50  // real name unknown
+// GetBankAndSoundFromScriptSlotAudioEvent: the script audio events from 2000 on are single sounds, 200 to a script
+// bank from SND_BANK_SCRIPT_SCANNER_AREAS on. Real names unknown: Android has the literals
+#define AE_SCRIPT_SOUND_EVENTS_START 2000  // real name unknown
+#define AE_SCRIPT_SOUND_EVENTS_PER_BANK 200  // real name unknown
 
 class CAEAudioUtility
 {

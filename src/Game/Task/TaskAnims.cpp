@@ -21,6 +21,9 @@
 #include <string.h>
 #include "../Core/ModelIds.h"
 
+// The numbers left bare in this file (#4452), Android's literals too: the blend deltas (4 and 8; the stand still's 8),
+// and MakeAbortable's test of a blend delta over 100.0f
+
 int32 CTaskComplexPlayHandSignalAnim::ms_animBlock = -1;
 
 CTaskSimpleAnim::CTaskSimpleAnim(bool bHoldLastFrame)
@@ -54,7 +57,7 @@ bool CTaskSimpleAnim::MakeAbortable(CPed *pPed, const int iPriority, const CEven
 
     if (iPriority == ABORT_PRIORITY_IMMEDIATE)
     {
-        fBlendOutDelta = -1000.0f;
+        fBlendOutDelta = -ANIM_INSTANT_BLEND_DELTA;
         m_bHoldLastFrame = false;
     }
     else if (m_bDontInterrupt && pEvent && pEvent->GetEventType() != CEventTypes::EVENT_SCRIPT_COMMAND)

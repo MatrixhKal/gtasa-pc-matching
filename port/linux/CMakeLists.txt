@@ -66,11 +66,12 @@ endif()
 message(STATUS "Linux port: ${GTASA_PORT_ARCH}")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# RenderWare 3.6's public headers (rwcore.h, rpworld.h ...): the SDK's, as the matching build uses. They're the
-# d3d9 ones until the port has its GL platform's (docs/linux-port.md#renderer)
-set(GTASA_RW_INCLUDE "${ROOT}/deps/rw36/RW36/Graphics/rwsdk/include/d3d9" CACHE PATH "RenderWare 3.6 SDK headers")
+# RenderWare 3.6's public headers (rwcore.h, rpworld.h ...): sa_modern's own (src/RenderWare/include,
+# docs/renderware-headers.md), the d3d9 platform's as the Windows builds read them; the port's renderer sits on them
+# through renderer/rwmbr_pc.h
+set(GTASA_RW_INCLUDE "${ROOT}/src/RenderWare/include" CACHE PATH "RenderWare 3.6's public headers")
 if(NOT EXISTS "${GTASA_RW_INCLUDE}/rwcore.h")
-  message(FATAL_ERROR "No rwcore.h in GTASA_RW_INCLUDE (${GTASA_RW_INCLUDE}): fetch deps/ (tools/fetch-deps.py) or set it")
+  message(FATAL_ERROR "No rwcore.h in GTASA_RW_INCLUDE (${GTASA_RW_INCLUDE})")
 endif()
 
 # macOS: Homebrew's OpenAL Soft is keg-only (macOS has its own, older OpenAL framework), so its pkg-config folder is
@@ -161,14 +162,34 @@ endforeach()
 
 set(PORT_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_library(gtasa_port_flags INTERFACE)
-# PLATFORM_LINUX: the OS-specific code; GTA_PORT: the portable, architecture-dependent forms #4421 puts under it
-# (pointer-wide ids, the pools' slot checks), so a later x86-64 build needs no other switch
-target_compile_definitions(gtasa_port_flags INTERFACE PLATFORM_LINUX GTA_PORT NONMATCHING NOASM)
-# GTA_FIXES: the fixes of PC's own bugs (docs/decompiling.md, "Fixes (GTA_FIXES)"), on by default in the ports;
-# -DGTASA_FIXES=OFF builds PC's behaviour, bugs included
-option(GTASA_FIXES "Define GTA_FIXES: the fixes of PC's own bugs" ON)
-if(GTASA_FIXES)
-  target_compile_definitions(gtasa_port_flags INTERFACE GTA_FIXES)
+# PLATFORM_LINUX: the OS-specific code. The fixes of PC's own bugs and the ports' changes are always built (sa_modern
+# has no GTA_FIXES or GTA_PORT switch any more: src/ holds only those forms)
+target_compile_definitions(gtasa_port_flags INTERFACE PLATFORM_LINUX NOASM)
+# GTASA_PORT_SANITIZE: clang's or gcc's AddressSanitizer and UndefinedBehaviorSanitizer on everything the port compiles,
+# for a test build in a folder of its own (docs/linux-port.md#sanitizers); off by default. Errors are reported and the
+# run goes on (ASAN_OPTIONS=halt_on_error=0); -fno-sanitize=return, as PC's vorbisCloseCB ends without a return
+# (-fno-strict-return above), which that check can't go on from
+option(GTASA_PORT_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (a test build)" OFF)
+if(GTASA_PORT_SANITIZE)
+  set(GTASA_SANITIZE_OPTIONS -fsanitize=address,undefined -fno-sanitize=return -fsanitize-recover=address)
+  target_compile_options(gtasa_port_flags INTERFACE ${GTASA_SANITIZE_OPTIONS} -fno-omit-frame-pointer)
+  target_link_options(gtasa_port_flags INTERFACE ${GTASA_SANITIZE_OPTIONS})
+  message(STATUS "Linux port: AddressSanitizer and UndefinedBehaviorSanitizer")
+endif()
+# GTASA_PORT_TSAN: clang's ThreadSanitizer on everything the port compiles, for a test build in a folder of its own
+# (docs/linux-port.md#sanitizers); off by default, 64-bit only (-DGTASA_PORT_ARCH=x86_64 or aarch64), and not with
+# GTASA_PORT_SANITIZE. Run it with port/linux/tests/tsan.supp, the races looked at and found harmless
+option(GTASA_PORT_TSAN "Build with ThreadSanitizer (a 64-bit test build)" OFF)
+if(GTASA_PORT_TSAN)
+  if(GTASA_PORT_SANITIZE)
+    message(FATAL_ERROR "GTASA_PORT_TSAN and GTASA_PORT_SANITIZE can't be on together")
+  endif()
+  if(GTASA_PORT_ARCH STREQUAL "i386")
+    message(FATAL_ERROR "GTASA_PORT_TSAN needs a 64-bit build (-DGTASA_PORT_ARCH=x86_64 or aarch64)")
+  endif()
+  target_compile_options(gtasa_port_flags INTERFACE -fsanitize=thread -fno-omit-frame-pointer)
+  target_link_options(gtasa_port_flags INTERFACE -fsanitize=thread)
+  message(STATUS "Linux port: ThreadSanitizer")
 endif()
 # macOS: PLATFORM_LINUX names the shared POSIX layer (src/'s few tests of it mean "a port, no DirectX SDK"), and
 # PLATFORM_MACOS the Apple parts on top (docs/macos-port.md#platform-layer)

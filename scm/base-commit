@@ -1,0 +1,4 @@
+# sa_scm_sources' base: the PC 1.0 scripts that compile to the 1.0 files (tools/build-scm.py --check), tagged
+# v1.0-base. sa_scm_sources#1 was squash-merged, so it isn't on master: master's first commit after pc_1.00
+# (2ce735731) is this base plus the SYND4 fix, and each later fix is one squashed commit.
+c39a6238ca370a26d7151974a06866ccd46e9a83

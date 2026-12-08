@@ -127,6 +127,9 @@ static const float MAX_CROUCH_ANIM_POS = 0.2f;
 static const float BMX_BUNNYHOP_FORCE = 0.06f;
 static const float BMX_BUNNYHOP_TURNF = 0.01f;
 static const float BMX_BUNNYHOP_JUMPPLAYSPEED = 1.5f;
+// ProcessAI's on-rails wheel turn (#4956): the share of ProcessWheelRotation's turn a time step added a time step
+// (all of it once a frame at PC's 25 fps)
+static const float BMX_ON_RAILS_WHEEL_TURN_PER_TIME_STEP = 0.5f;
 
 void CBmx::ProcessControl()
 {
@@ -291,9 +294,15 @@ bool CBmx::ProcessAI(uint32 &nProcContFlags)
 
         pHandling->Transmission.CalculateGearForSimpleCar(AutoPilot.ActualSpeed / 50.0f, m_nCurrentGear);
 
-        m_aWheelPitchAngles[0] += ProcessWheelRotation(WS_ROLLING, GetMatrix().GetForward(), m_vecMoveSpeed,
+        // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page), as CAutomobile's on-rails
+        // wheels: PC adds the turn a time step once a frame; here half of it a time step (all of it in a 25 fps frame,
+        // BMX_ON_RAILS_WHEEL_TURN_PER_TIME_STEP), so at 25 fps nothing changes. CBike's arm already multiplies by the
+        // time step
+        m_aWheelPitchAngles[0] += BMX_ON_RAILS_WHEEL_TURN_PER_TIME_STEP * CTimer::GetTimeStep() *
+                                  ProcessWheelRotation(WS_ROLLING, GetMatrix().GetForward(), m_vecMoveSpeed,
                                                        0.5f * pModelInfo->GetWheelScale(true));
-        m_aWheelPitchAngles[1] += ProcessWheelRotation(WS_ROLLING, GetMatrix().GetForward(), m_vecMoveSpeed,
+        m_aWheelPitchAngles[1] += BMX_ON_RAILS_WHEEL_TURN_PER_TIME_STEP * CTimer::GetTimeStep() *
+                                  ProcessWheelRotation(WS_ROLLING, GetMatrix().GetForward(), m_vecMoveSpeed,
                                                        0.5f * pModelInfo->GetWheelScale(false));
 
         PlayHornIfNecessary();
@@ -857,17 +866,17 @@ void CBmx::PreRender()
             }
             nWheelParticleFlags = 0;
             if (i == 0 || m_aWheelState[1] == WS_LOCKED)
-                nWheelParticleFlags = 4;
+                nWheelParticleFlags = WHEEL_PARTICLES_NO_SKID;
 
             float fTyreTouchSide = GetColModel().GetBoundBoxMin().z * 0.8f * CMaths::Sin(RideAnimData.m_fLeanAngle);
             CVector vecRearWheelColPoint = m_aWheelColPoints[nUseWheelLine].GetPosition();
             vecRearWheelColPoint += fTyreTouchSide * GetMatrix().GetRight();
 
             if (bWheelBloody[i])
-                nWheelParticleFlags += 1;
+                nWheelParticleFlags += WHEEL_PARTICLES_BLOODY;
 
             if (bMoreSkidMarks[i])
-                nWheelParticleFlags += 2;
+                nWheelParticleFlags += WHEEL_PARTICLES_MORE_SKIDMARKS;
 
             if (RideAnimData.m_fLeanAngle > 0.0f)
                 fOutsideVector = -1.0f;

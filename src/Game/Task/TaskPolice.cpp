@@ -39,6 +39,10 @@
 #include "TaskJumpFall.h"
 #include "TaskSeekEntity.h"
 
+// The numbers left bare in this file (#4452) are Android's literals too: the 4.0f and 8.0f blend deltas (tuning, as in
+// every task), the arrest speech's 0.6 s, the handling's top speed scaled by 60 into a drive speed, an even chance as
+// `& 3) < 2`, the move test's 50.0f scale and the tuning floats
+
 CTaskSimpleArrestPed::CTaskSimpleArrestPed(CPed *pArrestedPed)
     : CTaskSimple(),
       m_bIsFinished(false),
@@ -78,7 +82,7 @@ bool CTaskSimpleArrestPed::MakeAbortable(CPed *pPed, const int iPriority, const 
     {
         if (m_pAnim)
         {
-            m_pAnim->SetBlendDelta(-1000.0f);
+            m_pAnim->SetBlendDelta(-ANIM_INSTANT_BLEND_DELTA);
             m_pAnim->SetFinishCallback(CDefaultAnimCallback::DefaultAnimCB, NULL);
             m_pAnim = NULL;
         }
@@ -409,7 +413,8 @@ CTask *CTaskComplexArrestPed::CreateSubTask(int iSubTaskType, CPed *pPed)
         float fTargetRadius = ms_fArrestRange;
         if (m_pTargetPed->m_nPedFlags.bIsBeingArrested)
             fTargetRadius = ms_fArrestAssistRange;
-        pSubTask = new TTaskComplexSeekEntityStandard(m_pTargetPed, 50000, 1000, fTargetRadius,
+        pSubTask = new TTaskComplexSeekEntityStandard(m_pTargetPed, SEEK_ENTITY_MAX_SEEK_TIME, SEEK_ENTITY_PERIOD,
+                                                      fTargetRadius,
                                                       TTaskComplexSeekEntityStandard::ms_fSlowDownDistance,
                                                       TTaskComplexSeekEntityStandard::ms_fFollowNodeThresholdHeightChange,
                                                       true, true);
@@ -564,7 +569,6 @@ CTask *CTaskComplexArrestPed::ControlSubTask(CPed *pPed)
     {
         if (FindPlayerWanted()->m_nCopsInPursuit == 1)
         {
-#if defined(GTA_FIXES)
             // Fix from SilentPatch (MIT, by Silent): CJ shouts his chase quotes at 1 star too. His CHASED lines
             // only answer a cop's SOLO or CHASE_FOOT line in CTaskComplexKillPedOnFootArmed::CreateSubTask, but at 1
             // star the cop arrests, so this task says SOLO and nobody answered it: the quotes were next to never
@@ -573,9 +577,6 @@ CTask *CTaskComplexArrestPed::ControlSubTask(CPed *pPed)
             if (pPed->Say(CONTEXT_GLOBAL_SOLO, 0, 1.0f, false, false, false) >= 0 &&
                 !m_pTargetPed->m_nPedFlags.bInVehicle)
                 m_pTargetPed->Say(CONTEXT_GLOBAL_CHASED, KILL_PED_ARMED_CHASED_SAY_DELAY, 0.6f, false, false, false);
-#else
-            pPed->Say(CONTEXT_GLOBAL_SOLO, 0, 1.0f, false, false, false);
-#endif
         }
         else if (FindPlayerWanted()->m_nCopsInPursuit > 1)
         {
@@ -811,7 +812,7 @@ CTask *CTaskComplexPolicePursuit::CreateSubTask(const int iSubTaskType, CPed *pP
         break;
     case CTaskTypes::TASK_COMPLEX_SEEK_ENTITY:
         pSubTask = new TTaskComplexSeekEntityStandard(
-            pPed->m_pMyVehicle, 50000, 1000,
+            pPed->m_pMyVehicle, SEEK_ENTITY_MAX_SEEK_TIME, SEEK_ENTITY_PERIOD,
             CModelInfo::GetColModel(pPed->m_pMyVehicle->GetModelIndex()).GetBoundRadius() +
                 POLICE_PURSUIT_CAR_SEEK_MARGIN,
             TTaskComplexSeekEntityStandard::ms_fSlowDownDistance,
@@ -905,7 +906,12 @@ bool CTaskComplexKillCriminal::MakeAbortable(CPed *pPed, const int iPriority, co
                 if (pEvent->GetSourceEntity() && pEvent->GetSourceEntity()->GetType() == ENTITY_TYPE_PED &&
                     !((CPed *)pEvent->GetSourceEntity())->IsPlayer() && m_pCopPed)
                 {
-                    if (m_pCopPed->AddCriminalToKill((CPed *)pEvent->GetSourceEntity()) &&
+                    // A fix of PC's own (#4427, the wiki's Fixes page). AddCriminalToKill gives the criminal's slot (0
+                    // to 4) or -1 when it won't take him (a mission ped, a cop, medic or firefighter, a dead ped, or
+                    // all 5 slots taken), and PC, as Android, tested it as a bool: a refused ped counted as taken, so
+                    // ChangeTarget could abort the cop's attack on foot before finding the ped wasn't one of his
+                    // criminals, and one taken into slot 0 counted as refused, so the cop didn't turn on him
+                    if (m_pCopPed->AddCriminalToKill((CPed *)pEvent->GetSourceEntity()) >= 0 &&
                         (iEvent == CEventTypes::EVENT_DAMAGE || iEvent == CEventTypes::EVENT_VEHICLE_DAMAGE_WEAPON))
                     {
                         if (m_pCriminal)
@@ -1645,7 +1651,7 @@ CPed *CTaskComplexKillCriminal::FindNextCriminalToKill(CPed *pPed, bool bAny)
         dir = m_pCriminal->GetPosition() - pPed->GetPosition();
         closestDist = dir.MagnitudeSqr();
     }
-    for (int32 i = 0; i < 5; i++)
+    for (int32 i = 0; i < NUM_COP_CRIMINALS; i++)
     {
         CPed *pCriminal = m_pCopPed->GetCriminalToKill(i);
         if (pCriminal && pCriminal->m_nHealth > 0.0f && pCriminal != m_pCriminal)
@@ -1673,7 +1679,7 @@ bool CTaskComplexKillCriminal::ChangeTarget(CPed *pPed)
     }
 
     int32 i;
-    for (i = 0; i < 5; i++)
+    for (i = 0; i < NUM_COP_CRIMINALS; i++)
     {
         CPed *pCriminal = m_pCopPed->GetCriminalToKill(i);
         if (pCriminal == pPed && pCriminal->m_nHealth > 0.0f)
@@ -1684,7 +1690,7 @@ bool CTaskComplexKillCriminal::ChangeTarget(CPed *pPed)
             break;
         }
     }
-    if (i == 5)
+    if (i == NUM_COP_CRIMINALS)
         return false;
 
     CCopPed *pPartner = m_pCopPed->GetPartner();
@@ -1708,6 +1714,12 @@ CTaskComplexCopInCar::CTaskComplexCopInCar(CVehicle *pCopVehicle, CPed *pColleag
       m_bIsDriver(bIsDriver),
       m_bFirstTimeStoppedVehicle(true)
 {
+    // A fix of PC's own bug (#4427, GTA_FIXES: the wiki's Fixes page). PC leaves m_bArrivedAtDestination as the task
+    // pool's slot held it (Android's constructor too). CCarAI::TellOccupantsToLeaveCar sets it once the car has
+    // reached the player, and ControlSubTask then has the cops get out: with the bit already set, a passenger left
+    // the new car on its first frame and its CreateNextSubTask stopped the car's chase (MISSION_NONE), and the driver
+    // got out 3-5 s later. It starts unset. (m_bTargetInVehicleAtDriveMissionStart is always set before it's read)
+    m_bArrivedAtDestination = false;
     if (m_pCopVehicle)
         REGREF(m_pCopVehicle, (CEntity **)&m_pCopVehicle);
     if (m_pColleague)
@@ -2006,7 +2018,8 @@ CTask *CTaskComplexCopInCar::CreateSubTask(const int iSubTaskType, CPed *pPed) c
     }
     case CTaskTypes::TASK_COMPLEX_WANDER:
     {
-        CTaskComplexWanderCop *task = new CTaskComplexWanderCop(PEDMOVE_WALK, CGeneral::GetRandomNumberInRange(0, 8));
+        CTaskComplexWanderCop *task =
+            new CTaskComplexWanderCop(PEDMOVE_WALK, CGeneral::GetRandomNumberInRange(0, WANDER_NUM_DIRS));
         return task;
     }
     }

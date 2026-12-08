@@ -18,6 +18,8 @@ struct GLState
     bool blend = false;
     MTLBlendFactor src = MTLBlendFactorOne, dst = MTLBlendFactorZero;
     MTLBlendFactor srcAlpha = MTLBlendFactorOne, dstAlpha = MTLBlendFactorZero;
+    // rqColorWriteMask's channels, in D3D9's bits (red 1, green 2, blue 4, alpha 8)
+    unsigned colorWriteMask = 0xf;
     bool depthTest = false, depthWrite = true;
     MTLCompareFunction depthOp = MTLCompareFunctionLess;
     bool stencil = false;
@@ -160,6 +162,11 @@ id<MTLRenderPipelineState> MakePipeline(MTLRQShader *shader, const unsigned *str
     color.sourceAlphaBlendFactor = state.srcAlpha;
     color.destinationAlphaBlendFactor = state.dstAlpha;
     color.alphaBlendOperation = MTLBlendOperationAdd;
+    // Metal's bits are the other way round (red 8, green 4, blue 2, alpha 1)
+    color.writeMask = ((state.colorWriteMask & 1) ? MTLColorWriteMaskRed : MTLColorWriteMaskNone) |
+                      ((state.colorWriteMask & 2) ? MTLColorWriteMaskGreen : MTLColorWriteMaskNone) |
+                      ((state.colorWriteMask & 4) ? MTLColorWriteMaskBlue : MTLColorWriteMaskNone) |
+                      ((state.colorWriteMask & 8) ? MTLColorWriteMaskAlpha : MTLColorWriteMaskNone);
     if (hasDepth)
     {
         descriptor.depthAttachmentPixelFormat = mtl::depthFormat;
@@ -307,6 +314,7 @@ bool PrepareDraw(MTLRQShader *shader, id<MTLRenderCommandEncoder> encoder, const
         key.push_back((char)state.srcAlpha);
         key.push_back((char)state.dstAlpha);
     }
+    key.push_back((char)state.colorWriteMask);
     for (int i = 0; i < VAT_MAX; i++)
     {
         key.push_back((char)formats[i]);
@@ -482,6 +490,9 @@ void RQ_Command_rqStencilWriteMask(char *&qData)
     state.stencilWriteMask = RQ_PopFromQueue<unsigned int>(qData);
     depthStateDirty = true;
 }
+
+// a part of the pipeline, as the blend is
+void RQ_Command_rqColorWriteMask(char *&qData) { state.colorWriteMask = RQ_PopFromQueue<unsigned int>(qData) & 0xf; }
 
 void RQ_Command_rqSetCull(char *&qData)
 {

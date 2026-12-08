@@ -35,7 +35,12 @@ let
   # (glslang's compiler) for the shaders' SPIR-V; mesa (above) has lavapipe, the software Vulkan driver the tests run
   # on (VK_DRIVER_FILES, set below). Not the validation layers (not approved). The aarch64 shell has them too (#4719)
   vulkan = set: with set; [ vulkan-loader vulkan-headers shaderc ];
-  xvfbTools = pkgs.lib.optionals withXvfb [ pkgs.xorg-server pkgs.xdotool pkgs.xwininfo pkgs.xprop ];
+  # on PATH only, never as build inputs: xorg-server propagates the build machine's (x86-64) libglvnd, whose
+  # libGLESv2 the i686 build would then find first (pkg-config, NIX_LDFLAGS) and fail to link ("file in wrong
+  # format"; found in #4848)
+  xvfbPath = pkgs.lib.optionalString withXvfb ''
+    export PATH=${pkgs.lib.makeBinPath [ pkgs.xorg-server pkgs.xdotool pkgs.xwininfo pkgs.xprop ]}:$PATH
+  '';
 
   # aarch64: nixpkgs' native aarch64-linux set, which the binary cache holds, as the target's libraries
   aarch64 = import pkgs.path { system = "aarch64-linux"; };
@@ -59,7 +64,7 @@ let
     # llvm: llvm-nm and llvm-objcopy, which read aarch64 objects, for the render queue backends' symbol prefixes
     # (tools/prefix-backend.py, #4719)
     nativeBuildInputs = [ pkgs.cmake pkgs.gnumake pkgs.pkg-config pkgs.python3 pkgs.llvmPackages.clang-unwrapped pkgs.lld
-                          pkgs.llvmPackages.llvm pkgs.qemu-user ] ++ xvfbTools;
+                          pkgs.llvmPackages.llvm pkgs.qemu-user ];
     GTASA_AARCH64_SYSROOT = aarch64Sysroot;
     # the libraries' pkg-config folders, and those of what they require (each dev output's propagated inputs), as the
     # only ones pkg-config reads: none of the build machine's
@@ -81,18 +86,20 @@ let
       done
       export PKG_CONFIG_LIBDIR
       unset PKG_CONFIG_PATH seen
-    '';
+    '' + xvfbPath;
   };
 in
 if arm64 then arm64Shell else
 # clang, as the port's compiler (gcc refuses TaskSeekEntity.h's templates: docs/linux-port.md)
 target.mkShell.override { stdenv = target.clangStdenv; } {
   # the tools run on the build machine
-  nativeBuildInputs = with pkgs; [ cmake pkg-config python3 ] ++ xvfbTools;
+  nativeBuildInputs = with pkgs; [ cmake pkg-config python3 ];
   # the target's (i686 or x86-64) libraries
   buildInputs = approved target ++ vulkan target;
-  # lavapipe, Mesa's software Vulkan, as the Vulkan renderer's driver in tests (GTASA_PORT_RENDERER=vulkan)
+  # lavapipe, Mesa's software Vulkan, as the Vulkan renderer's driver in tests (GTASA_PORT_RENDERER=vulkan). On a GPU,
+  # the same folder's ICD for it (radeon_icd for RADV): the distribution's own may not load into this exe (#4848;
+  # docs/linux-port.md#vulkan)
   shellHook = ''
     export VK_DRIVER_FILES=${target.mesa}/share/vulkan/icd.d/lvp_icd.${if x64 then "x86_64" else "i686"}.json
-  '';
+  '' + xvfbPath;
 }

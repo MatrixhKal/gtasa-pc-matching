@@ -22,6 +22,13 @@ class FxSystem_c;
 #define BOAT_LAST_WAKE_POINT 15  // real name unknown
 #define MAX_WAKE_GENERATING_BOATS 4  // real name unknown
 #define NUM_WAKE_QUADRANTS 4  // real name unknown
+// nWakeSkipCounterVertex's value for a quadrant no wake point came near this frame (lower, non-zero: the frames its
+// vertices may skip the wake test). Real name unknown: Android has the literal
+#define WAKE_SKIP_COUNTER_UNSET 8  // real name unknown
+// Render's quad that keeps the water out of the hull (written to the depth buffer only): four vertices, two triangles.
+// Real names unknown: Android has the literals
+#define KEEP_WATER_OUT_NUM_VERTICES 4  // real name unknown
+#define KEEP_WATER_OUT_NUM_INDICES 6  // real name unknown
 // a collision's impulse that damages a boat (it loses the impulse above this), and one that makes its driver say so;
 // a boat smokes at this much health within BOAT_DAMAGE_FX_RANGE of the camera (x and y), and on fire it blows up after
 // BOAT_BLOW_UP_TIME ms. Real names unknown: Android has the literals
@@ -46,7 +53,7 @@ public:
     };
     CBoat::CBoatFlags m_nBoatFlags;  // 0x5ac
     uint8 nCurrentLOD;  // 0x5ad
-    RwFrame *m_aBoatNodes[12];  // 0x5b0
+    RwFrame *m_aBoatNodes[12];  // 0x5b0: HierarchyIds.h's MAX_BOAT_NODES, not included here (#4452)
     CDoor BoatDoor;  // 0x5e0
     tBoatHandlingData *pBoatHandling;  // 0x5f8
     float fLockedHeading;  // 0x5fc

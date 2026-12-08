@@ -5,7 +5,6 @@
 // what PC's own code writes (CPed::Save's 0x18c, the others' sizeof on cl 13).
 #pragma once
 
-#if defined(GTA_PORT)
 
 #include <stddef.h>
 #include <string.h>
@@ -16,6 +15,11 @@
 
 // a pointer as PC's save stores it
 typedef uint32 fakePtr;
+
+// The numbers left bare in this header (#4452): the bit-fields' widths, as the original structures have them;
+// CRunningScriptSerialize's 8, 8 and 34, which are script.h's SCRIPT_TEXT_LABEL_LENGTH, MAX_STACK_DEPTH and
+// NUM_LOCAL_VARIABLES, defined there once (this header doesn't include script.h); and the static_asserts' sizes, PC's
+// as its saves have them
 
 // CMatrix as saved (CVehicleSaveStructure's m_Matrix): the RwMatrix pointer as a plain 32-bit value
 struct CMatrixSerialize
@@ -149,4 +153,3 @@ inline UInt8 *ScriptPointerFromPC(fakePtr Pointer, UInt8 *pScriptSpace, u_native
     return pScriptSpace + (Pointer - PC_SCRIPT_SPACE);
 }
 
-#endif

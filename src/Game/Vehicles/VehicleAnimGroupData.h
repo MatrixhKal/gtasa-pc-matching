@@ -18,6 +18,28 @@
 // CVehicleAnimGroupData::m_vehicleAnimGroups' size. Real name unknown: Android has the literal
 #define NUM_VEHICLE_ANIM_GROUPS 30  // real name unknown
 
+// the vehicle animations' types, CVehicleAnimGroup::GetGroup's compressed indices: libGTASA's DWARF names them in the
+// enum eVehicleAnimTypes (AnimManagerData.h), its GETIN types' doubled TYPE_ and all; #defines here, as the rest of
+// #4452's names
+#define ANIM_VEH_TYPE_ALIGN 0
+#define ANIM_VEH_TYPE_OPEN_OUTSIDE_FRONT 1
+#define ANIM_VEH_TYPE_OPEN_OUTSIDE_REAR 2
+#define ANIM_VEH_TYPE_TYPE_GETIN_FRONT 3
+#define ANIM_VEH_TYPE_TYPE_GETIN_REAR 4
+#define ANIM_VEH_TYPE_PULLOUT 5
+#define ANIM_VEH_TYPE_CLOSE_INSIDE_FRONT 6
+#define ANIM_VEH_TYPE_CLOSE_INSIDE_REAR 7
+#define ANIM_VEH_TYPE_SHUFFLE 8
+#define ANIM_VEH_TYPE_GETOUT_FRONT 9
+#define ANIM_VEH_TYPE_GETOUT_REAR 10
+#define ANIM_VEH_TYPE_JACKED 11
+#define ANIM_VEH_TYPE_CLOSE_OUTSIDE_FRONT 12
+#define ANIM_VEH_TYPE_CLOSE_OUTSIDE_REAR 13
+#define ANIM_VEH_TYPE_JUMPOUT 14
+#define ANIM_VEH_TYPE_CLOSE_DOOR_ROLLING 15
+#define ANIM_VEH_TYPE_FALL_OUT 16
+#define ANIM_VEH_TYPE_OPEN_OUTSIDE_LOCKED 17
+
 class CVehicleAnimGroup
 {
 public:

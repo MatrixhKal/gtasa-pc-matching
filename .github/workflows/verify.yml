@@ -1,11 +1,18 @@
-# The gates of a pull request, on a GitHub-hosted runner, as one check: `gates` fails if any of them does, and is the
-# check branch protection requires. It needs no secrets: the toolchain is the public zip (.github/actions/toolchain),
-# so a pull request from a fork runs the same as one from a branch here. What's checked out is the pull request merged
-# into main, as that's what would land. It only reads main's object cache and never saves one, so nothing a pull
-# request builds reaches another run.
+# The checks of a pull request, on GitHub-hosted runners, as one check: `gates` fails if any build does, and is the
+# check branch protection requires. Every platform the releases have is built (as release.yml builds them, without the
+# packaging):
 #
-# A pull request that only changes docs/ skips the build, and `gates` still reports, as a success, so that the
-# required check is there for it too.
+# - the scripts: scm/sources' base still compiles to the 1.0 main.scm and script.img (#5055), and datafiles/sources'
+#   base still is PC 1.0's text data files (tools/data-files.py --check);
+# - Windows x86 and x64: tools/windows.py on a Windows runner (MSVC and the Windows SDK), with the SPIR-V table from
+#   the spirv job;
+# - Linux: linux-port.yml (i386, x86-64 and aarch64 from the nix shell, i386 headless, i386 and x86-64 from Ubuntu's
+#   packages, each started with no game files and on llvmpipe/lavapipe);
+# - macOS: macos-port.yml (arm64 and x86_64, and the universal .app).
+#
+# It needs no secrets, so a pull request from a fork runs the same as one from a branch here. What's checked out is the
+# pull request merged into main, as that's what would land. A pull request that only changes docs/ builds nothing,
+# and `gates` still reports, as a success, so that the required check is there for it too.
 name: verify
 
 on:
@@ -22,24 +29,22 @@ concurrency:
 
 defaults:
   run:
-    shell: bash  # named, so that it runs with -o pipefail: a gate piped into tee still fails
+    shell: bash  # named, so that it runs with -o pipefail: a step piped into tee still fails
 
 env:
   NIX_BUILD_SHELL: bash  # else nix-shell fetches a whole nixpkgs channel for bashInteractive
-  GTASA_OBJ_CACHE: /tmp/gtasa-obj-cache
 
 jobs:
-  gates:
-    name: gates
+  # not a paths filter on the workflow: a skipped workflow reports nothing, and the required check would wait forever
+  changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 2  # the merge commit and main, its first parent
-
-      # not a paths filter on the workflow: a skipped workflow reports nothing, and the required check would wait forever
       - name: What the pull request changes
         id: changes
         run: |
@@ -48,77 +53,139 @@ jobs:
           else
             changed=everything
           fi
-          if [ -n "$changed" ] && ! grep -qv '^docs/' <<< "$changed"; then
-            echo "only docs/ changes: nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+          # not code: docs/, Markdown anywhere, the licence, the release archives' text files, issue templates, .claude/
+          noncode='^docs/|\.md$|^LICENSE|^\.github/release/|^\.github/ISSUE_TEMPLATE/|^\.claude/'
+          if [ -n "$changed" ] && ! grep -qvE "$noncode" <<< "$changed"; then
+            echo "no code changed (docs, Markdown, licence, release texts): nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: ./.github/actions/toolchain
-        if: steps.changes.outputs.build == 'true'
-
-      - name: Build and compare
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 75
+  # the scripts' base (scm/base-commit of the scm/sources submodule) still compiles to the 1.0 main.scm and
+  # script.img (#5055): the game's files aren't here, so against scm/originals.sha256's sha256 of them with the
+  # bytes after their string arguments' ends zeroed (README, "The scripts")
+  scm:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The scripts' base compiles to the 1.0 files
         run: |
-          nix-shell nix/ci-shell.nix --run 'python3 tools/build.py' | tee "$RUNNER_TEMP/build.log"
-          grep -qx matches "$RUNNER_TEMP/build.log"
-
-      # the normal exe is LINK's own link and isn't checked (the user's ruling of 2026-12-02, #4822)
-      - name: The compact exe's sha256
-        if: steps.changes.outputs.build == 'true'
+          git submodule update --init scm/compiler scm/sources
+          python3 tools/build-scm.py --check | tee "$RUNNER_TEMP/scm.log"
+          grep -qx matches "$RUNNER_TEMP/scm.log"
+      - name: The data files' base is PC 1.0's
         run: |
-          compact=$(cat link/gta_sa.sha256)
-          case "$compact" in 23343eaae1b8ec10*) ;; *) echo "::error::link/gta_sa.sha256 isn't the compact exe's"; exit 1;; esac
-          echo "$compact  build/gta_sa.exe" | sha256sum -c
-          echo "$compact  build/gta_sa_original.exe" | sha256sum -c
-
-      # the build's SecuROM pass is tools/securom/securom.c (C, capstone's C library): it has to be securom.py's byte
-      # for byte, the same exe and the same text for ML (#4822, the user's option 2 of 2026-12-03)
-      - name: The C SecuROM pass is securom.py's
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 10
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/securom.py --check-tool'
-
-      - name: Check the matched functions
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 20
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/try-func.py --all' | tail -1
-
-      - name: Link the non-matching build
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 30
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/build.py --nonmatching --link-only' | tail -3
-
-      # check-relocation.py reads the original's bytes from deps/compact/, which the public zip hasn't got (no game
-      # file is downloaded): the compact exe that has just matched its sha256 is that file
-      - name: Check the relocation
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 20
+          git submodule update --init datafiles/sources
+          python3 tools/data-files.py --check | tee "$RUNNER_TEMP/data.log"
+          grep -qx matches "$RUNNER_TEMP/data.log"
+      - name: The tools' groups and the prepared libraries
         run: |
-          mkdir -p deps/compact
-          [ -f deps/compact/gta_sa_compact.exe ] || cp build/gta_sa_original.exe deps/compact/gta_sa_compact.exe
-          nix-shell nix/ci-shell.nix --run 'python3 tools/check-relocation.py'
+          python3 tools/check-build-tools.py
+          python3 tools/libsource.py --check
 
-      - name: The IDE projects are up to date
-        if: steps.changes.outputs.build == 'true'
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/gen-ide.py --check'
+  # the Vulkan renderer's SPIR-V table for the Windows exes (glslc, which Visual Studio hasn't got)
+  spirv:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: The SPIR-V table
+        run: nix-shell nix/ci-shell.nix --run 'python3 tools/vkspirv.py --out "$RUNNER_TEMP/vk_spirv_table.cpp"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vk-spirv-table
+          path: ${{ runner.temp }}/vk_spirv_table.cpp
+          retention-days: 3
 
-      - name: The build tools' checks
-        if: steps.changes.outputs.build == 'true'
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/check-build-tools.py'
-
-      # no count-fragile function's window, within two symbols either way, is narrower than main's
-      # (tools/count-windows.csv): a change that costs those units a symbol fails here
-      - name: Count windows
-        if: steps.changes.outputs.build == 'true'
-        timeout-minutes: 45
+  windows:
+    needs: [changes, spirv]
+    if: needs.changes.outputs.build == 'true'
+    name: windows (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      # docs/journal has file names longer than Windows' 260 characters under the runner's folder
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # the prebuilt libraries' downloads (tools/windows_libs.py checks each against its sha256 either way)
+      - uses: actions/cache@v4
+        with:
+          path: build/windows-libs/downloads
+          key: windows-libs-${{ hashFiles('tools/windows_libs.py') }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vk-spirv-table
+          path: ${{ runner.temp }}/spirv
+      - name: The exe
+        timeout-minutes: 90
+        env:
+          GTASA_VULKAN_SPIRV_TABLE: ${{ runner.temp }}\spirv\vk_spirv_table.cpp
+        run: python tools/windows.py --arch ${{ matrix.arch }}
+      - name: The exe's imports
         run: |
-          nix-shell nix/ci-shell.nix --run 'python3 tools/count-windows.py --shifts -2:2 --check tools/count-windows.csv' \
-            | tee "$RUNNER_TEMP/count-windows.txt"
-          { echo '```'; cat "$RUNNER_TEMP/count-windows.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          out=build/windows-${{ matrix.arch }}
+          ls -l "$out/gta_sa.exe" "$out/gta_sa.pdb" "$out/gta_sa.symbols.txt" "$out"/*.dll
+          dumpbin=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe | tail -1)
+          "$dumpbin" -nologo -headers "$out/gta_sa.exe" | grep -E 'machine|image base' | head -3
+          "$dumpbin" -nologo -dependents "$out/gta_sa.exe" | grep -i '\.dll' | sort -u
+      - name: The exe's manifest
+        run: |
+          # the embedded manifest (resource 1): the UAC part and the UTF-8 code page (src/Game/win/gta_sa.manifest)
+          mt=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin"/10.*/x64/mt.exe | tail -1)
+          "$mt" -nologo "-inputresource:build/windows-${{ matrix.arch }}/gta_sa.exe;#1" -out:manifest.xml
+          cat manifest.xml
+          grep -q '<activeCodePage[^>]*>UTF-8</activeCodePage>' manifest.xml
+          grep -q "requestedExecutionLevel" manifest.xml
 
-      - name: Summary
-        if: steps.changes.outputs.build == 'true'
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/report.py --summary' | tee -a "$GITHUB_STEP_SUMMARY"
+  linux:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    uses: ./.github/workflows/linux-port.yml
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    uses: ./.github/workflows/macos-port.yml
+
+  gates:
+    name: gates
+    needs: [changes, scm, spirv, windows, linux, macos]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every build
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          BUILD: ${{ needs.changes.outputs.build }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, sys
+          needs = json.loads(os.environ["RESULTS"])
+          build = os.environ["BUILD"] == "true"
+          bad = [] if needs["changes"]["result"] == "success" else ["changes"]
+          for job, need in needs.items():
+              result = need["result"]
+              print(f"{job}: {result}")
+              if result in ("failure", "cancelled") or (build and result != "success"):
+                  bad.append(job)
+          if bad:
+              print("not passed: " + " ".join(sorted(set(bad))))
+              sys.exit(1)
+          PY

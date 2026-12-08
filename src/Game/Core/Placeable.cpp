@@ -119,6 +119,7 @@ int32 CMatrixLinkList::GetNumUsed2()
 }
 
 CMatrixLinkList gMatrixList;
+#define NUM_MATRICES 900  // real name unknown: the matrices gMatrixList hands out
 
 void PrintNumMatrices(char *pChar)
 {
@@ -341,7 +342,7 @@ Bool8 CPlaceable::IsWithinArea(float x1, float y1, float z1, float x2, float y2,
 
 void CPlaceable::InitMatrixArray()
 {
-    gMatrixList.Init(900);
+    gMatrixList.Init(NUM_MATRICES);
 }
 
 CPlaceable::~CPlaceable()

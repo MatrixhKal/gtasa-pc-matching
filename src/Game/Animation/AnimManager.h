@@ -147,4 +147,4 @@ protected:
 };
 
 // AnimManagerData.cpp's table of the standard animations
-extern CAnimManager::AnimDescriptor aStdAnimDescs[191];
+extern CAnimManager::AnimDescriptor aStdAnimDescs[ANIM_STD_NUM];

@@ -13,6 +13,11 @@ typedef struct
 // literal
 #define NUM_GEAR_RATIOS 6  // real name unknown
 
+// CalculateDriveAcceleration's nFasterCheat: the AI's extra grip or the strong grip cheat (TRANSMISSION_AI_CHEAT_MULT),
+// or the nitro firing (TRANSMISSION_NITROS_MULT); 0 is neither. Real names unknown: Android has the literals
+#define TRANSMISSION_CHEAT_AI 1  // real name unknown
+#define TRANSMISSION_CHEAT_NITROS 2  // real name unknown
+
 class cTransmission
 {
 private:

@@ -6,6 +6,10 @@
 class CVehicle;
 class CZone;
 
+// the frames a zone's name counts down from once the player is in it (CPlaceName::Timer). Real name unknown: Android
+// has the literal
+#define PLACE_NAME_TIMER_FRAMES 250  // real name unknown
+
 class CPlaceName
 {
     CZone *pNavZone;
