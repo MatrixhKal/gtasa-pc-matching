@@ -115,6 +115,27 @@ jobs:
           path: port/android/build.log
           retention-days: 3
 
+      - name: Annotate the build errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re
+          try:
+              lines = open("port/android/build.log", errors="replace").read().splitlines()
+          except OSError:
+              raise SystemExit(0)
+          seen = []
+          for line in lines:
+              if not re.search(r"error:|FAILED|fatal error", line):
+                  continue
+              line = line.strip()
+              if line and line not in seen:
+                  seen.append(line)
+          for line in seen[:12]:
+              line = line.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error::{line}")
+          PY
+
       - name: Verify SDL2 entry point
         run: |
           python3 - <<'PY'
