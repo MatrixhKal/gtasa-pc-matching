@@ -18,6 +18,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.util.Log;
+import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -366,7 +367,11 @@ public class TouchControlsView extends View {
     private long editNoteUntil;
 
     /** Drawn on the overlay so a screenshot tells this build from an older one. */
-    private static final String BUILD_TAG = "ANDROID HUD 1.4.1";
+    private static final String BUILD_TAG = "ANDROID HUD 1.4.2";
+    // the display's rate beside the tag: a 60 fps game on a 90 Hz panel is held for one refresh and then two, which a
+    // camera move shows. Read once a second, not every frame.
+    private long rateCheckedAt;
+    private int displayHz;
 
     // The launcher's haptic setting: the phone's own touch feedback, which the system
     // setting gates, or the vibrator driven with the sliders' strength and length. The
@@ -1038,7 +1043,7 @@ public class TouchControlsView extends View {
         labelPaint.setTextAlign(Paint.Align.LEFT);
         labelPaint.setTextSize(Math.max(16f, getWidth() * 0.020f));
         labelPaint.setColor(Color.argb((int) (a * 0.62f), 156, 204, 101));
-        canvas.drawText(BUILD_TAG, getWidth() * 0.022f, getHeight() * 0.985f, labelPaint);
+        canvas.drawText(tagLine(), getWidth() * 0.022f, getHeight() * 0.985f, labelPaint);
 
         // the way into the layout editor, just above the tag
         editPaint.setStyle(Paint.Style.FILL);
@@ -1334,13 +1339,32 @@ public class TouchControlsView extends View {
         invalidate();
     }
 
+    /** The build tag with the panel's rate, as the display reports what it's running at now. */
+    private String tagLine() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - rateCheckedAt >= 1000) {
+            rateCheckedAt = now;
+            displayHz = 0;
+            Display display = getDisplay();
+            if (display != null) {
+                try {
+                    displayHz = Math.round(Build.VERSION.SDK_INT >= 23
+                            ? display.getMode().getRefreshRate() : display.getRefreshRate());
+                } catch (RuntimeException ignored) {
+                    displayHz = 0;  // a display that doesn't say
+                }
+            }
+        }
+        return displayHz > 0 ? BUILD_TAG + "  " + displayHz + "Hz" : BUILD_TAG;
+    }
+
     /** The build tag's line at the bottom left, where a tap is not a stick or a button. */
     private boolean buildTagHit(float x, float y) {
         float size = Math.max(16f, getWidth() * 0.020f);
         float left = getWidth() * 0.022f;
         float bottom = getHeight() * 0.985f;
         labelPaint.setTextSize(size);
-        float width = labelPaint.measureText(BUILD_TAG);
+        float width = labelPaint.measureText(tagLine());
         return x >= left - size * 0.35f && x <= left + width + size * 0.35f
                 && y >= bottom - size * 1.05f && y <= bottom + size * 0.25f;
     }

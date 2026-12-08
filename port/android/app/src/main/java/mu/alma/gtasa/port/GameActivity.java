@@ -3,6 +3,7 @@ package mu.alma.gtasa.port;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,6 +47,7 @@ public class GameActivity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        requestDisplayRate(60f);
 
         SharedPreferences prefs = getSharedPreferences(LauncherSettings.PREFS, MODE_PRIVATE);
         if (mLayout != null && prefs.getBoolean(LauncherSettings.KEY_CONTROLS, true)) {
@@ -123,9 +125,24 @@ public class GameActivity extends SDLActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * The panel runs at 90 or 120 Hz and Android picks its rate for an app that doesn't ask: a game paced at 60 is then
+     * held for one refresh and then two, which a camera move shows as a stutter while the frame counter reads 60. Ask
+     * for 60: the loop's limit is 60 (the port's default), and each frame lands on a refresh of its own.
+     */
+    private void requestDisplayRate(float hz) {
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredRefreshRate = hz;
+        getWindow().setAttributes(params);
+        if (Build.VERSION.SDK_INT >= 30)
+            getWindow().setFrameRate(hz, WindowManager.LayoutParams.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        // the surface comes back with its own rate: ask again for the display's
+        requestDisplayRate(60f);
         // the game waits at the swap while the app is away: back now, so a load resumes
         // where it stopped (setAppForeground, below)
         setAppForeground(true);

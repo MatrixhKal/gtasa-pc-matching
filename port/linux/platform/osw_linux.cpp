@@ -241,10 +241,32 @@ RwBool psCameraBeginUpdate(RwCamera *pCamera)
 
 int32 GetFrameLimit();  // Frontend_PC.cpp's: the menu's frame limit, 0 uncapped (#4932)
 
+#if defined(__ANDROID__)
+// The first start's frame limit: settings.ini has a "FrameLimit" once the player picks one in Display Setup, "0" for
+// its "off". A phone's compositor takes an uncapped loop's presents as they come, a frame or three ahead of the panel,
+// so the counter reads 60 while the camera stutters: the loop paced at 60 presents on a steady beat instead, and the
+// window asks the display for 60 Hz (GameActivity), where every frame lands on a refresh of its own. A save's choice,
+// "off" included, wins
+static int32 AndroidFrameLimit(int32 limit)
+{
+    if (limit != 0)
+        return limit;
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue("FrameLimit", value, &type, sizeof(value) - 1) == 0)
+        return 0;
+    return 60;
+}
+#endif
+
 // osw.cpp's FrameLimitInUse: the menu's frame limit, or PC's 30 at most for a replay's playback or a beat; 0 uncapped
 static int32 FrameLimitInUse()
 {
     int32 limit = GetFrameLimit();
+#if defined(__ANDROID__)
+    limit = AndroidFrameLimit(limit);
+#endif
 
     if ((limit == 0 || limit > RsGlobal.maxFPS) &&
         (CReplay::Mode == REPLAY_MODE_PLAYBACK || AudioEngine.IsBeatInfoPresent()))
@@ -347,8 +369,49 @@ static RwUInt32 PlayFlipFlags()
 #endif
 }
 
+// A frame's present, timed into a file: with a "frametrace" file in the user folder, each present appends "<ms since
+// the last present> <ms inside the present>" to "frame.log" beside it, flushed every sixty frames. A phone's launcher
+// shows no log and its logcat is the app's own; the user folder is readable (Termux reads /sdcard/GTA-SA). Inert, from
+// one access() at the first present, without the marker
+static FILE *frameTraceLog;
+static unsigned long long lastPresentNs;
+static unsigned frameTraceSamples;
+
+static void FrameTraceOpen()
+{
+    static int checked;
+    if (checked)
+        return;
+    checked = 1;
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/frametrace", PortUserDirectory());
+    if (access(path, F_OK) != 0)
+        return;
+    snprintf(path, sizeof(path), "%s/frame.log", PortUserDirectory());
+    frameTraceLog = fopen(path, "a");
+    if (frameTraceLog) {
+        fprintf(frameTraceLog, "# present interval, present length (ms)\n");
+        fflush(frameTraceLog);
+    }
+}
+
+static void FrameTraceFrame(unsigned long long start, unsigned long long now)
+{
+    FrameTraceOpen();
+    if (!frameTraceLog)
+        return;
+    unsigned interval = lastPresentNs ? (unsigned)((start - lastPresentNs) / 1000000ull) : 0;
+    fprintf(frameTraceLog, "%u %u\n", interval, (unsigned)((now - start) / 1000000ull));
+    lastPresentNs = now;
+    if (++frameTraceSamples >= 60) {
+        frameTraceSamples = 0;
+        fflush(frameTraceLog);
+    }
+}
+
 void psCameraShowRaster(RwCamera *camera)
 {
+    unsigned long long traceStart = PortNanoseconds();
     // the port's: the window system's events read at a frame's present if none were for 100 ms. PC's title fades and
     // loading screens (CLoadingScreen's, GS_START_UP's ten seconds and more at vsync) draw with no message loop, and
     // a Wayland compositor calls a window that doesn't answer its pings for a few seconds not responding (#4742);
@@ -361,6 +424,7 @@ void psCameraShowRaster(RwCamera *camera)
         RwCameraShowRaster(camera, PSGLOBAL(m_field0), rwRASTERFLIPWAITVSYNC);
     else
         RwCameraShowRaster(camera, PSGLOBAL(m_field0), PlayFlipFlags());
+    FrameTraceFrame(traceStart, PortNanoseconds());
 }
 
 RwUInt32 psTimer() { return GetTickCount(); }
