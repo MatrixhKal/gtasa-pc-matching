@@ -78,9 +78,9 @@ files are missing or incomplete, the launcher tells you before starting.
   backend instead of freezing the game.
 - **PlayStation-style touch pad.** A virtual SDL game controller is attached at
   start, so the game runs in console/joypad mode even with no physical
-  controller. The overlay draws the DualShock face diamond, shoulder bars,
-  Start/Select and L3/R3. The left stick moves, the right stick turns the
-  camera, and the face buttons use the console mapping.
+  controller. The overlay draws the face buttons, shoulder buttons,
+  Start/Select and L3/R3. The left thumb is the movement stick, dragging on the
+  right turns the camera, and the face buttons use the console mapping.
 - **Physical controllers.** A paired Bluetooth or USB controller is merged into
   the same pad 0, and the game's own Controller Setup menu works.
 - **Modloader files.** `GTA-SA/modloader/` supports one folder per PC mod:
@@ -109,26 +109,28 @@ PlayStation symbols; the game's own Controller Setup menu can rebind them.
 | Pad control | On foot | In a vehicle |
 |---|---|---|
 | Left stick | Move (analog walk to sprint) | Steer |
-| Right stick | Turn the camera | Turn the camera |
-| Cross | Fire | Accelerate |
-| Square | Sprint | Brake / reverse |
-| Triangle | Jump | Handbrake |
-| Circle | Enter / exit a vehicle | Exit the vehicle |
-| L1 | Answer phone / alternate fire | Alternate fire |
+| Right side drag | Turn the camera | Turn the camera |
+| Circle | Fire | Fire (drive-by) |
+| Cross | Sprint (swim in water) | Accelerate |
+| Square | Jump | Brake / reverse |
+| Triangle | Enter / exit a vehicle | Exit the vehicle |
+| L1 | Answer phone | — |
 | R1 | Aim / lock target | Handbrake |
 | L2 | Cycle weapon left | Look left |
 | R2 | Cycle weapon right | Look right |
 | L3 | Duck | Horn |
-| R3 | Look behind | — |
+| R3 | Look behind | Look behind |
 | Select | Change camera | Change camera |
 | Start | Pause | Pause |
 
 In the PC front-end the overlay sends the arrow keys, Enter and Escape that the
-menus already understand. The right stick is hidden there because the
-front-end does not use it.
+menus already understand. The look area is off there because the front-end does
+not use it. A cutscene, and the logo and intro movies, replaces the pad with a
+single SKIP button (Cross); the loading screens have no pad.
 
-The touch layout can be resized and faded in the launcher. A real controller
-still works alongside the touch pad.
+The touch layout can be resized and faded in the launcher. The EDIT chip at the
+bottom left moves and sizes individual buttons, and SAVE writes them to
+controls/buttons.cfg. A real controller still works alongside the touch pad.
 
 ---
 

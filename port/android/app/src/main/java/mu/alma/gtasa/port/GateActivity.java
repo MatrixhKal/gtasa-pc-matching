@@ -315,11 +315,15 @@ public class GateActivity extends Activity {
         root.addView(play, playParams);
 
         TextView footer = text(
-                "Controls: left stick moves, the right stick turns the camera, Cross fires or "
-                        + "accelerates, Square sprints or brakes, Triangle jumps or pulls the "
-                        + "handbrake, Circle enters or exits a vehicle. L1/L2 and R1/R2 are the "
-                        + "shoulders, Start pauses and Select changes the camera. A paired "
-                        + "controller works too.",
+                "Controls: the left thumb is the movement stick; drag on the right to turn the "
+                        + "camera. Circle fires (the drive-by in a vehicle), Cross sprints or "
+                        + "accelerates, Square jumps or brakes, Triangle enters or exits a "
+                        + "vehicle. R1 aims or is the handbrake, L1 answers the phone, L2/R2 "
+                        + "cycle weapons or look left and right, L3 crouches or sounds the horn, "
+                        + "R3 looks behind, Select changes the camera and Start pauses. "
+                        + "Cutscenes and the movies show a single SKIP button; the EDIT chip at "
+                        + "the bottom left moves and sizes the controls. A paired controller "
+                        + "works too.",
                 12, 0xFF737D83, false);
         footer.setPadding(0, dp(14), 0, 0);
         root.addView(footer);

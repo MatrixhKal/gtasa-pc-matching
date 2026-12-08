@@ -43,6 +43,8 @@ extern int gtasa_main(int argc, char **argv);
  * buttons, so the game runs in its console mode without a physical controller. */
 extern void PortVirtualPadAxis(int axis, int value);
 extern void PortVirtualPadButton(int button, int down);
+/* The pad's last state (platform/osw_linux.cpp), for a view that has just attached. */
+extern int PortVirtualPadState(void);
 
 /* Mission retry/skip (platform/mission_tools.cpp). The failure dialog calls these. */
 extern void PortMissionRetry(void);
@@ -94,6 +96,13 @@ JNIEXPORT void JNICALL Java_mu_alma_gtasa_port_TouchControlsView_nativePadButton
     (void)env;
     (void)clazz;
     PortVirtualPadButton((int)button, down ? 1 : 0);
+}
+
+JNIEXPORT jint JNICALL Java_mu_alma_gtasa_port_TouchControlsView_nativePadState(JNIEnv *env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    return (jint)PortVirtualPadState();
 }
 
 /* Dear ImGui's debug overlay (platform/imgui_overlay.cpp): the touch overlay's build tag
