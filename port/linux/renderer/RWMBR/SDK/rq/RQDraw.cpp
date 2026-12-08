@@ -1,8 +1,14 @@
 #include "RenderQueue.h"
 #include "RQShader.h"
 
+// the rate trace's (osw_linux.cpp): draws queued and the elements they draw, for its per-second line
+extern unsigned portRateDraws;
+extern unsigned long long portRateDrawIndices;
+
 void RQDrawIndexed(RQShader *withShader, RQDrawMode mode, unsigned int count, void *indexOffset)
 {
+    portRateDraws++;
+    portRateDrawIndices += count;
     withShader->Select();
     renderQueue->QueueCommand(rqDrawIndexed);
     {
@@ -22,6 +28,8 @@ void RQDrawIndexed(RQShader *withShader, RQDrawMode mode, unsigned int count, vo
 
 void RQDrawNonIndexed(RQShader *withShader, RQDrawMode mode, unsigned int offset, unsigned int count)
 {
+    portRateDraws++;
+    portRateDrawIndices += count;
     withShader->Select();
     renderQueue->QueueCommand(rqDrawNonIndexed);
     {

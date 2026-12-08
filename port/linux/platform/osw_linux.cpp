@@ -1863,6 +1863,11 @@ extern "C" int WINAPI ShowCursor(BOOL show)
 bool portRateTrace;
 unsigned long long portRateQueueWait, portRateCdWait, portRateCdBytes;
 unsigned portRateQueueFlushes, portRateQueueFinishes, portRateCdReads;
+// the draw calls queued in the second, and how many took their vertices from memory (a copy into the queue and the
+// driver) rather than a buffer the renderer keeps (rq/RQDraw.cpp, rq/RQBuffer.cpp): a phone's frame is CPU-bound on
+// submission when these run high against its rate
+unsigned portRateDraws, portRateCpuDraws;
+unsigned long long portRateDrawIndices, portRateCpuBytes;
 
 unsigned long long PortNanoseconds()
 {
@@ -1956,6 +1961,13 @@ static void TraceGameRate()
     fprintf(stderr, "rate: frames under 2 ms %u, 2-14 ms %u, 14 ms or longer %u\n", shortFrames, midFrames,
             longFrames);
     shortFrames = midFrames = longFrames = 0;
+    static unsigned long long queueWaitRead;
+    fprintf(stderr, "rate: draws %u (%u from memory, %.1f MB queued), %llu indices, main thread waited %.1f ms\n",
+            portRateDraws, portRateCpuDraws, portRateCpuBytes / 1048576.0, portRateDrawIndices,
+            (portRateQueueWait - queueWaitRead) / 1e6);
+    queueWaitRead = portRateQueueWait;
+    portRateDraws = portRateCpuDraws = 0;
+    portRateDrawIndices = portRateCpuBytes = 0;
     start = now.QuadPart;
     gameStart = CTimer::m_snTimeInMilliseconds;
     nonClippedStart = CTimer::m_snTimeInMillisecondsNonClipped;

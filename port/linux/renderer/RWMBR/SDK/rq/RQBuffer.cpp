@@ -1,6 +1,10 @@
 #include "RQBuffer.h"
 #include "RenderQueue.h"
 
+// the rate trace's (osw_linux.cpp): the vertex data copied into the queue for a draw that has no buffer (Set below)
+extern unsigned portRateCpuDraws;
+extern unsigned long long portRateCpuBytes;
+
 RQVertexBuffer *RQVertexBuffer::curBuffer;
 RQVertexState *RQVertexState::curState;
 RQIndexBuffer *RQIndexBuffer::curBuffer;
@@ -53,6 +57,8 @@ void RQVertexBuffer::Set(const void *data, unsigned int size, void (*QueueCPUDat
         }
         renderQueue->ApplyQueued();
     }
+    portRateCpuDraws++;
+    portRateCpuBytes += size;
     renderQueue->PrepareFor(size + 24);
     renderQueue->QueueCommand(rqVertexBufferCPU);
     renderQueue->QueueData(&size, sizeof(size));
@@ -135,6 +141,7 @@ void RQIndexBuffer::Set(const void *data, unsigned int size)
         }
         renderQueue->ApplyQueued();
     }
+    portRateCpuBytes += newSize;
     renderQueue->PrepareFor(newSize + 12);
     renderQueue->QueueCommand(rqIndexBufferCPU);
     renderQueue->QueueData(&newSize, sizeof(newSize));
