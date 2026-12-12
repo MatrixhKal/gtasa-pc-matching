@@ -18,11 +18,24 @@
 #define RADAR_MAP_HALF_WIDTH 3000.0f  // real name unknown; same as WORLD_HALF_SIZE (World.h), for Frontend.cpp
 
 // the radar's place on the 640 x 448 screen that SCALE_HUD_X and SCALE_HUD_Y scale from: its left edge, its top
-// as a distance up from the screen's bottom, and its size. Real names unknown: Android's radar is the touch widget's
+// as a distance up from the screen's bottom, and its size. Real names unknown
+#ifdef PLATFORM_LINUX
+// Android's radar, at the screen's top left: the touch widget's square, its centre 50, 70 and its half-size 45
+// (TouchDefaultPhoneWidescreen.cfg's WIDGET_POSITION_RADAR), 90 across. The reference phone's RadarShapeR draws the map
+// across the full width and 90% of the height (its RadarRectY 0.9), its square corners (RadarShape 1) with no outline
+// (RadarOutline 0): 90 wide by 81 high, its top 4.5 down. Android's WIDGET_FLAG_PRESERVE_ASPECT scales both sides by
+// HUD_MULT_X (not HUD_MULT_Y), so the two height terms divide it back out at runtime, for SCALE_HUD_Y to put it back
+// (measured at 1200 x 540: 9.375..178.125 across, 8.4375..160.3125 down)
+#define RADAR_LEFT 5.0f  // real name unknown
+#define RADAR_TOP_FROM_BOTTOM (448.0f - 4.5f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
+#define RADAR_WIDTH 90.0f  // real name unknown
+#define RADAR_HEIGHT (81.0f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
+#else
 #define RADAR_LEFT 40.0f  // real name unknown
 #define RADAR_TOP_FROM_BOTTOM 104.0f  // real name unknown
 #define RADAR_WIDTH 94.0f  // real name unknown
 #define RADAR_HEIGHT 76.0f  // real name unknown
+#endif
 
 // CRadar::m_radarRange, in world units: on foot, zooming out with the vehicle's speed (or a plane's height / 200) from
 // RADAR_ZOOM_OUT_START to RADAR_ZOOM_OUT_END, and the frontend map's. Real names unknown: Android has the literals
