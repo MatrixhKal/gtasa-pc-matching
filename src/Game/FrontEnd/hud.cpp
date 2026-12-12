@@ -152,6 +152,341 @@ Int16 TimerFlashTimer;
 float textBoxWidth = HUD_HELP_BOX_WIDTH;
 float textBoxYOffset = HUD_HELP_BOX_Y_OFFSET;
 
+#ifdef PLATFORM_LINUX
+// The help text as the mobile port's CWidgetHelpText (WidgetHelpText.cpp) has it: a queue of up to ten messages, five
+// seconds each (nine for a "forever" one), cross-fading in a black box over the upper left. The box is the touch config's
+// WIDGET_POSITION_HELP_TEXT_ALT (205, 55, 100, 40); the text's height comes from WIDGET_POSITION_HELP_TEXT's (27), as
+// its constructor reads it, and the queue and timing are its ProcessMidScreenStyle's. The touch interface's tap to end a
+// message early is the one piece left out, the port having no widget layer: a help message runs its period out.
+#define MAX_HELP_MESSAGES 10  // the queue's size
+#define HELP_MESSAGE_PERIOD 5.0f  // seconds on screen
+#define HELP_MESSAGE_INFINITE_PERIOD 9.0f
+#define HELP_TEXT_FADE_TIME 0.325f  // seconds to fade the text in or out
+#define HELP_TEXT_ORIGIN_X 205.0f
+#define HELP_TEXT_ORIGIN_Y 55.0f
+#define HELP_TEXT_SCALE_X 100.0f
+#define HELP_TEXT_SCALE_Y 40.0f
+#define HELP_TEXT_HEIGHT 27.0f
+
+enum
+{
+    HELP_STATE_IDLE = 0,
+    HELP_STATE_ANIMATING_IN,
+    HELP_STATE_WAITING,
+    HELP_STATE_TRANSITION_OUT,
+    HELP_STATE_TRANSITION_IN,
+    HELP_STATE_ANIMATING_OUT,
+};
+
+struct QueuedHelpMessage
+{
+    char m_GxtString[MAX_MESSAGE_LENGTH];
+    float m_fDisplayPeriod;
+    UInt16 m_nStatID;
+    float m_fStatRate;
+    float m_fStatMaxValue;
+};
+
+static QueuedHelpMessage ms_HelpMessages[MAX_HELP_MESSAGES];
+static float ms_HelpTextAlpha;
+static float ms_HelpBackdropAlpha;
+static float ms_HelpStateTime;
+static Int32 ms_HelpState;
+
+static void MobileHelpTextClearMessage(QueuedHelpMessage &message)
+{
+    message.m_GxtString[0] = 0;
+    message.m_fDisplayPeriod = 0.0f;
+    message.m_nStatID = 0;
+    message.m_fStatRate = 0.0f;
+    message.m_fStatMaxValue = 0.0f;
+}
+
+static void MobileHelpTextReset()
+{
+    for (int ndx = 0; ndx < MAX_HELP_MESSAGES; ndx++)
+        MobileHelpTextClearMessage(ms_HelpMessages[ndx]);
+
+    ms_HelpTextAlpha = 0.0f;
+    ms_HelpBackdropAlpha = 0.0f;
+    ms_HelpStateTime = 0.0f;
+    ms_HelpState = HELP_STATE_IDLE;
+}
+
+static int MobileHelpTextNumQueuedMessages()
+{
+    int nNumQueuedMessages = 0;
+
+    for (int ndx = 0; ndx < MAX_HELP_MESSAGES; ndx++)
+    {
+        if (CMessages::GetGxtStringLength(ms_HelpMessages[ndx].m_GxtString))
+            nNumQueuedMessages++;
+    }
+
+    return nNumQueuedMessages;
+}
+
+static bool MobileHelpTextIsStringQueued(char *pMessage)
+{
+    for (int ndx = 0; ndx < MAX_HELP_MESSAGES; ndx++)
+    {
+        if (CMessages::GxtStringCompare(pMessage, ms_HelpMessages[ndx].m_GxtString, MAX_MESSAGE_LENGTH))
+            return true;
+    }
+
+    return false;
+}
+
+// A full queue drops the message, and so does a plain one already queued
+static void MobileHelpTextAddMessageToQueue(char *pMessage, bool bInfinite, UInt16 nStatID, float fStatRate,
+                                            float fStatMaxValue)
+{
+    if (CMessages::GetGxtStringLength(ms_HelpMessages[MAX_HELP_MESSAGES - 1].m_GxtString))
+        return;
+
+    if (!nStatID && MobileHelpTextIsStringQueued(pMessage))
+        return;
+
+    for (int ndx = 0; ndx < MAX_HELP_MESSAGES; ndx++)
+    {
+        if (CMessages::GetGxtStringLength(ms_HelpMessages[ndx].m_GxtString) == 0)
+        {
+            CMessages::GxtStringCopy(ms_HelpMessages[ndx].m_GxtString, pMessage, MAX_MESSAGE_LENGTH);
+            ms_HelpMessages[ndx].m_fDisplayPeriod = bInfinite ? HELP_MESSAGE_INFINITE_PERIOD : HELP_MESSAGE_PERIOD;
+            ms_HelpMessages[ndx].m_nStatID = nStatID;
+            ms_HelpMessages[ndx].m_fStatRate = fStatRate;
+            ms_HelpMessages[ndx].m_fStatMaxValue = fStatMaxValue;
+            return;
+        }
+    }
+}
+
+// Drop the queued messages; the one on screen goes too on a hard reset (or if there is none), else it's cut short to
+// fade out within an eighth of a second
+static void MobileHelpTextClearQueue(bool bHardReset)
+{
+    for (int ndx = 1; ndx < MAX_HELP_MESSAGES; ndx++)
+        MobileHelpTextClearMessage(ms_HelpMessages[ndx]);
+
+    if (!bHardReset && CMessages::GetGxtStringLength(ms_HelpMessages[0].m_GxtString))
+    {
+        if (ms_HelpState == HELP_STATE_WAITING)
+            ms_HelpStateTime = CMaths::Max(ms_HelpStateTime, ms_HelpMessages[0].m_fDisplayPeriod - 0.125f);
+        else
+            ms_HelpMessages[0].m_fDisplayPeriod = 0.125f;
+    }
+    else
+    {
+        MobileHelpTextClearMessage(ms_HelpMessages[0]);
+        ms_HelpState = HELP_STATE_IDLE;
+        ms_HelpStateTime = 0.0f;
+    }
+}
+
+// The stat's name and its bar chart, mid-screen style: the name rides the box's middle line, the bar and the "+"/"-"
+// under it
+static void MobileHelpTextRenderStat(float fX, float fTextScale, const CRect &rectClient, const CRect &rectScreen)
+{
+    if (ms_HelpMessages[0].m_nStatID < 10)
+        sprintf(gString, "STAT00%d", ms_HelpMessages[0].m_nStatID);
+    else if (ms_HelpMessages[0].m_nStatID < 100)
+        sprintf(gString, "STAT0%d", ms_HelpMessages[0].m_nStatID);
+    else
+        sprintf(gString, "STAT%d", ms_HelpMessages[0].m_nStatID);
+
+    float fClientWidth = rectClient.top - rectClient.bottom;
+    float fClientCenterY = (rectClient.top + rectClient.bottom) * 0.5f;
+    float fLength = CFont::GetStringWidth(TheText.Get(gString), true, false);
+
+    if (fLength > fClientWidth)
+        CFont::SetScale(fClientWidth / fLength * fTextScale * 0.54f, fClientWidth / fLength * fTextScale);
+
+    float fSpacing = CFont::GetHeight() * -0.1f;
+    CFont::PrintString(fX, fClientCenterY - CFont::GetHeight() + fSpacing, TheText.Get(gString));
+
+    float fStatValue;
+    if (ms_HelpMessages[0].m_nStatID == GANG_MEMBER_COUNT)
+        fStatValue = CPedGroups::ms_groups[FindPlayerPed()->GetPlayerData()->m_PlayerGroup]
+                         .GetGroupMembership()
+                         ->CountMembersExcludingLeader();
+    else
+        fStatValue = CStats::GetStatValue(ms_HelpMessages[0].m_nStatID);
+
+    fSpacing = CFont::GetHeight() * 0.1f;
+    float fBarChartY = fSpacing + fClientCenterY;
+    float fBarChartWidth = CMaths::Min(SCALE_HUD_X(75.0f), rectScreen.right - fX + SCALE_HUD_X(-14.0f));
+
+    // a "+" (a stat going up) draws the bar's change in HUD_COLOUR_GREEN, anything else in HUD_COLOUR_RED
+    AsciiToGxtChar("+", gGxtString);
+    bool bPlusSign = CMessages::GxtStringCompare(gGxtString, ms_HelpMessages[0].m_GxtString, MAX_MESSAGE_LENGTH);
+
+    CSprite2d::DrawBarChart(fX, fBarChartY, fBarChartWidth, HELP_TEXT_HEIGHT * HUD_MULT_Y * 0.7f,
+                            CMaths::Max(fStatValue / ms_HelpMessages[0].m_fStatMaxValue * 100.0f, 2.0f),
+                            CMaths::Max(ms_HelpMessages[0].m_fStatRate / ms_HelpMessages[0].m_fStatMaxValue, 3.0f),
+                            false, true, HudColour.GetRGB(HUD_COLOUR_WHITE, ms_HelpTextAlpha * 255.0f),
+                            HudColour.GetRGB(bPlusSign ? HUD_COLOUR_GREEN : HUD_COLOUR_RED, ms_HelpTextAlpha * 255.0f));
+
+    CFont::PrintString(fX + fBarChartWidth + SCALE_HUD_X(2.0f), fBarChartY, ms_HelpMessages[0].m_GxtString);
+}
+
+// CWidgetHelpText::ProcessMidScreenStyle: IDLE until a message is queued, ANIMATING_IN (text and backdrop fade in),
+// WAITING for its display period, then ANIMATING_OUT back to IDLE, or, when another message waits, TRANSITION_OUT and
+// TRANSITION_IN to fade the text alone across to it
+static void MobileHelpTextProcess()
+{
+    float fElapsedTime = CTimer::GetTimeStepInSeconds();
+    float fTextHeight = HELP_TEXT_HEIGHT * HUD_MULT_Y;
+
+    CRect rectScreen(HELP_TEXT_ORIGIN_X * HUD_MULT_X - HELP_TEXT_SCALE_X * HUD_MULT_X,
+                     HELP_TEXT_ORIGIN_Y * HUD_MULT_Y - HELP_TEXT_SCALE_Y * HUD_MULT_Y,
+                     HELP_TEXT_ORIGIN_X * HUD_MULT_X + HELP_TEXT_SCALE_X * HUD_MULT_X,
+                     HELP_TEXT_ORIGIN_Y * HUD_MULT_Y + HELP_TEXT_SCALE_Y * HUD_MULT_Y);
+    float fPadding = (rectScreen.right - rectScreen.left) * 0.025f;
+    float fClientHeight = rectScreen.top - rectScreen.bottom - 2.0f * fPadding;
+    CRect rectClient(rectScreen.left + fPadding, rectScreen.bottom + fPadding, rectScreen.right - fPadding,
+                     rectScreen.top - fPadding);
+
+    if (CMessages::GetGxtStringLength(ms_HelpMessages[0].m_GxtString) == 0)
+        return;
+
+    switch (ms_HelpState)
+    {
+    case HELP_STATE_IDLE:
+        ms_HelpTextAlpha = 0.0f;
+        ms_HelpBackdropAlpha = 0.0f;
+
+        if (CMessages::GetGxtStringLength(ms_HelpMessages[0].m_GxtString))
+        {
+            ms_HelpState = HELP_STATE_ANIMATING_IN;
+            ms_HelpStateTime = 0.0f;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_DISPLAY_INFO, 0.0f, 1.0f);
+        }
+        break;
+
+    case HELP_STATE_ANIMATING_IN:
+        ms_HelpStateTime = CMaths::Min(ms_HelpStateTime + fElapsedTime, HELP_TEXT_FADE_TIME);
+        ms_HelpTextAlpha = CMaths::Min(ms_HelpStateTime / HELP_TEXT_FADE_TIME, 1.0f);
+        ms_HelpBackdropAlpha = ms_HelpTextAlpha;
+
+        if (ms_HelpTextAlpha == 1.0f)
+        {
+            ms_HelpState = HELP_STATE_WAITING;
+            ms_HelpStateTime = 0.0f;
+        }
+        break;
+
+    case HELP_STATE_WAITING:
+        ms_HelpStateTime = CMaths::Min(ms_HelpStateTime + fElapsedTime, ms_HelpMessages[0].m_fDisplayPeriod);
+        ms_HelpTextAlpha = 1.0f;
+        ms_HelpBackdropAlpha = 1.0f;
+
+        if (ms_HelpStateTime == ms_HelpMessages[0].m_fDisplayPeriod)
+        {
+            if (CMessages::GetGxtStringLength(ms_HelpMessages[1].m_GxtString))
+                ms_HelpState = HELP_STATE_TRANSITION_OUT;
+            else
+                ms_HelpState = HELP_STATE_ANIMATING_OUT;
+
+            ms_HelpStateTime = 0.0f;
+        }
+        break;
+
+    case HELP_STATE_TRANSITION_OUT:
+        ms_HelpStateTime = CMaths::Min(ms_HelpStateTime + fElapsedTime, HELP_TEXT_FADE_TIME);
+        ms_HelpTextAlpha = 1.0f - CMaths::Min(ms_HelpStateTime / HELP_TEXT_FADE_TIME, 1.0f);
+        ms_HelpBackdropAlpha = 1.0f;
+
+        if (ms_HelpTextAlpha == 0.0f)
+        {
+            ms_HelpState = HELP_STATE_TRANSITION_IN;
+            ms_HelpStateTime = 0.0f;
+
+            for (int ndx = 0; ndx < MAX_HELP_MESSAGES - 1; ndx++)
+                ms_HelpMessages[ndx] = ms_HelpMessages[ndx + 1];
+
+            MobileHelpTextClearMessage(ms_HelpMessages[MAX_HELP_MESSAGES - 1]);
+
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_DISPLAY_INFO, 0.0f, 1.0f);
+        }
+        break;
+
+    case HELP_STATE_TRANSITION_IN:
+        ms_HelpStateTime = CMaths::Min(ms_HelpStateTime + fElapsedTime, HELP_TEXT_FADE_TIME);
+        ms_HelpTextAlpha = CMaths::Min(ms_HelpStateTime / HELP_TEXT_FADE_TIME, 1.0f);
+        ms_HelpBackdropAlpha = 1.0f;
+
+        if (ms_HelpTextAlpha == 1.0f)
+        {
+            ms_HelpState = HELP_STATE_WAITING;
+            ms_HelpStateTime = 0.0f;
+        }
+        break;
+
+    case HELP_STATE_ANIMATING_OUT:
+        ms_HelpStateTime = CMaths::Min(ms_HelpStateTime + fElapsedTime, HELP_TEXT_FADE_TIME);
+        ms_HelpTextAlpha = 1.0f - CMaths::Min(ms_HelpStateTime / HELP_TEXT_FADE_TIME, 1.0f);
+        ms_HelpBackdropAlpha = ms_HelpTextAlpha;
+
+        if (ms_HelpTextAlpha == 0.0f)
+        {
+            ms_HelpState = HELP_STATE_IDLE;
+            ms_HelpStateTime = 0.0f;
+            ms_HelpMessages[0].m_GxtString[0] = 0;
+        }
+        break;
+    }
+
+    CFont::SetProportional(true);
+    CFont::SetOrientation(FO_LEFT);
+    CFont::SetJustify(false);
+    CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
+    CFont::SetBackground(false, false);
+    CFont::SetDropShadowPosition(0);
+    CFont::SetColor(CRGBA(255, 255, 255, ms_HelpTextAlpha * 255.0f));
+
+    // Android's CFont::SetScale(s) is this engine's (s * 0.54f, s)
+    CFont::SetScale(0.54f, 1.0f);
+    float fTextScale = fTextHeight / CMaths::Max(CFont::GetHeight(), 1.0f) * 0.75f;
+    CFont::SetScale(fTextScale * 0.54f, fTextScale);
+
+    if (ms_HelpMessages[0].m_nStatID)
+    {
+        CFont::SetWrapx(RsGlobal.screenWidth);
+        rectClient.top = rectClient.bottom + 2.0f * CFont::GetHeight();
+        rectScreen.top = fPadding + rectClient.top;
+    }
+    else
+    {
+        CFont::SetWrapx(rectClient.right);
+
+        while (true)
+        {
+            int nLines = CFont::GetNumberLines(rectClient.left, rectClient.bottom, ms_HelpMessages[0].m_GxtString);
+
+            if (nLines * CFont::GetHeight() < fClientHeight)
+            {
+                rectClient.top = rectClient.bottom + nLines * CFont::GetHeight();
+                rectScreen.top = fPadding + rectClient.top;
+                break;
+            }
+
+            fTextScale *= 0.98f;
+            CFont::SetScale(fTextScale * 0.54f, fTextScale);
+        }
+    }
+
+    CSprite2d::DrawRect(rectScreen, CRGBA(0, 0, 0, ms_HelpBackdropAlpha * 128.0f),
+                        CRGBA(0, 0, 0, ms_HelpBackdropAlpha * 128.0f),
+                        CRGBA(0, 0, 0, ms_HelpBackdropAlpha * 255.0f),
+                        CRGBA(0, 0, 0, ms_HelpBackdropAlpha * 255.0f));
+
+    if (ms_HelpMessages[0].m_nStatID)
+        MobileHelpTextRenderStat(rectClient.left, fTextScale, rectClient, rectScreen);
+    else
+        CFont::PrintString(rectClient.left, rectClient.bottom, ms_HelpMessages[0].m_GxtString);
+}
+#endif
+
 void CHud::Shutdown()
 {
     int32 hudTxdId;
@@ -189,6 +524,9 @@ void CHud::ReInitialise()
     CHud__HelpMessagePermanence = false;
     CHud__HelpMessageDisplayTime = 1.0f;
     textBoxWidth = HUD_HELP_BOX_WIDTH;
+#ifdef PLATFORM_LINUX
+    MobileHelpTextReset();
+#endif
 
     m_pVehicleName = NULL;
     m_pLastVehicleName = NULL;
@@ -289,7 +627,11 @@ void CHud::GetRidOfAllHudMessages(bool8 bIgnoreMissionTitle)
 
 bool8 CHud::HelpMessageShown()
 {
+#ifdef PLATFORM_LINUX
+    return MobileHelpTextNumQueuedMessages() > 0;
+#else
     return m_HelpMessageState != ZONE_OFF;
+#endif
 }
 
 float CHud::GetYPosBasedOnHealth(uint8 player, float initial_pos, int8 adjuster)
@@ -312,6 +654,22 @@ void CHud::SetZoneName(char *pZoneName, bool8 forced)
 
 void CHud::SetHelpMessage(const char *pString, bool bQuick, bool bPermanent, bool bBrief)
 {
+#ifdef PLATFORM_LINUX
+    // Android's: the widget takes the message or, with none, drops the queue; the brief too
+    if (pString)
+    {
+        char HelpMessage[MAX_MESSAGE_LENGTH];
+
+        CMessages::GxtStringCopy(HelpMessage, (char *)pString, MAX_MESSAGE_LENGTH);
+        CMessages::InsertPlayerControlKeysInString(HelpMessage);
+        MobileHelpTextAddMessageToQueue(HelpMessage, bPermanent, 0, 0.0f, 0.0f);
+    }
+    else
+        MobileHelpTextClearQueue(false);
+
+    if (bBrief)
+        CMessages::AddToPreviousBriefArray((char *)pString, -1, -1, -1, -1, -1, -1, NULL);
+#else
     if (m_BigMessage[BIG_MESSAGE_5][0] || CGarages::MessageIDString[0] || CReplay::Mode == REPLAY_MODE_PLAYBACK ||
         CCutsceneMgr::IsCutsceneRunning())
         return;
@@ -349,10 +707,19 @@ void CHud::SetHelpMessage(const char *pString, bool bQuick, bool bPermanent, boo
     statid = 0;
     nStatMaxValue = STAT_CAPPED_MAX;
     fStatValue = 0.0f;
+#endif
 }
 
 void CHud::SetHelpMessageStatUpdate(bool8 bIncrement, UInt16 nStatID, float fValue, float fMaxValue)
 {
+#ifdef PLATFORM_LINUX
+    // Android's: the stat's change is one more queued message, its bar chart drawn mid-screen style
+    char HelpMessage[MAX_MESSAGE_LENGTH];
+
+    strcpy(gString, bIncrement ? "+" : "-");
+    AsciiToGxtChar(gString, HelpMessage);
+    MobileHelpTextAddMessageToQueue(HelpMessage, false, nStatID, fValue, fMaxValue);
+#else
     if (m_BigMessage[BIG_MESSAGE_5][0] || CGarages::MessageIDString[0] || CReplay::Mode == REPLAY_MODE_PLAYBACK ||
         CCutsceneMgr::IsCutsceneProcessing())
         return;
@@ -376,11 +743,16 @@ void CHud::SetHelpMessageStatUpdate(bool8 bIncrement, UInt16 nStatID, float fVal
     if (!bIncrement)
         strcpy(gString, "-");
     AsciiToGxtChar(gString, m_HelpMessage);
+#endif
 }
 
 // real name unknown: named from what it does, after CHud::SetHelpMessage (PRINT_HELP_FOREVER_WITH_NUMBER's) (was sub_588e30)
 void SetHelpMessageWithNumber(char *pText, Int32 Number, bool bQuick, bool bPermanent)
 {
+#ifdef PLATFORM_LINUX
+    // Android's PRINT_HELP_FOREVER_WITH_NUMBER does nothing (script7.cpp's 1299): no help to show
+    return;
+#else
     char String[800];  // twice MAX_MESSAGE_LENGTH: as long as the strings CMessages's Add functions test
 
     if (CHud::m_BigMessage[BIG_MESSAGE_5][0] || CGarages::MessageIDString[0] || CReplay::Mode == REPLAY_MODE_PLAYBACK ||
@@ -407,6 +779,7 @@ void SetHelpMessageWithNumber(char *pText, Int32 Number, bool bQuick, bool bPerm
     statid = 0;
     nStatMaxValue = STAT_CAPPED_MAX;
     fStatValue = 0.0f;
+#endif
 }
 
 void CHud::SetVehicleName(char *pVehName)
@@ -1356,6 +1729,13 @@ void CHud::DrawMissionTimers()
 //   double 0.6 don't.
 void CHud::DrawHelpText()
 {
+#ifdef PLATFORM_LINUX
+    // Android's: the widget draws itself, and not during a cutscene or a garage's message
+    if (CCutsceneMgr::IsCutsceneRunning() || CGarages::MessageIDString[0])
+        return;
+
+    MobileHelpTextProcess();
+#else
     if (m_HelpMessage[0])
     {
         if (!CMessages::GxtStringCompare(m_HelpMessage, m_LastHelpMessage, MAX_MESSAGE_LENGTH))
@@ -1545,6 +1925,7 @@ void CHud::DrawHelpText()
     }
     else
         m_HelpMessageState = ZONE_OFF;
+#endif
 }
 
 void CHud::DrawScriptText(Bool8 bBeforeFade)
