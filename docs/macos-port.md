@@ -76,7 +76,7 @@ the x86-64 and arm64 Linux builds' (#4659, #4660): macOS is LP64 like Linux, and
   so it's asked once. A start from Terminal in another folder gets the message as before, and so does one with
   `$GTASA_PORT_NO_MESSAGE_BOX` (tests); `$GTASA_PORT_DATA_CHOOSE` stands for the player's pick in tests. The
   remembered folder is shared with Linux.
-- **User folder** (saves, `gta_sa.set`, Gallery, User Tracks, `settings.ini`): `$GTASA_USER_DIR`, else
+- **User folder** (saves, `sa.ini`, the settings ([docs/settings.md](settings.md)), Gallery, User Tracks): `$GTASA_USER_DIR`, else
   `~/Library/Application Support/gtasa-pc`.
 - An older macOS gives a Finder start a `-psn_...` argument: it's dropped.
 
@@ -152,9 +152,9 @@ The renderer (#4680): RWMBR's driver as on Linux, with a third backend for its r
 (`port/linux/renderer/RWMBR/SDK/rq/metal/`, Objective-C++ with ARC), written after `rq/vulkan`: the same commands,
 the same structure (device, shaders, state, buffers, textures), the same GL state mappings.
 
-- **One backend, nothing renamed.** macOS links Metal's set alone (`RQ_SINGLE_BACKEND`): `RQBackend.cpp` leaves out
-  its dispatchers and the set keeps the common names, so `prefix-backend.py` (objcopy, which Xcode lacks for Mach-O)
-  isn't needed. There's no selection window ([Start-up](#start-up)). The driver's other units compile against the Khronos headers
+- **One backend, no prefix.** macOS links Metal's set alone (`RQ_SINGLE_BACKEND`): `RQBackend.cpp` leaves out
+  its dispatchers and the set keeps the common names (no `RQ_BACKEND_PREFIX`, so `rq/RQBackendNames.h` changes
+  nothing and `RQ_BACKEND_MEMBER(Create)` is `Create`). There's no selection window ([Start-up](#start-up)). The driver's other units compile against the Khronos headers
   in `thirdparty/khronos` with no GL library: the one GL call outside `rq/es2`, `DXTTextureSwizzler.cpp`'s upload
   wrapper, is left out (`GTASA_PORT_NO_GL`).
 - **Shaders:** the ES2 builder's GLSL, turned into Vulkan GLSL by `rq/vulkan/RQVKGLSL.cpp` (compiled into the set as it
@@ -183,6 +183,13 @@ the same structure (device, shaders, state, buffers, textures), the same GL stat
 - **2D depth** (#4934, #4940) is the driver's (`baim2dgl.cpp`), so Metal has it as it is. **MSAA** (#4946): the back
   buffer multisampled (1, 2 and 4 samples on the M4 Pro), resolved as each pass on it ends
   (`StoreAndMultisampleResolve`); FXAA is the swap's pass with `fxaa_glsl.h`.
+- **Smooth Gradients** (#5614, Display Setup > Advanced, on by default; [linux-port.md](linux-port.md#smooth-gradients)):
+  on, the back buffer, its multisampled colour and the render targets are `RGBA16Unorm` (every Mac's GPU draws to,
+  blends into and filters it), the pipelines are made for that format (part of their key, with the clear's and the
+  back buffer copy's), and the swap's pass is `rq/vulkan`'s smooth one (the 16-bit gamma ramp and the dither,
+  `glue/smooth_glsl.h`), compiled to MSL as the others are. The row is taken at the swap that follows it, which makes
+  the back buffer and the targets' textures again, as a mode change does: no restart. Built by CI; not run on a Mac
+  yet (the test Mac was offline when it was written).
 
 ### Start-up
 
@@ -192,8 +199,8 @@ macOS has one renderer, Metal, so the `.app` starts the game directly, with no s
 whose renderer list has one entry, as `$GTASA_PORT_SELECT=skip` does, and takes what the window would have
 preselected:
 
-- the display saved in `settings.ini` (`[GTA:San Andreas] Display`), else the first (the main display);
-- the video mode: the menu's resolution saved in `gta_sa.set`, else 800x600. Every mode is full screen on the
+- the display saved in `sa.ini` (`[Display] Display`), else the first (the main display);
+- the video mode: the menu's resolution saved in `sa.ini` (`[Display] Resolution`), else 800x600. Every mode is full screen on the
   desktop, as on Linux: the window takes the display's full screen with no mode change and the renderer scales the
   back buffer to it (`$GTASA_PORT_WINDOWED` keeps a window of the mode's size);
 - the renderer, Metal.
@@ -258,6 +265,26 @@ On the user's Mac (arm64, the [Metal](#metal) build), with no code change needed
   With the screen unlocked, the game's window took focus and three crosses went from the menu into a new game
   (state 9). The test pads now turn the hint on, since the test pad's `key` lines are pushed as events and arrive
   either way. Players keep SDL's default, which is PC's behaviour (`DISCL_FOREGROUND` pads).
+- **A real pad: the wired Xbox Series X|S controller** (045e:0b12, USB, Bluetooth off; #4666, 2026-12-05). It works
+  with no change. macOS binds its own driver to the wired pad (`com.apple.gamecontroller.driver.XboxGamepad`, a
+  DriverKit extension that makes a HID gamepad, usage 1/5), and the Game Controller framework offers it. The bundled
+  SDL (sdl2-compat 2.32.74 on Homebrew's SDL3 3.4.22, no libusb) takes it through its MFi driver as
+  "Xbox Series X Controller" (045e:0b13, the framework's product id), about 90 ms after the pad subsystem starts, on
+  the first event pump. SDL's HIDAPI drivers leave it alone (`driver = NONE (DISABLED)`, also with the HIDAPI Xbox
+  hints on), so libusb isn't needed and wouldn't be used. The pad comes too late for `diPadInit` in `WinMain`, so the
+  game takes it through the hot-plug path (#4641): `SDL2: Xbox Series X Controller plugged in`, `pad 0: ... a game
+  controller`, `pads: 1 attached`. In a windowed run with the user at the Mac, the pad drove the menus (A, B, D-pad),
+  and a headless SDL program counted 150 of their presses. The user's earlier run where it did nothing had the pad
+  connected badly: the kernel log shows the cable dropping (`terminateDevice: ... hardware connection lost`) at
+  02:19 and again at 02:23. **If the pad isn't seen, unplug it and plug it in again**, in or out of the game. Two
+  limits: the Game Controller framework needs the Cocoa event loop, so a run on SDL's `offscreen` driver sees no pad
+  (with `SDL_JOYSTICK_MFI=0` SDL's IOKit driver takes it instead), and without focus SDL drops a pad's presses unless
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS` is on (above). Bluetooth pads go the same way, through the Game Controller
+  framework. The app needs no Bluetooth usage description, since it doesn't use CoreBluetooth itself.
+- **A pad SDL doesn't know** (#5547): as on Linux ([docs/linux-port.md](linux-port.md#input)), each pad's stderr line
+  gives its name, GUID and SDL's mapping, and `gamecontrollerdb.txt` in the user folder
+  (`~/Library/Application Support/gtasa-pc`) adds or replaces mappings; leave a line's `platform:` field out (SDL
+  skips a line whose platform isn't the one it runs on).
 
 ### Checks without a person (#4666)
 

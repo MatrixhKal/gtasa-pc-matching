@@ -338,8 +338,10 @@ void FxEmitterBP_c::Render(RwCamera *camPtr, uint32 txdHashKey, float brightness
                                       prtPtr->m_fxSysPtr->m_bpPtr->m_length, false, &renderInfo);
 
         // A fix of PC's own frame-rate dependence (#4956): a particle with a smoke trail (an explosion's debris)
-        // leaves one smoke particle each frame it's drawn in PC, as often as at 25 fps here (fx.h)
-        if (renderInfo.smokeType > -1 && FxParticlesThisFrame(FX_TRAIL_SMOKE_PER_FRAME, prtPtr) > 0)
+        // leaves one smoke particle each frame it's drawn in PC, as often as at 25 fps here (fx.h); the particle's slot
+        // spreads the frames
+        if (renderInfo.smokeType > -1 &&
+            FxParticlesThisFrame(FX_TRAIL_SMOKE_PER_FRAME, (uint32)(prtPtr - g_fxMan.m_emitterParticles)) > 0)
         {
             float bright = CGeneral::GetRandomNumberInRange(-renderInfo.smokeBright, renderInfo.smokeBright) / 255.0f;
 

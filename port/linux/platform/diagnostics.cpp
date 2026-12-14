@@ -946,6 +946,9 @@ void PortDiagnosticsSetGL(bool software, const char *format, ...)
 
 const char *PortDiagnosticsSoftwareGL() { return softwareRenderer[0] ? softwareRenderer : NULL; }
 
+// the last line printed (PortDiagnosticsLine)
+static char lastLine[1024];
+
 void PortDiagnosticsPrintLine()
 {
     std::string line = std::string("diagnostics: gta_sa ") + Architecture();
@@ -972,10 +975,17 @@ void PortDiagnosticsPrintLine()
         line += std::string(": ") + (description[0] ? description : failure[0] ? "failed: " + std::string(failure)
                                                                                  : std::string("not started"));
     }
+    // Display Setup's Smooth Gradients (#5614): whether this renderer has its 16-bit targets
+    if (PortRenderSmoothGradients()[0])
+        line += std::string("; smooth gradients: ") + PortRenderSmoothGradients();
     if (!vulkan)
         line += "; Vulkan " + LoaderVersion() + ", not used";
     fprintf(stderr, "%s\n", line.c_str());
+    // kept for the crash report, whose handler can't build it (#5619)
+    snprintf(lastLine, sizeof(lastLine), "%s", line.c_str());
 }
+
+const char *PortDiagnosticsLine() { return lastLine; }
 
 int PortDiagnose()
 {
@@ -1020,7 +1030,7 @@ int PortDiagnose()
         PrintEnv(variables[i]);
     char settings[64] = "";
     if (PortSettingsGetString("GTA:San Andreas", "Renderer", settings, sizeof(settings)))
-        printf("  settings.ini's renderer: %s\n", settings);
+        printf("  sa.ini's renderer: %s\n", settings);
     char note[256] = "";
     if (PortSettingsGetString("GTA:San Andreas", "RendererNote", note, sizeof(note)) && note[0])
         printf("  the last start's note: %s\n", note);

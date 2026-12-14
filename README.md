@@ -24,7 +24,7 @@ On Windows, clone with `git clone -c core.longpaths=true ...`: some of `docs/jou
 Nothing needs an SDK of the original's time: RenderWare 3.6's public headers are sa_modern's own
 (`src/RenderWare/include`, [docs/renderware-headers.md](docs/renderware-headers.md)), and zlib, libpng, libjpeg,
 libogg, libvorbis and the Khronos and Vulkan headers are their releases' files, committed in `thirdparty/`
-([docs/third-party.md](docs/third-party.md)). The Windows exes take D3DX9, OpenAL Soft and FFmpeg as prebuilt
+([docs/third-party.md](docs/third-party.md)). The Windows exes take D3DX9, OpenAL Soft, FFmpeg and SDL2 as prebuilt
 libraries from their publishers (`tools/windows_libs.py` downloads them into `build/windows-libs/` and checks each
 against its sha256); the Linux and macOS ports, the system's or Homebrew's packages. No game files.
 
@@ -39,8 +39,8 @@ against its sha256); the Linux and macOS ports, the system's or Homebrew's packa
 
 **Windows, from the command line.** `tools/windows.py` builds what the releases ship: ide/vs2025's units compiled by
 Visual Studio's MSVC with the Windows SDK and linked into an exe with three renderers chosen at every start (Direct3D
-9, OpenGL and Vulkan), its PDB and symbols file, and the DLLs it loads next to it (D3DX9_43, OpenAL Soft's OpenAL32 and
-FFmpeg's). It finds Visual Studio by itself (or run it from a Developer Command Prompt), and fetches
+9, OpenGL and Vulkan), its PDB and symbols file, and the DLLs it loads next to it (D3DX9_43, OpenAL Soft's OpenAL32,
+FFmpeg's and SDL2). It finds Visual Studio by itself (or run it from a Developer Command Prompt), and fetches
 `build/windows-libs/` first. Vulkan's shaders want the Vulkan SDK's glslc, or a SPIR-V table made on another host
 (`tools/vkspirv.py --out FILE`, then `GTASA_VULKAN_SPIRV_TABLE=FILE`); without either the exe has D3D9 and OpenGL.
 [ide/README.md](ide/README.md) has the details. Both ways embed `src/Game/win/gta_sa.manifest`: the game's ANSI code
@@ -51,11 +51,54 @@ script works, where PC's system code page turned letters outside it into '?'.
 Studio 2019 to 2026), configuration Normal, Win32 or x64: the game built by Visual Studio's own compiler with the same
 libraries, D3D9 only ([ide/README.md](ide/README.md)).
 
-**Windows: the user files.** Saves, `gta_sa.set`, `stats.html`, the gallery and `User Tracks/` go in "Documents\GTA San
-Andreas User Files", as PC's. When that can't be made or written (no documents folder, a stale or too long one,
+**Windows: pads.** The Windows exes read pads through SDL2's game controllers, as the Linux and macOS ports do
+(#5638): any pad SDL knows (Xbox through XInput, DualShock 4, DualSense, Switch Pro and the thousands in SDL's
+database, or a `gamecontrollerdb.txt` in the user folder) in the PlayStation 2 layout PC's controls are written for,
+each trigger a button of its own, the right stick, Start opening the pause menu, plugged in or out while the game runs,
+up to two, and the shake on the pad's motors (Controller Setup's Vibration row, on by default). The window, keyboard
+and mouse are PC's. Without `SDL2.dll` next to the
+exe the game reads PC's DirectInput pads as before.
+
+**Windows: the user files.** Saves, `sa.ini` (the settings, below), `stats.html`, the gallery and `User Tracks/` go in
+"Documents\GTA San Andreas User Files", as PC's. When that can't be made or written (no documents folder, a stale or too long one,
 Controlled folder access), they go in `%LOCALAPPDATA%\GTA San Andreas User Files`, then in the game's `data` folder if
 it can be written; PC used `data` at once, which a game in Program Files can't write without administrator rights. If
 none can be written, the game says so in a message box at start.
+
+**The settings: `sa.ini`.** Every setting is kept in one text file, `sa.ini`, in the user folder on every platform
+(Windows: "Documents\GTA San Andreas User Files"; Linux: `~/.local/share/gtasa-pc`; macOS: `~/Library/Application
+Support/gtasa-pc`): the menu's settings (brightness, volumes, radio, resolution...), the controls, one line an action
+(`PED_FIREWEAPON=Key:LCtrl, Mouse:Left, Pad:RB`), and the builds' own (the renderer, the frame limit, Vertical Sync,
+FXAA, Skip Intro (on by default), Discord Presence...). It can be edited with any text editor while the game isn't running; a value the
+game can't read is replaced by its default (the game says so on its output), and comments and keys it doesn't know are
+kept. [docs/settings.md](docs/settings.md) lists every key. The first start without a `sa.ini` makes it from PC's
+`gta_sa.set` and the settings the earlier builds kept in the registry (Windows) or `settings.ini` (Linux, macOS); those
+are left where they are and no longer read, so deleting `sa.ini` brings the old settings back at the next start, and
+deleting all three starts from the defaults.
+
+**Windows: troubleshooting.** A renderer that stops the game while it starts (a crash in its driver) is noticed at
+the next start: a message says so, and that start opens with Direct3D 9, so the device selection appears with Direct3D
+9 chosen and the crash noted under the lists; OK starts the game, and another renderer can still be chosen there.
+`set GTASA_RENDERER=d3d9` (or `opengl`, `vulkan`) before starting picks the renderer for that start in the place of
+the saved one. If Direct3D 9 is what stops, or the dialog still never appears, forget the saved renderer: open
+`sa.ini` in the user folder with Notepad, while the game isn't running, and empty the `Renderer=` and
+`RendererStarting=` lines (the game then starts with Direct3D 9).
+
+**The device selection's "Don't ask again"** (Windows and Linux) starts the game with the saved display, resolution
+and renderer, without the window. Hold Shift (or a pad's Back/Select) while the game starts to see the window again
+(on Linux, Shift works on X11 and XWayland; on SDL's Wayland driver, the pad's Back), or set Options > Display Setup
+> Screen > Start-up Window back to Show. The window comes back by itself after a crash, or when the saved display,
+resolution or renderer can't be used.
+
+**Windows: if the game crashes**, it writes `crash-<date>-<time>.txt` and a small minidump, `crash-<date>-<time>.dmp`,
+in the user folder (`Documents\GTA San Andreas User Files`, or where the paragraph above says). Open a [Crash
+report](https://github.com/Almamu/sa_modern/issues/new?template=crash_report.md) issue and attach both, with what you
+were doing. The `.txt` has the exe, the exception and where it happened, each thread's backtrace (named from
+`gta_sa.pdb` when it's next to the exe, else from `gta_sa.symbols.txt`) and the game's state; nothing personal (your
+profile folder is written `%USERPROFILE%`, and no save is read). The `.dmp` holds the threads' stacks and the list of
+loaded modules, for a debugger. The next start says where the report is, once, with a button that opens the folder.
+`set GTASA_PORT_CRASH_TEST=main` (or `worker`) before starting crashes the game on purpose once it plays, to check
+that a report is written.
 
 `tools/playtest.py` plays a Windows build under wine with scripted keys, and
 `port/linux/tools/side-by-side.py` plays scenes and saves through the scene hook (`port/linux/tools/scene-hook.patch`)
@@ -88,7 +131,7 @@ sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install gcc-multilib g++-multilib clang cmake pkg-config libsdl2-dev:i386 libgles-dev:i386 libegl-dev:i386 \
   libgl1-mesa-dri:i386 libopenal-dev:i386 libvorbis-dev:i386 libogg-dev:i386 libavcodec-dev:i386 libavformat-dev:i386 \
   libswscale-dev:i386
-sudo apt install libvulkan-dev:i386 libshaderc-dev:i386 mesa-vulkan-drivers:i386   # the Vulkan renderer (optional)
+sudo apt install libvulkan-dev:i386 mesa-vulkan-drivers:i386   # the Vulkan renderer (optional)
 export CC=clang CXX=clang++ PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
 cmake -S port/linux -B build/linux && cmake --build build/linux
 ```
@@ -101,7 +144,7 @@ renderer, audio, user tracks and movies it found; without one it falls back to a
 builds with no window at all, for tests).
 
 **Run:** `build/linux/gta_sa --data <the game's folder>` (or `GTASA_DATA=<folder>`, or start it in that folder; the
-folder is remembered). Saves, `gta_sa.set`, `User Tracks/`, the gallery and `settings.ini` (the registry's settings) go
+folder is remembered). Saves, `sa.ini` (the settings, below), `User Tracks/` and the gallery go
 in `$XDG_DATA_HOME/gtasa-pc`, by default `~/.local/share/gtasa-pc` (`GTASA_USER_DIR` to choose another), the Linux
 counterpart of "GTA San Andreas User Files"; PC's saves load as they are. File names are found without case, as on
 Windows.
@@ -112,8 +155,26 @@ Windows.
   (uncapped), with every frame evenly spaced. PC's own limiter alternated short and long frames, which made the camera
   and positional sound jitter (#4933, #4939; see the wiki's
   [Fixes](https://github.com/Almamu/sa_modern/wiki/Fixes) page).
+- The menu's Vertical Sync (Display Setup, Advanced; on by default) waits for the display's refresh, so the picture
+  never tears; off, frames are shown as soon as they're drawn, for the least input latency, and may tear. It applies
+  at once, and is kept in `sa.ini` as `VerticalSync`.
+- The menu's **Smooth Gradients** (Display Setup, Advanced; on by default; off is PC's own picture): on, the frame is
+  kept at 16 bits a colour until it's shown (the back buffer and the post effects' copies of it) and dithered by up to
+  one level on its way to the screen, which smooths the bands PC's colour filter leaves in the sky, fog, dark scenes
+  and skin, on every renderer (Direct3D 9, OpenGL, Vulkan, Metal). It applies at once, and is kept in `sa.ini` as
+  `SmoothGradients` ([docs/linux-port.md#smooth-gradients](docs/linux-port.md#smooth-gradients)).
+- **Discord Rich Presence** (on by default; Linux, macOS and Windows): with the Discord app running, your Discord
+  profile shows the mission you're on (or free roam, the main menu or paused), where you are ("Ganton, Los Santos",
+  in the game's language) and the time played. Display Setup, Advanced, Discord Presence turns it off, kept in
+  `sa.ini` as `DiscordPresence` (`0` off). Without Discord it does nothing
+  ([docs/linux-port.md#discord-rich-presence](docs/linux-port.md#discord-rich-presence)).
 - Keyboard and mouse are PC's controls. Pads go through PC's DirectInput code: up to two, any SDL game controller laid
-  out as the PlayStation 2 pad PC's defaults are written for, plugged in or out while the game runs.
+  out as the PlayStation 2 pad PC's defaults are written for, plugged in or out while the game runs, shaking where the
+  game shakes them (the Windows exes read pads the same way, #5638).
+- With a pad, the prompts show its own buttons as glyphs (Xbox, PlayStation, Switch or a generic pad's), and the
+  keyboard's names again once a key is pressed (#5634). The glyphs are `models/padbtns.txd`, in every release archive:
+  a build from source needs `assets/models/padbtns.txd` copied into the game's `models/`, or the pads' buttons keep
+  PC's names.
 
 **Troubleshooting.** A black window, a "renderer could not start" message or a start that ends at once is almost
 always a missing **32-bit graphics driver**: the i386 build loads only 32-bit libraries. Every start prints a
@@ -126,6 +187,14 @@ drivers: Debian/Ubuntu `libgl1-mesa-dri:i386 libegl-mesa0:i386 mesa-vulkan-drive
 `lib32-nvidia-utils`; NixOS `hardware.graphics.enable32Bit = true;`. NVIDIA's proprietary driver has its own 32-bit
 package of the same version. The x86-64 build (`-DGTASA_PORT_ARCH=x86_64`) needs none of them.
 [docs/linux-port.md#troubleshooting](docs/linux-port.md#troubleshooting) has the details.
+
+**If the game crashes** (Linux and macOS), it writes `crash-<date>-<time>.txt` in the user folder
+(`~/.local/share/gtasa-pc`, or `~/Library/Application Support/gtasa-pc` on macOS), and the last lines it prints say
+where; the next start says so too, once, with a button that opens the folder. Open a [Crash
+report](https://github.com/Almamu/sa_modern/issues/new?template=crash_report.md) issue, attach the file and say what you
+were doing. The report has the build, the renderer, where the game crashed (each thread's backtrace) and the game's
+state; nothing personal (your home folder is written `~`, and no save is read). If it hangs instead, the [hang
+report](docs/linux-port.md#if-the-game-hangs) is the same kind of file, `hang-*.txt`.
 
 **Known gaps** ([#4427](https://github.com/Almamu/sa_modern/issues/4427) tracks them): matfx's combined
 bump-and-environment pass needs a third texture stage the renderer doesn't have yet (no PC surface uses it), the 3D
@@ -185,6 +254,24 @@ python3 tools/data-files.py --fixes        # the fixes: the commits after the ba
 line ends and their formatting), then move `datafiles/sources` to it here. The releases ship the fixed files in each
 archive at their paths (below): copy them over your game's, keeping your own first.
 
+**The texts** (`text/american.gxt`, `french.gxt`, `german.gxt`, `italian.gxt`, `spanish.gxt`) are there as sources too, so that texts can be fixed and new
+ones added (the Good Citizen Bonus's `GOODBOY`, which the game asks for and 1.0 hasn't): `text/<language>/<TABLE>.txt`,
+one file per GXT table, one text a line (`0x<key hash> <key name> = <text>`, UTF-8; accented letters map through the
+GXT font's table). Their bases are sa_data_files' tags `pc-1.0-text` (american, spanish) and `pc-1.0-text-eu` (french, german,
+italian, from the European 1.0 release), named by `datafiles/text-base-commit`, and
+`tools/gxt.py` (ours, written from `src/Game/Text`) decompiles and compiles them:
+
+```sh
+python3 tools/gxt.py decompile <game>/text/american.gxt <dir>/american --names src --names scm/sources
+python3 tools/gxt.py build datafiles/sources/text <dir>  # each language with base sources -> <dir>/<language>.gxt
+python3 tools/gxt.py hash GOODBOY                        # a key's hash (CKeyGen::GetUppercaseKey)
+python3 -m unittest discover -s tools -p 'test_gxt.py'  # the tool's tests
+```
+
+Each base compiles to PC 1.0's files byte for byte (`data-files.py --check` holds each to sa_data_files'
+`text/originals.sha256`), and `--stage` puts the five compiled `.gxt` files in each release under `text/`. A language
+without base sources would keep its new texts in `text/<language>/additions.txt` and not be built.
+
 ## Releases
 
 Ready-built games are published on [GitHub's Releases](https://github.com/Almamu/sa_modern/releases), one per
@@ -194,7 +281,7 @@ information.
 
 | Asset | What it is | Debug information |
 |---|---|---|
-| `gtasa-pc-<version>-windows-x86.zip` | the 32-bit exe (`tools/windows.py --arch x86`, on a Windows runner with its Visual Studio's MSVC and Windows SDK): Direct3D 9, OpenGL and Vulkan, with the DLLs it loads: `D3DX9_43.dll`, OpenAL Soft and FFmpeg (their licences in `licences/`) | `gta_sa.pdb` in the zip |
+| `gtasa-pc-<version>-windows-x86.zip` | the 32-bit exe (`tools/windows.py --arch x86`, on a Windows runner with its Visual Studio's MSVC and Windows SDK): Direct3D 9, OpenGL and Vulkan, with the DLLs it loads: `D3DX9_43.dll`, OpenAL Soft, FFmpeg and SDL2 (their licences in `licences/`) | `gta_sa.pdb` in the zip |
 | `gtasa-pc-<version>-windows-x64.zip` | the 64-bit exe (`tools/windows.py --arch x64`), the same way | `gta_sa.pdb` in the zip |
 | `gtasa-pc-<version>-linux-{x86-64,i386,aarch64}.tar.xz` | the Linux port (SDL2, GL ES 2 and Vulkan, OpenAL, FFmpeg), built from Ubuntu 24.04's packages and loading them from the system (its `README.txt` lists them); aarch64 is built and started on GitHub's arm64 runner only, untested on real hardware | `gtasa-pc-<version>-linux-<arch>-debug.tar.xz`: `gta_sa.debug` |
 | `gtasa-pc-<version>-macos-universal.zip` | the universal (arm64 and x86_64) Metal `gtasa-pc.app` from `macos-port.yml`, signed ad hoc and not notarised (#4665) | `gtasa-pc-<version>-macos-universal-debug.zip`: `gtasa-pc.app.dSYM` |

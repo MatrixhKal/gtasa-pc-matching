@@ -393,7 +393,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
         FrontEndMenuManager.DrawWindow(
             CRect(MenuNumber[id]->x_pos, MenuNumber[id]->y_pos,
                   MenuNumber[id]->x_pos +
-                      MENU_BORDER_EXTRA_WIDTH * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) + total_col_size,
+                      MENU_BORDER_EXTRA_WIDTH * HUD_MULT_X + total_col_size,
                   MenuNumber[id]->y_pos +
                       ((MENU_ROW_HEIGHT * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT))) *
                        MenuNumber[id]->TotalItemsInThisMenu) +
@@ -402,7 +402,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
     }
 
     CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-    CFont::SetScale(MENU_TEXT_SCALE * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+    CFont::SetScale(MENU_TEXT_SCALE * HUD_MULT_X,
                     (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)));
     CFont::SetDropShadowPosition(2);
     CFont::SetDropColor(CRGBA(0, 0, 0, 255));
@@ -430,7 +430,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
             {
             case FO_RIGHT:
                 CFont::PrintString(MenuNumber[id]->x_pos +
-                                       MENU_TEXT_X_OFFSET * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                       MENU_TEXT_X_OFFSET * HUD_MULT_X +
                                        total_column_width + MenuNumber[id]->ColumnSize[Column],
                                    MenuNumber[id]->y_pos +
                                        MENU_HEADER_Y * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)),
@@ -438,7 +438,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
                 break;
             case FO_CENTRE:
                 CFont::PrintString(MenuNumber[id]->x_pos +
-                                       MENU_TEXT_X_OFFSET * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                       MENU_TEXT_X_OFFSET * HUD_MULT_X +
                                        total_column_width + MenuNumber[id]->ColumnSize[Column] * 0.5f,
                                    MenuNumber[id]->y_pos +
                                        MENU_HEADER_Y * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)),
@@ -446,7 +446,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
                 break;
             default:
                 CFont::PrintString(MenuNumber[id]->x_pos +
-                                       MENU_TEXT_X_OFFSET * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                       MENU_TEXT_X_OFFSET * HUD_MULT_X +
                                        total_column_width,
                                    MenuNumber[id]->y_pos +
                                        MENU_HEADER_Y * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)),
@@ -509,14 +509,14 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
                     CMessages::InsertPlayerControlKeysInString(TempString);
 
                     float adptsize = MENU_TEXT_SCALE;
-                    CFont::SetScale(MENU_TEXT_SCALE * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+                    CFont::SetScale(MENU_TEXT_SCALE * HUD_MULT_X,
                                     RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT));
 
                     float width = CFont::GetStringWidth(TempString, true, false);
                     while (width > MenuNumber[id]->ColumnSize[Column])
                     {
                         adptsize -= MENU_TEXT_SCALE_STEP;
-                        CFont::SetScale(adptsize * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+                        CFont::SetScale(adptsize * HUD_MULT_X,
                                         RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT));
                         width = CFont::GetStringWidth(TempString, true, false);
                     }
@@ -531,21 +531,21 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
                     case FO_RIGHT:
                         CFont::PrintString(MenuNumber[id]->x_pos +
                                                MENU_TEXT_X_OFFSET *
-                                                   (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                                   HUD_MULT_X +
                                                total_column_width + MenuNumber[id]->ColumnSize[Column],
                                            MenuNumber[id]->y_pos + y, TempString);
                         break;
                     case FO_CENTRE:
                         CFont::PrintString(MenuNumber[id]->x_pos +
                                                MENU_TEXT_X_OFFSET *
-                                                   (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                                   HUD_MULT_X +
                                                total_column_width + MenuNumber[id]->ColumnSize[Column] * 0.5f,
                                            MenuNumber[id]->y_pos + y, TempString);
                         break;
                     default:
                         CFont::PrintString(MenuNumber[id]->x_pos +
                                                MENU_TEXT_X_OFFSET *
-                                                   (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                                   HUD_MULT_X +
                                                total_column_width,
                                            MenuNumber[id]->y_pos + y, TempString);
                         break;
@@ -596,13 +596,13 @@ void CMenuSystem::DisplayGridMenu(uint8 id, bool8 selected)
             }
 
             CSprite2d::DrawRect(CRect(MenuNumber[id]->x_pos +
-                                          GRID_SWATCH_INSET * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                          GRID_SWATCH_INSET * HUD_MULT_X +
                                           MenuNumber[id]->ColumnSize[0] * Column,
                                       (MenuNumber[id]->y_pos +
                                        GRID_SWATCH_INSET * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)) +
                                        MenuNumber[id]->ColumnSize[0] * Row),
                                       MenuNumber[id]->x_pos + MenuNumber[id]->ColumnSize[0] -
-                                          GRID_SWATCH_INSET * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)) +
+                                          GRID_SWATCH_INSET * HUD_MULT_X +
                                           MenuNumber[id]->ColumnSize[0] * Column,
                                       MenuNumber[id]->y_pos + MenuNumber[id]->ColumnSize[0] -
                                           GRID_SWATCH_INSET * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)) +

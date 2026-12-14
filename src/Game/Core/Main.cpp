@@ -711,13 +711,17 @@ void Render2dStuff()
 
     RwRenderStateSet(rwRENDERSTATECULLMODE, (void *)rwCULLMODECULLNONE);
 
-    CReplay::Display();
-
     CPopCycle::Display();
 
-    CPickups::RenderPickUpText();
+    // the pickups' text (#4427, cost1): PC printed it here, so it took the font settings it doesn't set itself (the edge,
+    // the drop shadow, the alpha fade, the slant...) as they stand here. It's printed below now, after the HUD, so it
+    // gets them as they stand here, not as the HUD's last text left them (a dark, outlined, opaque price over a property
+    // for sale, from #5573 on)
+    const CFontDetails PickUpTextFont = CFont::GetDetails();
 
-    if (TheCamera.m_WideScreenOn && !FrontEndMenuManager.m_PrefsUseWideScreen)
+    // the cutscene borders: PC left them out with its Widescreen row on, whose 16:9 world already looked letterboxed;
+    // the Hor+ world (#5554) keeps 4:3's height, so they're always drawn
+    if (TheCamera.m_WideScreenOn)
     {
         TheCamera.DrawBordersForWideScreen();
     }
@@ -764,30 +768,82 @@ void Render2dStuff()
                             black);
     }
 
+    // Widescreen (#5554): the HUD and the rest of the 2D, laid out on PC's stretched 640 x 448 screen, are drawn as a
+    // 4:3 screen in the middle (CSprite2d's 2D transform), as the menus are. The cutscene borders and the scopes' black
+    // surround above cover the screen. Inside it, the scripts' full-screen rectangles
+    // (CTheScripts::DrawScriptSpritesAndRectangles), the video and lift cameras' overlays and the camera's flash
+    // (CSpecialFX::Render2DFXs) still do
+    // HUD Aspect and HUD Scale (CSprite2d::SetHudAnchor, CHud::Draw): the text here is placed from a corner or the
+    // middle as the HUD's is; the special effects stay in the plain box
+    CSprite2d::BeginCentred43();
+
+    CSprite2d::SetHudAnchor(CSprite2d::HUD_ANCHOR_LEFT, CSprite2d::HUD_ANCHOR_TOP);
+    CReplay::Display();
+
+    CSprite2d::SetHudAnchor(CSprite2d::HUD_ANCHOR_CENTRE, CSprite2d::HUD_ANCHOR_TOP);
     AudioEngine.DisplayRadioStationName();
 
     CHud::Draw();
 
+    CSprite2d::ClearHudAnchor();
     CSpecialFX::Render2DFXs();
     CUserDisplay::OnscnTimer.ProcessForDisplay();
     CMessages::Display(true);
+    CSprite2d::SetHudAnchor(CSprite2d::HUD_ANCHOR_RIGHT, CSprite2d::HUD_ANCHOR_TOP);
     CDarkel::DrawMessages();
+    CSprite2d::SetHudAnchor(CSprite2d::HUD_ANCHOR_CENTRE, CSprite2d::HUD_ANCHOR_MIDDLE);
     CGarages::PrintMessages();
     RenderFontBuffer();
+
+    CSprite2d::EndCentred43();
+
+    // the pickups' text is placed on the 3D picture, which fills the screen, so it's drawn outside the transform. PC
+    // printed it first, under the rest of this function's text, all drawn here at the end; it's now over that text. It
+    // gets the font settings PC printed it with (above), and the settings the HUD left are back for what follows
+    const CFontDetails HudFont = CFont::GetDetails();
+    CFont::SetDetails(PickUpTextFont);
+    CPickups::RenderPickUpText();
+    RenderFontBuffer();
+    CFont::SetDetails(HudFont);
 }
 
 void drawMenu()
 {
     if (FrontEndMenuManager.m_field5c)
+    {
+        // Widescreen (#5554): the front end is laid out on PC's stretched 640 x 448 screen, and is drawn
+        // as a 4:3 screen in the middle, black at the sides (CSprite2d::ScreenX; the mouse is taken back through it in
+        // CMenuManager::UserInput). Its text is drawn before the transform ends, so ahead of the fade
+        const float scale = CDraw::GetWideScreenScale();
+        if (scale > 1.0f)
+            CSprite2d::DrawRect(CRect(-5.0f, -5.0f, RsGlobal.screenWidth + 5, RsGlobal.screenHeight + 5),
+                                CRGBA(0, 0, 0, 255));
+        CSprite2d::BeginCentred43();
         FrontEndMenuManager.DrawFrontEnd();
+        if (scale > 1.0f)
+        {
+            RenderFontBuffer();
+            CSprite2d::EndCentred43();
+            // what the menus draw past the stretched screen's edges (the map screen's sea beyond its window) lands at
+            // the sides now: they're black again
+            const float side = RsGlobal.screenWidth * (1.0f - 1.0f / scale) * 0.5f;
+            CSprite2d::DrawRect(CRect(-5.0f, -5.0f, side, RsGlobal.screenHeight + 5), CRGBA(0, 0, 0, 255));
+            CSprite2d::DrawRect(CRect(RsGlobal.screenWidth - side, -5.0f, RsGlobal.screenWidth + 5,
+                                      RsGlobal.screenHeight + 5),
+                                CRGBA(0, 0, 0, 255));
+        }
+    }
 }
 
 void Render2dStuffAfterFade()
 {
+    // Widescreen (#5554): drawn as a 4:3 screen in the middle, as Render2dStuff's HUD
+    CSprite2d::BeginCentred43();
     CHud::DrawAfterFade();
 
     CMessages::Display(false);
     RenderFontBuffer();
+    CSprite2d::EndCentred43();
     CCredits::Render();
 }
 
@@ -1023,6 +1079,9 @@ void Idle(void *param)
     DoRWStuffEndOfFrame();
 }
 
+void DiscordPresenceProcess();  // port/linux/platform/discord_presence.cpp's: Discord Rich Presence (#5599)
+void DiscordPresenceShutdown();
+
 RsEventStatus AppEventHandler(RsEvent event, void *param)
 {
     switch (event)
@@ -1049,6 +1108,7 @@ RsEventStatus AppEventHandler(RsEvent event, void *param)
         return rsEVENTPROCESSED;
 
     case rsTERMINATE:
+        DiscordPresenceShutdown();  // the activity cleared from the player's Discord profile
         CGame::FinalShutdown();
         return rsEVENTPROCESSED;
 
@@ -1060,10 +1120,12 @@ RsEventStatus AppEventHandler(RsEvent event, void *param)
         return rsEVENTPROCESSED;
 
     case rsIDLE:
+        DiscordPresenceProcess();
         Idle(param);
         return rsEVENTPROCESSED;
 
     case rsFRONTENDIDLE:
+        DiscordPresenceProcess();
         FrontendIdle();
         return rsEVENTPROCESSED;
 

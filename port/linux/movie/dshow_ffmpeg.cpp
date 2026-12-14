@@ -18,6 +18,9 @@
 //
 // Without a sound device (the null audio build, no OpenAL device, or no audio stream) the clock is the system's
 // monotonic one.
+//
+// FFmpeg is loaded at run time (platform/ffmpeg_runtime.h, #5663): without it, CoCreateInstance makes no graph, as
+// stubs/movie_null.cpp's, and the movies are skipped.
 #include "../platform/platform.h"
 
 #include <windows.h>
@@ -34,6 +37,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
+#include "../platform/ffmpeg_runtime.h"  // after FFmpeg's: its functions are loaded at run time
 
 #include <deque>
 #include <stdio.h>
@@ -43,6 +47,9 @@ extern "C" {
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+
+// Draw.cpp's (dma.h): the HUD's widescreen scale, more than 1 when the screen is wider than 4:3
+float HudWideScreenScale();
 
 extern "C" {
 extern const CLSID CLSID_FilterGraph = {0xe436ebb3, 0x524f, 0x11ce, {0x9f, 0x53, 0x00, 0x20, 0xaf, 0x0b, 0xa7, 0x70}};
@@ -558,7 +565,18 @@ private:
         }
 
         RwRaster *target = RwCameraGetRaster(camera);
-        float right = (float)RwRasterGetWidth(target), bottom = (float)RwRasterGetHeight(target);
+        float left = 0.0f, right = (float)RwRasterGetWidth(target), bottom = (float)RwRasterGetHeight(target);
+        // Widescreen (#5554): a movie keeps its own shape, black at the sides (osw.cpp's videoPlayerShow
+        // does the same for DirectShow's window), where PC stretched it over the screen
+        if (HudWideScreenScale() > 1.0f) {
+            const AVRational sar = shown->sample_aspect_ratio;
+            const float aspect = (float)width * (sar.num > 0 && sar.den > 0 ? (float)sar.num / sar.den : 1.0f) / height;
+            const float fitted = bottom * aspect;
+            if (fitted < right) {
+                left = (right - fitted) * 0.5f;
+                right = left + fitted;
+            }
+        }
         RwRGBA black = {0, 0, 0, 255};
         RwCameraClear(camera, &black, rwCAMERACLEARIMAGE | rwCAMERACLEARZ);
         if (!RwCameraBeginUpdate(camera))
@@ -574,7 +592,7 @@ private:
 
         float z = RwIm2DGetNearScreenZ(), recipZ = 1.0f / RwCameraGetNearClipPlane(camera);
         RwIm2DVertex quad[4];
-        const float corners[4][4] = {{0, 0, 0, 0}, {0, bottom, 0, 1}, {right, bottom, 1, 1}, {right, 0, 1, 0}};
+        const float corners[4][4] = {{left, 0, 0, 0}, {left, bottom, 0, 1}, {right, bottom, 1, 1}, {right, 0, 1, 0}};
         for (int i = 0; i < 4; i++) {
             RwIm2DVertexSetScreenX(&quad[i], corners[i][0]);
             RwIm2DVertexSetScreenY(&quad[i], corners[i][1]);
@@ -602,7 +620,7 @@ private:
 extern "C" HRESULT WINAPI CoCreateInstance(REFCLSID clsid, IUnknown *, DWORD, REFIID iid, LPVOID *object)
 {
     *object = NULL;
-    if (clsid != CLSID_FilterGraph)
+    if (clsid != CLSID_FilterGraph || !PortFFmpegLoad())
         return REGDB_E_CLASSNOTREG;
     traceMovie = getenv("GTASA_PORT_TRACE") != NULL;
     Graph *graph = new Graph;

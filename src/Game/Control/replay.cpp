@@ -612,7 +612,7 @@ void CReplay::Display()
     nReplayDisplayFrameCounter = (nReplayDisplayFrameCounter + 1) & 0xffff;
     if (nReplayDisplayFrameCounter & REPLAY_TEXT_FLASH_BIT)
     {
-        CFont::SetScale(REPLAY_TEXT_SCALE * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+        CFont::SetScale(REPLAY_TEXT_SCALE * HUD_MULT_X,
                         REPLAY_TEXT_SCALE * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)));
         CFont::SetOrientation(FO_LEFT);
         CFont::SetBackground(false, false);
@@ -1011,6 +1011,15 @@ void CReplay::StreamAllNecessaryCarsAndPeds()
                     break;
                 case REPLAY_PACKET_NEW_PED:
                     CStreaming::RequestModel(((CPacketNewPed *)&pBuffer[Offset])->field_2, 0);
+                    break;
+                // (fix, #4427) PC requested only the three packets above, so a replay loaded from replay.rep showed its
+                // BMXs, helis, planes and trains only once playback had asked for their models and they had streamed
+                // in, a second or two late (PlayBackThisFrameInterpolation skips a packet whose model isn't loaded)
+                case REPLAY_PACKET_BMX:
+                case REPLAY_PACKET_HELI:
+                case REPLAY_PACKET_PLANE:
+                case REPLAY_PACKET_TRAIN:
+                    CStreaming::RequestModel(((CPacketVehicleUpdate *)&pBuffer[Offset])->field_1a, 0);
                     break;
                 }
                 Offset += FindSizeOfPacket(pBuffer[Offset]);
@@ -2291,10 +2300,10 @@ void CReplay::Update()
             // skipped one, where PC plays one a frame. The playback's speed against the recording's is unchanged
             // (wrapA, #4427) as the clocks' signed difference: a plain compare held the playback on one frame, or
             // played them all at once, when a replay recorded across the game clock's wrap past 2^32 ms crossed it
-            if ((Int32)(PlaybackClockTime - (PlaybackShownTime + REPLAY_RECORD_INTERVAL / 2)) <= 0)
+            if (CTimer::GetTimeDifference(PlaybackClockTime, PlaybackShownTime + REPLAY_RECORD_INTERVAL / 2) <= 0)
                 ProcessLookAroundCam();  // no new recorded frame: the look-around camera as PlayBackThisFrame runs it
             while (Mode == REPLAY_MODE_PLAYBACK &&
-                   (Int32)(PlaybackClockTime - (PlaybackShownTime + REPLAY_RECORD_INTERVAL / 2)) > 0)
+                   CTimer::GetTimeDifference(PlaybackClockTime, PlaybackShownTime + REPLAY_RECORD_INTERVAL / 2) > 0)
             {
                 PlayBackThisFrame();
                 PlaybackShownTime = CTimer::GetTimeInMilliseconds();

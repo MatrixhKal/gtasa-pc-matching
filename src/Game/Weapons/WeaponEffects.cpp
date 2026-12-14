@@ -155,7 +155,7 @@ void CWeaponEffects::Render()
         // just past, so every mark was cleared on the frame it was made: no lock-on marker, no heat-seeker or Hydra
         // lock (m_bLockedOn is set here) from #5494 to #4427's tgtA
         if (gCrossHair[C].clearTargetTimer && gCrossHair[C].clearTargetTimer != (uint32)-1 &&
-            (Int32)(CTimer::GetTimeInMilliseconds() - gCrossHair[C].clearTargetTimer) > 0)
+            CTimer::HasPassed(gCrossHair[C].clearTargetTimer))
         {
             gCrossHair[C].m_bRender = false;
             gCrossHair[C].clearTargetTimer = 0;

@@ -1,7 +1,8 @@
 // PC: the Vulkan backend's shader sources (#4687, #4724), apart from Vulkan itself: the ES2 builder's GLSL ES turned
 // into Vulkan GLSL 4.50 (RQVKGLSL.cpp), the swap's pass's sources, and the key of a source's SPIR-V. Nothing here
 // includes vulkan.h, so tools/vkspirv.py's host program (port/windows/tools/spirv-sources.cpp) makes the same sources
-// at build time, for the SPIR-V table the Windows exe looks its shaders up in (it has no shaderc).
+// at build time, for the SPIR-V table the Windows exes and the Linux builds look their shaders up in (#4724, #5663:
+// neither needs shaderc).
 #pragma once
 
 #include <stdint.h>
@@ -37,6 +38,8 @@ void TranslateGLSL(const char *pCode, const char *vCode, VKGLSL &out);
 extern const char presentVertex[];
 extern const char presentPixel[];
 extern const char presentFxaaPixel[];  // with the port's FXAA (docs/linux-port.md#antialiasing)
+extern const char presentSmoothPixel[];  // Smooth Gradients' (#5614, smooth_glsl.h)
+extern const char presentSmoothFxaaPixel[];  // the same with the port's FXAA
 
 // a source's SPIR-V's key: a hash of the source, its stage and how it's compiled (the cache on disk's file name, the
 // precompiled table's key)

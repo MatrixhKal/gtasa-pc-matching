@@ -1858,6 +1858,18 @@ void CPostEffects::ColourFilter(RwRGBA col1, RwRGBA col2)
     RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
 }
 
+// The grain's own random numbers (#4427, detA): MSVC's rand() generator, the one PC's Grain used through srand and
+// rand, so the noise is PC's number for number. PC reseeded the game's own rand() here, from the clock (time(NULL) and
+// the real milliseconds), on every frame with grain: rain, night and infrared vision, a script's grain. Every random
+// number the game took after such a frame followed the wall clock, so two runs with the same inputs played
+// differently. The game's rand() is left alone now
+static UInt32 grainRandSeed;
+static Int32 GrainRand()
+{
+    grainRandSeed = grainRandSeed * 214013u + 2531011u;
+    return (Int32)((grainRandSeed >> 16) & 0x7fff);
+}
+
 // PC's grain, where Android's is empty: m_pGrainRaster, refilled with noise when update is set, tiled over the screen
 void CPostEffects::Grain(int32 strengthMask, bool update)
 {
@@ -1867,17 +1879,17 @@ void CPostEffects::Grain(int32 strengthMask, bool update)
     {
         RwUInt8 *pPixels = RwRasterLock(m_pGrainRaster, 0, rwRASTERLOCKWRITE);
         RwUInt32 count = 0;
-        srand((unsigned int)(time(NULL) + CTimer::GetTimeInMilliseconds()));
-        srand(CTimer::GetCurrentTimeInMilleseconds());
+        grainRandSeed = (UInt32)(time(NULL) + CTimer::GetTimeInMilliseconds());  // PC's srand, at once replaced
+        grainRandSeed = CTimer::GetCurrentTimeInMilleseconds();
         for (Int32 i = 0; i < GRAIN_RASTER_SIZE * GRAIN_RASTER_SIZE * GRAIN_PIXEL_BYTES; i += GRAIN_PIXEL_BYTES)
         {
             if (++count >= 100)
             {
                 count = 0;
                 grainSeed++;
-                srand((unsigned int)(time(NULL) + grainSeed + CTimer::GetTimeInMilliseconds()));
+                grainRandSeed = (UInt32)(time(NULL) + grainSeed + CTimer::GetTimeInMilliseconds());
             }
-            pPixels[i] = pPixels[i + 1] = pPixels[i + 2] = pPixels[i + 3] = rand();
+            pPixels[i] = pPixels[i + 1] = pPixels[i + 2] = pPixels[i + 3] = GrainRand();
         }
         RwRasterUnlock(m_pGrainRaster);
     }

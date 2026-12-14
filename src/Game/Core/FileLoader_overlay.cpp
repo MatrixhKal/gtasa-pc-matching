@@ -483,25 +483,25 @@ int32 CFileLoader::LoadObject(const char *pLine)
     float lodDist;
     uint32 flags;
 
-    if (sscanf(pLine, "%d %s %s %f %d", &modelIndex, name, txdName, &lodDist, &flags) != 5 || lodDist < 4.0f)
+    if (sscanf(pLine, "%d %20s %20s %f %d", &modelIndex, name, txdName, &lodDist, &flags) != 5 || lodDist < 4.0f)
     {
         int32 numberLod;
         float lodDists[2];
 
-        if (sscanf(pLine, "%d %s %s %d", &modelIndex, name, txdName, &numberLod) != 4)
+        if (sscanf(pLine, "%d %20s %20s %d", &modelIndex, name, txdName, &numberLod) != 4)
             return -1;
 
         switch (numberLod)
         {
         case 1:
-            sscanf(pLine, "%d %s %s %d %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &flags);
+            sscanf(pLine, "%d %20s %20s %d %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &flags);
             break;
         case 2:
-            sscanf(pLine, "%d %s %s %d %f %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &lodDists[0],
+            sscanf(pLine, "%d %20s %20s %d %f %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &lodDists[0],
                    &flags);
             break;
         case 3:
-            sscanf(pLine, "%d %s %s %d %f %f %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &lodDists[0],
+            sscanf(pLine, "%d %20s %20s %d %f %f %f %d", &modelIndex, name, txdName, &numberLod, &lodDist, &lodDists[0],
                    &lodDists[1], &flags);
             break;
         }
@@ -530,27 +530,28 @@ int32 CFileLoader::LoadTimeObject(const char *pLine)
     uint32 flags;
     int32 timeOn, timeOff;
 
-    if (sscanf(pLine, "%d %s %s %f %d %d %d", &modelIndex, name, txdName, &lodDist, &flags, &timeOn, &timeOff) != 7 ||
+    if (sscanf(pLine, "%d %20s %20s %f %d %d %d", &modelIndex, name, txdName, &lodDist, &flags, &timeOn,
+               &timeOff) != 7 ||
         lodDist < 4.0f)
     {
         int32 numberLod;
         float lodDists[2];
 
-        if (sscanf(pLine, "%d %s %s %d", &modelIndex, name, txdName, &numberLod) != 4)
+        if (sscanf(pLine, "%d %20s %20s %d", &modelIndex, name, txdName, &numberLod) != 4)
             return -1;
 
         switch (numberLod)
         {
         case 1:
-            sscanf(pLine, "%d %s %s %d %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist, &flags, &timeOn,
-                   &timeOff);
+            sscanf(pLine, "%d %20s %20s %d %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist, &flags,
+                   &timeOn, &timeOff);
             break;
         case 2:
-            sscanf(pLine, "%d %s %s %d %f %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist, &lodDists[0],
-                   &flags, &timeOn, &timeOff);
+            sscanf(pLine, "%d %20s %20s %d %f %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist,
+                   &lodDists[0], &flags, &timeOn, &timeOff);
             break;
         case 3:
-            sscanf(pLine, "%d %s %s %d %f %f %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist,
+            sscanf(pLine, "%d %20s %20s %d %f %f %f %d %d %d", &modelIndex, name, txdName, &numberLod, &lodDist,
                    &lodDists[0], &lodDists[1], &flags, &timeOn, &timeOff);
             break;
         }
@@ -583,7 +584,7 @@ int32 CFileLoader::LoadWeaponObject(const char *pLine)
     int32 numLods;
     float lodDist;
 
-    sscanf(pLine, "%d %s %s %s %d %f", &index, name, txdName, animFileName, &numLods, &lodDist);
+    sscanf(pLine, "%d %20s %20s %15s %d %f", &index, name, txdName, animFileName, &numLods, &lodDist);
 
     CWeaponModelInfo *pModelInfo = CModelInfo::AddWeaponModel(index);
     pModelInfo->SetModelName(name);
@@ -603,7 +604,7 @@ int32 CFileLoader::LoadClumpObject(const char *pLine)
     CClumpModelInfo *pModel;
     float lodDistance = 2000.0f;  // unused: libGTASA's DWARF (1367, its location list holds 2000.0f)
 
-    if (sscanf(pLine, "%d %s %s", &id, name, txdname) != 3)
+    if (sscanf(pLine, "%d %23s %23s", &id, name, txdname) != 3)
         return -1;
 
     pModel = CModelInfo::AddClumpModel(id);
@@ -623,7 +624,7 @@ int32 CFileLoader::LoadAnimatedClumpObject(const char *pLine)
     float lodDistance = 2000.0f;
     int flags;
 
-    if (sscanf(pLine, "%d %s %s %s %f %d", &id, name, txdname, animFileName, &lodDistance, &flags) != 6)
+    if (sscanf(pLine, "%d %23s %23s %15s %f %d", &id, name, txdname, animFileName, &lodDistance, &flags) != 6)
         return -1;
 
     pModel = CModelInfo::AddClumpModel(id);
@@ -644,7 +645,7 @@ int32 CFileLoader::LoadPathHeader(const char *pLine, int32 &type)
     char *PathName[21];  // the DWARF's type: an array of pointers, used as the name's (large enough) buffer
     int32 nPathIndex;
 
-    sscanf(pLine, "%d %d %s", &type, &nPathIndex, PathName);
+    sscanf(pLine, "%d %d %83s", &type, &nPathIndex, (char *)PathName);
     return nPathIndex;
 }
 
@@ -702,7 +703,7 @@ void CFileLoader::LoadGarage(const char *pLine)
     int32 type;
     char cBuffer[8];
 
-    if (sscanf(pLine, "%f %f %f %f %f %f %f %f %d %d %s", &x1, &y1, &z1, &x2, &y2, &x3, &y3, &ztop, &flag, &type,
+    if (sscanf(pLine, "%f %f %f %f %f %f %f %f %d %d %7s", &x1, &y1, &z1, &x2, &y2, &x3, &y3, &ztop, &flag, &type,
                cBuffer) == 11)
         CGarages::AddOne(x1, y1, z1, x2, y2, x3, y3, ztop, type, 0, cBuffer, flag);
 }
@@ -912,7 +913,7 @@ void CFileLoader::LoadZone(const char *pLine)
     int32 type;
     int32 level;
 
-    if (sscanf(pLine, "%s %d %f %f %f %f %f %f %d %s", name, &type, &min.x, &min.y, &min.z, &max.x, &max.y, &max.z,
+    if (sscanf(pLine, "%20s %d %f %f %f %f %f %f %d %9s", name, &type, &min.x, &min.y, &min.z, &max.x, &max.y, &max.z,
                &level, text_label) == 10)
         CTheZones::CreateZone(name, (eZoneType)type, min.x, min.y, min.z, max.x, max.y, max.z, (eLevelName)level,
                               text_label);
@@ -977,7 +978,7 @@ void CFileLoader::LoadAudioZone(const char *pLine)
     float MaxCoorsX, MaxCoorsY, MaxCoorsZ;
     float Range;
 
-    if (sscanf(pLine, "%s %d %d %f %f %f %f %f %f", Name, &Sound, &Active, &MinCoorsX, &MinCoorsY, &MinCoorsZ,
+    if (sscanf(pLine, "%15s %d %d %f %f %f %f %f %f", Name, &Sound, &Active, &MinCoorsX, &MinCoorsY, &MinCoorsZ,
                &MaxCoorsX, &MaxCoorsY, &MaxCoorsZ) == 9)
     {
         CAudioZones::RegisterAudioBox(Name, Sound, Active != 0, MinCoorsX, MinCoorsY, MinCoorsZ, MaxCoorsX, MaxCoorsY,
@@ -985,7 +986,7 @@ void CFileLoader::LoadAudioZone(const char *pLine)
     }
     else
     {
-        sscanf(pLine, "%s %d %d %f %f %f %f", Name, &Sound, &Active, &MinCoorsX, &MinCoorsY, &MinCoorsZ, &Range);
+        sscanf(pLine, "%15s %d %d %f %f %f %f", Name, &Sound, &Active, &MinCoorsX, &MinCoorsY, &MinCoorsZ, &Range);
         CAudioZones::RegisterAudioSphere(Name, Sound, Active != 0, MinCoorsX, MinCoorsY, MinCoorsZ, Range);
     }
 }
@@ -1262,8 +1263,12 @@ void CObjectData::Initialise(char *pFilename, bool bReload)
         int32 causesExplosion;
         float fPercentSubmerged;
         UInt32 Num1, Num2, CamAvoid;
+        // PC read the last %d straight into m_produceSparks, a byte, so sscanf wrote three bytes past it (the struct's
+        // tail padding on x86 and x64, another layout's next member); it's read into an int now and its low byte kept,
+        // PC's value. 0 is the memset's, which a line that ends sooner leaves
+        int32 produceSparks = 0;
 
-        sscanf(pLine, "%s %f %f %f %f %f %f %f %d %d %d %d %d %f %f %f %s %f %f %f %f %f %d %d", name,
+        sscanf(pLine, "%255s %f %f %f %f %f %f %f %d %d %d %d %d %f %f %f %255s %f %f %f %f %f %d %d", name,
                &ms_aObjectInfo[nObjectIndex].m_fMass, &ms_aObjectInfo[nObjectIndex].m_fTurnMass,
                &ms_aObjectInfo[nObjectIndex].m_fAirResistance, &ms_aObjectInfo[nObjectIndex].m_fElasticity,
                &fPercentSubmerged, &ms_aObjectInfo[nObjectIndex].m_fUprootLimit,
@@ -1272,7 +1277,8 @@ void CObjectData::Initialise(char *pFilename, bool bReload)
                &ms_aObjectInfo[nObjectIndex].m_fxOffset.z, fxName, &ms_aObjectInfo[nObjectIndex].m_smashMult,
                &ms_aObjectInfo[nObjectIndex].m_breakVelX, &ms_aObjectInfo[nObjectIndex].m_breakVelY,
                &ms_aObjectInfo[nObjectIndex].m_breakVelZ, &ms_aObjectInfo[nObjectIndex].m_breakVelRand,
-               &ms_aObjectInfo[nObjectIndex].m_gunBreakMode, &ms_aObjectInfo[nObjectIndex].m_produceSparks);
+               &ms_aObjectInfo[nObjectIndex].m_gunBreakMode, &produceSparks);
+        ms_aObjectInfo[nObjectIndex].m_produceSparks = produceSparks;
 
         ms_aObjectInfo[nObjectIndex].m_pFxSysBP = NULL;
         ms_aObjectInfo[nObjectIndex].m_fxMode = fxMode;
@@ -1568,8 +1574,9 @@ int32 CFileLoader::LoadVehicleObject(const char *pLine)
     if (vehicleTxdSlot == -1)
         vehicleTxdSlot = CTxdStore::AddTxdSlot("vehicle");
 
-    sscanf(pLine, "%d %s %s %s %s %s %s %s %d %d %x %d %f %f %d", &vehicleId, name, txdName, typeString, handlingString,
-           gameName, animFileName, rating, &freq, &flags, &rules, &wheelId, &wheelScale, &wheelScaleRear, &wheelClass);
+    sscanf(pLine, "%d %23s %23s %7s %15s %31s %15s %15s %d %d %x %d %f %f %d", &vehicleId, name, txdName, typeString,
+           handlingString, gameName, animFileName, rating, &freq, &flags, &rules, &wheelId, &wheelScale,
+           &wheelScaleRear, &wheelClass);
 
     pModel = CModelInfo::AddVehicleModel(vehicleId);
     pModel->SetModelName(name);
@@ -1705,8 +1712,8 @@ int32 CFileLoader::LoadPedObject(const char *pLine)
     char firstVoice[60];
     char lastVoice[60];
 
-    sscanf(pLine, "%d %s %s %s %s %s %x %x %s %d %d %s %s %s", &id, name, txdname, pedtype, pedstats, animtype,
-           &bDrivesCars, &Flags, animFileName, &radio1, &radio2, audioPedType, firstVoice, lastVoice);
+    sscanf(pLine, "%d %23s %23s %23s %23s %23s %x %x %15s %d %d %19s %59s %59s", &id, name, txdname, pedtype, pedstats,
+           animtype, &bDrivesCars, &Flags, animFileName, &radio1, &radio2, audioPedType, firstVoice, lastVoice);
 
     pModel = CModelInfo::AddPedModel(id);
     pModel->SetModelName(name);
@@ -1748,7 +1755,7 @@ void CFileLoader::LoadTXDParent(const char *pLine)
     char txdName[32];
     char txdParentName[32];
 
-    sscanf(pLine, "%s %s", txdName, txdParentName);
+    sscanf(pLine, "%31s %31s", txdName, txdParentName);
 
     int32 txdSlot = CTxdStore::FindTxdSlot(txdName);
     if (txdSlot == -1)
@@ -1794,8 +1801,8 @@ void CFileLoader::Load2dEffect(const char *pLine)
         char text3[33] = {' '};
         char text4[33] = {' '};
 
-        sscanf(pLine, "%d %f %f %f %d %f %f %f %f %f %d %s %s %s %s", &id, &x, &y, &z, &type, &rsWidth, &rsHeight,
-               &rsRotX, &rsRotY, &rsRotZ, &flags32, text1, text2, text3, text4);
+        sscanf(pLine, "%d %f %f %f %d %f %f %f %f %f %d %32s %32s %32s %32s", &id, &x, &y, &z, &type, &rsWidth,
+               &rsHeight, &rsRotX, &rsRotY, &rsRotZ, &flags32, text1, text2, text3, text4);
 
         pEffect->attr.rs.width = rsWidth;
         pEffect->attr.rs.height = rsHeight;
@@ -1870,7 +1877,7 @@ void CFileLoader::Load2dEffect(const char *pLine)
         break;
     }
     case ET_PARTICLE:
-        sscanf(pLine, "%d %f %f %f %d %s", &id, &x, &y, &z, &type, pEffect->attr.p.m_name);
+        sscanf(pLine, "%d %f %f %f %d %23s", &id, &x, &y, &z, &type, pEffect->attr.p.m_name);
         break;
     case ET_PEDQUEUE:
     {
@@ -1878,7 +1885,7 @@ void CFileLoader::Load2dEffect(const char *pLine)
         int32 interest, lookAt;
         char scriptName[128];
 
-        sscanf(pLine, "%d %f %f %f %d %d %f %f %f %f %f %f %f %f %f %d %d %s", &id, &x, &y, &z, &type, &lookatType,
+        sscanf(pLine, "%d %f %f %f %d %d %f %f %f %f %f %f %f %f %f %d %d %127s", &id, &x, &y, &z, &type, &lookatType,
                &pEffect->attr.q.m_queueDir.x, &pEffect->attr.q.m_queueDir.y, &pEffect->attr.q.m_queueDir.z,
                &pEffect->attr.q.m_useDir.x, &pEffect->attr.q.m_useDir.y, &pEffect->attr.q.m_useDir.z,
                &pEffect->attr.q.m_forwardDir.x, &pEffect->attr.q.m_forwardDir.y, &pEffect->attr.q.m_forwardDir.z,
@@ -1915,17 +1922,21 @@ void CFileLoader::Load2dEffect(const char *pLine)
         int32 noGoWidth[3] = {-1, -1, -1};
         int32 noGoDepth[3] = {-1, -1, -1};
 
-        // the type is read with %d straight into the effect (a byte), so it writes the next three too, which are set below
+        // PC read the type with %d straight into the effect's m_type, a byte, so sscanf wrote the next three bytes too
+        // (m_group, m_width and m_depth, all set below). It's read into an int now and its low byte kept, PC's value;
+        // a line too short to reach it leaves the byte as it was, as PC's did
+        int32 interiorType = pEffect->attr.i.m_type;
         sscanf(
             pLine,
             "%d %f %f %f %d %d %f %f %f %f %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d  %d %d %d %d  %d %d %d %d "
             " %d %d %d %d",
-            &id, &x, &y, &z, &type, &pEffect->attr.i.m_type, &width, &depth, &height, &pEffect->attr.i.m_rot,
+            &id, &x, &y, &z, &type, &interiorType, &width, &depth, &height, &pEffect->attr.i.m_rot,
             &door, &seed, &group, &status, &lDoorStart, &lDoorEnd, &tDoorStart, &tDoorEnd, &rDoorStart, &rDoorEnd,
             &lWindowStart, &lWindowEnd, &tWindowStart, &tWindowEnd, &rWindowStart, &rWindowEnd, &noGoLeft[0],
             &noGoBottom[0], &noGoWidth[0], &noGoDepth[0], &noGoLeft[1], &noGoBottom[1], &noGoWidth[1], &noGoDepth[1],
             &noGoLeft[2], &noGoBottom[2], &noGoWidth[2], &noGoDepth[2]);
 
+        pEffect->attr.i.m_type = interiorType;
         pEffect->attr.i.m_width = width;
         pEffect->attr.i.m_depth = depth;
         pEffect->attr.i.m_height = height;
@@ -1970,9 +1981,10 @@ void CFileLoader::Load2dEffect(const char *pLine)
         int32 extracol;
         char name[16];
 
-        sscanf(pLine, "%d %f %f %f %d %f %f %f %f %f %f %f %d %d %s %d", &id, &x, &y, &z, &type, &pEffect->attr.e.prot,
-               &pEffect->attr.e.wx, &pEffect->attr.e.wy, &pEffect->attr.e.spawnx, &pEffect->attr.e.spawny,
-               &pEffect->attr.e.spawnz, &pEffect->attr.e.spawnrot, &areacode, &flags, name, &extracol);
+        sscanf(pLine, "%d %f %f %f %d %f %f %f %f %f %f %f %d %d %15s %d", &id, &x, &y, &z, &type,
+               &pEffect->attr.e.prot, &pEffect->attr.e.wx, &pEffect->attr.e.wy, &pEffect->attr.e.spawnx,
+               &pEffect->attr.e.spawny, &pEffect->attr.e.spawnz, &pEffect->attr.e.spawnrot, &areacode, &flags, name,
+               &extracol);
 
         pEffect->attr.e.areacode = areacode;
         pEffect->attr.e.flags = flags;
@@ -2228,7 +2240,7 @@ void CFileLoader::LoadEntryExit(const char *pLine)
     // splice of this line into Android's file gives the same lists and the line-0 row)
     posX = posY = posZ = normX = normY = normZ = 0.0f;
 
-    int32 iNumVals = sscanf(pLine, "%f %f %f %f %f %f %f %f %f %f %f %d %d %s %d %d %d %d", &px, &py, &pz, &prot, &wx,
+    int32 iNumVals = sscanf(pLine, "%f %f %f %f %f %f %f %f %f %f %f %d %d %31s %d %d %d %d", &px, &py, &pz, &prot, &wx,
                             &wy, &wz, &spawnx, &spawny, &spawnz, &spawnrot, &areacode, &flags, cTemp, &extracol,
                             &numRandomPeds, &openTime, &shutTime);
 
@@ -2638,16 +2650,17 @@ void CVehicleModelInfo::LoadVehicleColours()
             ms_vehicleColourTable[colNum].blue = b;
             ms_vehicleColourTable[colNum].alpha = 255;
 
-            // finds the colour's comment (its name), but nothing uses it. original bug: a line without a '#' runs past
-            // its end
-            for (i = lineStart; line[i] != '#'; i++)
+            // finds the colour's comment (its name), but nothing uses it. A fix of PC's own bug (#4427): PC's scan had
+            // no end test, so a colour line without a '#' ran on past its end (and past the buffer when it was longer
+            // than every '#' left in it by earlier lines)
+            for (i = lineStart; line[i] != '#' && line[i] != '\0'; i++)
                 ;
 
             colNum++;
         }
         else if (status == COLLOAD_CARS)
         {
-            num = sscanf(line, "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", carName, &index[0][0],
+            num = sscanf(line, "%63s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", carName, &index[0][0],
                          &index[0][1], &index[1][0], &index[1][1], &index[2][0], &index[2][1], &index[3][0],
                          &index[3][1], &index[4][0], &index[4][1], &index[5][0], &index[5][1], &index[6][0],
                          &index[6][1], &index[7][0], &index[7][1]);
@@ -2669,7 +2682,7 @@ void CVehicleModelInfo::LoadVehicleColours()
         {
             num = sscanf(
                 line,
-                "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
+                "%63s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
                 carName, &index[0][0], &index[0][1], &index[0][2], &index[0][3], &index[1][0], &index[1][1],
                 &index[1][2], &index[1][3], &index[2][0], &index[2][1], &index[2][2], &index[2][3], &index[3][0],
                 &index[3][1], &index[3][2], &index[3][3], &index[4][0], &index[4][1], &index[4][2], &index[4][3],

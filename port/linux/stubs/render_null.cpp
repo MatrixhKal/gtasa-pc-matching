@@ -99,12 +99,34 @@ const char *PortRenderDescription()
 #endif
 }
 
+// what the renderer can do of Display Setup's Smooth Gradients (#5614): "16-bit targets and dither", or "dither only
+// (why)"; "" until its device is open, and without the renderer
+const char *PortRenderSmoothGradients()
+{
+#ifdef GTASA_PORT_GLES2
+    return PortRendererSmoothGradientsSupport();
+#else
+    return "";
+#endif
+}
+
 const char *PortRenderFailure()
 {
 #ifdef GTASA_PORT_GLES2
     return PortRendererFailure();
 #else
     return "";
+#endif
+}
+
+// Frame Pacing (#5588): the main thread's wait, before a frame, until the last frame that waited for the refresh is on
+// screen, where the renderer can tell (glue/rwmbr_os.cpp's PortRendererWaitForPresent); 0 at once without it
+int PortRenderWaitForPresent(bool pacing, int limit, int refresh)
+{
+#ifdef GTASA_PORT_GLES2
+    return PortRendererWaitForPresent(pacing, limit, refresh);
+#else
+    return 0;
 #endif
 }
 
@@ -545,7 +567,7 @@ extern "C" void *RwD3D9GetCurrentD3DDevice(void) { return NULL; }
 // all there is. The null renderer has 1 only.
 #if defined(GTASA_PORT_GLES2)
 #include <windows.h>  // LONG, DWORD (the port's compat header on Linux)
-LONG ReadRegistryValue(const char *name, void *data, DWORD *type, DWORD size);  // osw.cpp's (osw_linux.cpp's)
+bool ReadRegistryNumber(const char *name, int32 *value);  // osw.cpp's (osw_linux.cpp's): a REG_SZ or a REG_DWORD
 #endif
 
 namespace {
@@ -562,16 +584,13 @@ bool MultisamplingLevelSupported(RwUInt32 levels)
 }
 
 #if defined(GTASA_PORT_GLES2)
-// the port's FXAA (settings.ini's FXAA, the Windows exe's registry value: osw.cpp's ReadRegistryValue), read with
+// the port's FXAA (sa.ini's FXAA: osw.cpp's ReadRegistryValue), read with
 // each level the game sets, since the menu sets it before it applies a level (Frontend_PC.cpp)
 void ReadFxaaSetting()
 {
-    char value[16] = "";
-    DWORD type = 0;
-    bool on = false;
-    if (ReadRegistryValue("FXAA", value, &type, sizeof(value) - 1) == 0)
-        on = type == 4 ? *(DWORD *)value != 0 : atoi(value) != 0;  // REG_DWORD, else REG_SZ
-    PortRendererSetFxaa(on);
+    int32 value;
+    ReadRegistryNumber("FXAA", &value);  // 0 (off) if there's none
+    PortRendererSetFxaa(value != 0);
 }
 #endif
 

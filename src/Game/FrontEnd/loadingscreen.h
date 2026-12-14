@@ -68,10 +68,11 @@ class CLoadingScreen
     static int m_numChunksLoaded;
     static int m_chunkBarAppeared;
     static float m_timeSinceLastScreen;
+    static bool m_bTitleSkipped;  // #5539: the title on screen was skipped (TitleSkipped)
 public:
     static bool IsActive() { return m_bActive; }
-    static void LoadSplashes(bool8 use_splash_id, uint8 id);
-    static void Init(bool bLegalScreen, bool dont_reload);
+    static void LoadSplashes();
+    static void Init(bool bLegalScreen);
     static void Shutdown(bool bForce);
     static void Pause();
     static void Continue();
@@ -85,7 +86,11 @@ public:
     // PC's takes one argument: every caller pushes one, and the body has no other
     static void DoPCScreenChange(Bool bLastOne);
     static void Update();
+    // #5539: sa.ini's SkipIntro (#5664; the registry's before): 1 skips every start-up screen
+    static bool SkipIntroSetting();
+    static void SetSkipIntroSetting(bool skip);  // Display > Other's Skip Intro row (#5683)
 private:
+    static bool TitleSkipped();
     static void DisplayPCScreen();
     static void RenderLoadingBar();
     static void StartFading();

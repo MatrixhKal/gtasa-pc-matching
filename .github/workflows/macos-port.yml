@@ -16,6 +16,12 @@ on:
   workflow_dispatch:
   # verify.yml's pull request check and release.yml's macOS build
   workflow_call:
+    inputs:
+      # the universal .app (lipo of the two builds): release.yml needs it; verify.yml's pull request check skips it,
+      # as the two architecture builds already show the code builds and a third macOS runner only adds queue time
+      universal:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -46,16 +52,33 @@ jobs:
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    # GitHub's Intel runners time out in the Homebrew step now and then (v0.2.5): an x86_64 failure mustn't take the
+    # arm64 build down with it, so release.yml can still ship the arm64 .app alone (its release job checks which)
+    continue-on-error: ${{ matrix.arch == 'x86_64' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # gtasamf, the modding framework built into the game (a submodule): only it, not scm's or datafiles'
+      - run: git submodule update --init --depth 1 thirdparty/gtasamf
 
       # the approved libraries (#4658): SDL2, OpenAL Soft, FFmpeg, libvorbis/libogg; and the Metal renderer's shader
       # tools (#4680): shaderc (GLSL to SPIR-V) and SPIRV-Cross (SPIR-V to MSL)
+      # it normally takes 12-28 s; a hung brew once held a macOS runner for 47 minutes (#5535), so each try gets
+      # 5 minutes (perl alarm: macOS has no timeout command) and a second try before the step gives up
       - name: Homebrew's libraries
+        timeout-minutes: 12
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
-          brew install sdl2 openal-soft ffmpeg libvorbis libogg pkgconf shaderc spirv-cross
+          for try in 1 2; do
+            if perl -e 'alarm shift; exec @ARGV' 300 brew install sdl2 openal-soft ffmpeg libvorbis libogg pkgconf shaderc spirv-cross; then
+              break
+            fi
+            echo "::warning::brew install try $try failed or took over 5 minutes"
+            [ "$try" = 2 ] && exit 1
+          done
           brew list --versions sdl2 sdl2-compat sdl3 openal-soft ffmpeg libvorbis libogg pkgconf shaderc spirv-cross || true
           sw_vers; uname -m; cmake --version | head -1; clang --version | head -1
 
@@ -135,6 +158,9 @@ jobs:
   universal:
     name: universal
     needs: build
+    # no x86_64 .app (see build's continue-on-error): no universal one either, and release.yml takes the arm64 .app
+    continue-on-error: true
+    if: ${{ inputs.universal != false }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:

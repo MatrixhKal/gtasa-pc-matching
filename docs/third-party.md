@@ -32,10 +32,10 @@ The three open-source libraries are compiled from their upstream release's files
 
 ## Headers for the Windows exes' renderers
 
-The headers the Windows exes' OpenGL and Vulkan renderers compile against (`tools/windowsrender.py`, #4713), committed
+The headers the Windows exes' OpenGL and Vulkan renderers compile against (`rwmbr.vcxproj` and the backends' projects, #4713), committed
 so that a Windows machine with only Visual Studio has them.
 Each folder's `VENDOR.md` gives the upstream commit, the files taken (only the ones the build includes) and their
-sha256; the files are byte for byte upstream's, with their licence headers. `GTASA_RENDER_INCLUDE` overrides them.
+sha256; the files are byte for byte upstream's, with their licence headers.
 
 | Headers | Folder | Upstream | Licence |
 |---|---|---|---|
@@ -57,21 +57,25 @@ release's tarball. The Linux port takes its system's libogg and libvorbis instea
 ## Prebuilt, downloaded: the Windows exes' libraries
 
 The Windows exes (`tools/windows.py` and ide/vs2025, x86 and x64) link three libraries dynamically, from their
-publishers' Windows builds: `tools/windows_libs.py` downloads them into `build/windows-libs/downloads/`, checks each
-against its sha256 and unpacks what the builds read (headers, import libraries, DLLs, licences). They're not committed:
+publishers' Windows builds, listed (URL, sha256, the files taken) in `ide/vs2025/windows-libs.targets`. A build of
+the solution (Visual Studio or msbuild) runs that file itself, with MSBuild's `DownloadFile`, `VerifyFileHash` and
+`Unzip`, and `tools/windows.py` reads the same list in `tools/windows_libs.py`: either downloads them into
+`build/windows-libs/downloads/`, checks each against its sha256 and unpacks what the builds read (headers, import
+libraries, DLLs, licences). They're not committed:
 they're binaries, and large. Their DLLs go next to `gta_sa.exe`, and the releases ship them with their licences.
 
 | Library | Download | sha256 | Licence | What for |
 |---|---|---|---|---|
 | D3DX9 (Microsoft.DXSDK.D3DX 9.29.952.8, the June 2010 DirectX SDK's) | https://api.nuget.org/v3-flatcontainer/microsoft.dxsdk.d3dx/9.29.952.8/microsoft.dxsdk.d3dx.9.29.952.8.nupkg (signed by Microsoft) | `ead0906ae8a26c18a7525da7490127a2110f7c58f18293738283e30e97c6ea4b` | Microsoft's (the DLL may be distributed with an application) | RenderWare's D3D9 driver: `D3DXAssembleShader` and six matrix and vector functions; its headers, `d3dx9.lib` and `D3DX9_43.dll` |
 | OpenAL Soft 1.25.2 | https://openal-soft.org/openal-binaries/openal-soft-1.25.2-bin.zip (the GitHub release's file) | `67a0c4b800bd860c93c04f38caf8cbe4875f9c84700ac430efc451f70e265434` | LGPL-2.1-or-later (`COPYING`, `LICENSE-pffft`) | the audio device, `port/linux/audio/dsound_openal.cpp`; `soft_oal.dll` kept as `OpenAL32.dll` |
+| SDL 2.32.10, development package for Visual C++ (libsdl.org's release) | https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip (the GitHub release's file) | `af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e` | zlib (`LICENSE.txt`) | the pads: SDL's game controllers, `port/linux/platform/pads_sdl2.cpp` (the ports' too); its headers, `SDL2.lib` and `SDL2.dll`, delay-loaded |
 | FFmpeg 8.1.4, x64 (BtbN's FFmpeg-Builds, LGPL shared, the 2026-12-02 autobuild) | https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-02-15-56/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip | `0bb240b7edbdc115c647ae84164180412c0efa47fadffd2ba4ab70119f7d8bbd` | LGPL-3.0-or-later | the user tracks, `port/linux/audio/usertracks_ffmpeg.cpp`: avformat, avcodec, avutil, swresample |
 | FFmpeg 6.0, x86 (sudo-nautilus/FFmpeg-Builds-Win32: BtbN's scripts for 32-bit Windows, LGPL shared, built 2023-05-29) | https://github.com/sudo-nautilus/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n6.0-latest-win32-lgpl-shared-6.0.zip | `acb272b24862f938aebcca6c8e51b9739ea619e96cba5da89b831b1e64442552` | LGPL-3.0-or-later | the same, for x86: BtbN publishes no 32-bit Windows build |
 
 BtbN keeps an autobuild for a limited time, and the 32-bit repository's `latest` is the only release it still has: a
 download that has gone (or changed: the sha256 is checked) stops the build with its URL. Then move the pin to another
-build of the same libraries (the user tracks use FFmpeg's API since 5.1) and update `tools/windows_libs.py` and this
-table.
+build of the same libraries (the user tracks use FFmpeg's API since 5.1) and update `ide/vs2025/windows-libs.targets`
+and this table.
 
 Nothing proprietary is used to build any more (2026-12-07): until then `deps/` (the toolchain zip) had VS.NET 2002's C
 runtime and `rc.exe`, the Platform SDK, the DirectX 9.0b, QuickTime 6, Windows Media Format 9, Ogg Vorbis and EAX

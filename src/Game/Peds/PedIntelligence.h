@@ -322,8 +322,18 @@ private:
     uint8 m_bInCarLastTime;  // 0x14
 public:
     // inline on PC (Android's is `inline` in PedIntelligence.cpp): CPedIntelligence's constructor has it inlined
+    // A fix of PC's own (#4427, msanA). PC's constructor set only the anger and the in-car flag, so a ped's first
+    // Process compared its health and anger with "last" values left in its pool slot: 0 in a slot never used, the
+    // previous ped's values in a reused one. A ped given a health below 50 before its first frame (a script's
+    // SET_CHAR_HEALTH) got a health-low or really-low event in the slot of a ped that had 50 or more, and none in a
+    // new slot. They start at 0, a new slot's values: no event on a ped's first frame
     CMentalState()
         : m_iAngerAtPlayer(0),
+          m_iLastAngerAtPlayer(0),
+          m_iHealth(0),
+          m_iLastHealth(0),
+          m_iCarHealth(0),
+          m_iLastCarHealth(0),
           m_bInCarLastTime(false)
     {
         m_angerTimer.Set(CTimer::GetTimeInMilliseconds(), 0);

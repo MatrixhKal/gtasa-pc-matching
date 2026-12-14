@@ -157,7 +157,8 @@ set_property(SOURCE ${RENDERER_DIR}/RWMBR/SDK/gl2toes2/ImplShaderCache.cpp
 # ---- the platform layer --------------------------------------------------
 
 set(WINDOW_SOURCE ${PORT_LINUX}/platform/window_sdl2.cpp
-                  ${PORT_LINUX}/platform/select_dialog_sdl2.cpp)
+                  ${PORT_LINUX}/platform/select_dialog_sdl2.cpp
+                  ${PORT_LINUX}/platform/pads_sdl2.cpp)
 set(RENDER_SOURCE ${PORT_LINUX}/stubs/render_null.cpp
                   ${PORT_LINUX}/renderer/pipes/CustomBuildingDNPipeline.cpp
                   ${PORT_LINUX}/renderer/pipes/CustomBuildingPipeline.cpp
@@ -166,6 +167,8 @@ set(PLATFORM_GAME_SOURCES
     ${PORT_LINUX}/platform/osw_linux.cpp
     ${PORT_LINUX}/platform/cdstream_linux.cpp
     ${PORT_LINUX}/platform/aliases.cpp
+    # Discord Rich Presence (#5599): the game's own code (Main.cpp, script.cpp, Frontend.cpp) calls it
+    ${PORT_LINUX}/platform/discord_presence.cpp
     ${WINDOW_SOURCE}
     ${RENDER_SOURCE}
     ${PORT_LINUX}/stubs/usertracks_null.cpp)
@@ -175,8 +178,10 @@ set(PLATFORM_SOURCES
     ${PORT_LINUX}/platform/paths.cpp
     ${PORT_LINUX}/platform/settings.cpp
     ${PORT_LINUX}/platform/dinput_port.cpp
+    ${PORT_LINUX}/platform/dinput_pads.cpp
     ${PORT_LINUX}/platform/diagnostics.cpp
     ${PORT_LINUX}/platform/hang_watchdog.cpp
+    ${PORT_LINUX}/platform/crash_report.cpp
     ${PORT_LINUX}/platform/modloader.cpp
     ${PORT_LINUX}/platform/mission_tools.cpp
     ${PORT_LINUX}/audio/dsound_openal.cpp
@@ -193,6 +198,14 @@ target_include_directories(gtasa_platform PRIVATE ${REPO_ROOT}/src/Game ${REPO_R
 # which fetches the sources by tools/fetch-imgui.sh); without the define both files are the
 # same as the Linux port's.
 target_compile_definitions(gtasa_platform PRIVATE GTASA_IMGUI)
+# the crash report's build line (#5619), as the Linux port's: the revision the APK was built from
+execute_process(COMMAND git -C ${REPO_ROOT} describe --always --dirty
+                OUTPUT_VARIABLE GTASA_PORT_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT GTASA_PORT_BUILD_ID)
+    set(GTASA_PORT_BUILD_ID "unknown")
+endif()
+target_compile_definitions(gtasa_platform PRIVATE
+    GTASA_PORT_BUILD_ID="${GTASA_PORT_BUILD_ID}" GTASA_VERSION="${GTASA_PORT_BUILD_ID}")
 target_compile_definitions(gtasa_renderer PRIVATE GTASA_IMGUI)
 foreach(source ${PLATFORM_GAME_SOURCES})
     set_property(SOURCE ${source} APPEND PROPERTY COMPILE_OPTIONS ${GAME_CXX_OPTIONS})

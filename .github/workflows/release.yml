@@ -11,10 +11,11 @@
 #
 # - windows (x86 and x64): tools/windows.py on a Windows runner, MSVC and the Windows SDK of its Visual Studio
 #   (ide/vs2025's Normal units, with the renderer choice: D3D9, OpenGL and Vulkan), zipped with its PDB, symbols file,
-#   the DLLs it loads (D3DX9_43, OpenAL Soft, FFmpeg) and their licences. The Vulkan renderer's SPIR-V table is the
-#   spirv job's (glslc on Linux), as Visual Studio has no glslc (tools/vkspirv.py, GTASA_VULKAN_SPIRV_TABLE).
+#   the DLLs it loads (D3DX9_43, OpenAL Soft, FFmpeg, SDL2) and their licences. The Vulkan renderer's SPIR-V table is the
+#   committed one (port/windows/renderer/vk_spirv_table.cpp, which verify.yml's spirv job checks).
 # - linux: the port (SDL2, GL ES 2 and Vulkan, OpenAL, FFmpeg) for x86-64, i386 and aarch64, built from a clean Ubuntu
-#   24.04's packages as linux-port.yml's "Ubuntu's packages" builds are (aarch64 natively, on GitHub's arm64 runner),
+#   24.04's packages as linux-port.yml's "Ubuntu's packages" builds are (aarch64 natively, on GitHub's arm64 runner;
+#   Vulkan's shaders are the committed SPIR-V table, and FFmpeg 6 is loaded at run time, never linked: #5663),
 #   checked as they are (a start with no game files, the GL ES and Vulkan renderers' starts on llvmpipe/lavapipe),
 #   then split: the binary without its DWARF (its symbol table kept) and a .gnu_debuglink to gta_sa.debug, which is
 #   the -debug tarball's.
@@ -24,8 +25,10 @@
 #   main.scm and script.img in data/script. The same job stages the game's text data files with their fixes
 #   (README, "The data files"): datafiles/sources' pinned commit of sa_data_files, after checking that its base still
 #   is PC 1.0's files; every archive has them at their paths in the game's folder (data/, models/effects.fxp,
-#   stream.ini, audio/CONFIG). Those and the scripts are the only game files any of them has (the user's approval,
-#   #5055).
+#   stream.ini, audio/CONFIG), and the texts compiled from their sources by tools/gxt.py (text/american.gxt,
+#   french.gxt, german.gxt, italian.gxt, spanish.gxt). Those and the scripts are the only game files any of them has (the user's approval,
+#   #5055), with assets/: the game files this project draws itself, at their paths in the game's folder
+#   (models/padbtns.txd, the pads' button glyphs, #5634).
 #
 # Then one job gathers the assets, named gtasa-pc-<version>-<platform>-<arch>.{zip,tar.xz} (and -debug), writes
 # SHA256SUMS and the notes, and makes the release (gh release create).
@@ -103,6 +106,9 @@ jobs:
           python3 tools/data-files.py --check | tee "$RUNNER_TEMP/data.log"
           grep -qx matches "$RUNNER_TEMP/data.log"
           python3 tools/data-files.py --stage "$RUNNER_TEMP/scm" | tee -a "$GITHUB_STEP_SUMMARY"
+          # the pads' button glyphs (#5634): assets/ is laid out as the game's folder (models/padbtns.txd, drawn by
+          # tools/pad-glyphs.py), and goes into every archive beside the data files
+          cp -r assets/. "$RUNNER_TEMP/scm/"
           ls "$RUNNER_TEMP/scm"
       - uses: actions/upload-artifact@v4
         with:
@@ -110,25 +116,8 @@ jobs:
           path: ${{ runner.temp }}/scm
           retention-days: 7
 
-  # the Vulkan renderer's SPIR-V table for the Windows exes (glslc, which Visual Studio hasn't got): the same tree's
-  spirv:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@v31
-      - name: The SPIR-V table
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/vkspirv.py --out "$RUNNER_TEMP/vk_spirv_table.cpp"'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vk-spirv-table
-          path: ${{ runner.temp }}/vk_spirv_table.cpp
-          retention-days: 7
-
   windows:
-    needs: [version, spirv, scm]
+    needs: [version, scm]
     name: windows (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -144,22 +133,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # gtasamf, the modding framework built into the game (a submodule): only it, not scm's or datafiles'
+      - run: git submodule update --init --depth 1 thirdparty/gtasamf
 
       # the prebuilt libraries' downloads (tools/windows_libs.py checks each against its sha256 either way)
       - uses: actions/cache@v4
         with:
           path: build/windows-libs/downloads
-          key: windows-libs-${{ hashFiles('tools/windows_libs.py') }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: vk-spirv-table
-          path: ${{ runner.temp }}/spirv
+          key: windows-libs-${{ hashFiles('ide/vs2025/windows-libs.targets') }}
 
       - name: The exe
         timeout-minutes: 90
-        env:
-          GTASA_VULKAN_SPIRV_TABLE: ${{ runner.temp }}\spirv\vk_spirv_table.cpp
         run: python tools/windows.py --arch ${{ matrix.arch }}
 
       - uses: actions/download-artifact@v4
@@ -180,6 +164,7 @@ jobs:
           cp "$libs/openal-soft/LICENSE-pffft" "$dir/licences/OpenAL-Soft-LICENSE-pffft.txt"
           cp "$libs/ffmpeg-${{ matrix.arch }}/LICENSE.txt" "$dir/licences/FFmpeg-LICENSE.txt"
           cp "$libs/d3dx/LICENSE.txt" "$dir/licences/D3DX9-LICENSE.txt"
+          cp "$libs/sdl2/LICENSE.txt" "$dir/licences/SDL2-LICENSE.txt"
           cp .github/release/windows-${{ matrix.arch }}.txt "$dir/README.txt"
           cp LICENSE "$dir/LICENSE.txt"
           (cd "$RUNNER_TEMP" && 7z a -tzip -mx=9 -bd -bso0 "$NAME.zip" "$NAME")
@@ -221,9 +206,15 @@ jobs:
       # Ubuntu's ICD files name no architecture: the loader finds each arch's libvulkan_lvp.so on its own
       VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
     steps:
+      # the container has no git: without it checkout fetches a tarball, which has no submodules
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends git ca-certificates
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # gtasamf, the modding framework built into the game (a submodule): only it, not scm's or datafiles'
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"  # a container's checkout is another user's
+          git submodule update --init --depth 1 thirdparty/gtasamf
 
       # docs/linux-port.md#dependencies' Debian / Ubuntu lines, as linux-port.yml installs them, and what the steps
       # here use (curl, unzip, file, xz, Xvfb)
@@ -246,9 +237,9 @@ jobs:
           apt-get install -y -q $compiler clang cmake pkg-config libsdl2-dev$a libgles-dev$a \
             libegl-dev$a libgl1-mesa-dri$a libopenal-dev$a libvorbis-dev$a libogg-dev$a \
             libavcodec-dev$a libavformat-dev$a libswscale-dev$a \
-            libvulkan-dev$a libshaderc-dev$a mesa-vulkan-drivers$a
+            libvulkan-dev$a mesa-vulkan-drivers$a
           clang --version | head -1; cmake --version | head -1
-          pkg-config --modversion sdl2 glesv2 egl openal vorbisfile libavformat libavcodec libswresample vulkan shaderc
+          pkg-config --modversion sdl2 glesv2 egl openal vorbisfile libavformat libavcodec libswresample vulkan
 
       - name: Configure
         run: |
@@ -284,6 +275,11 @@ jobs:
           file gta_sa; ls -l . "$RUNNER_TEMP/debug/$NAME"
           readelf --string-dump=.gnu_debuglink gta_sa
           echo "the libraries it needs:"; readelf -d gta_sa | grep NEEDED | tee "$RUNNER_TEMP/needed.txt"
+          # none whose name differs between distributions: shaderc and FFmpeg are loaded at run time (#5663)
+          if grep -E 'shaderc|libav|libsw' "$RUNNER_TEMP/needed.txt"; then
+            echo "::error::gta_sa links shaderc or FFmpeg (#5663: they're loaded at run time)"
+            exit 1
+          fi
 
       - name: A start with no game files
         timeout-minutes: 10
@@ -322,6 +318,12 @@ jobs:
 
   release:
     needs: [version, scm, windows, linux, macos]
+    # macOS: the universal .app when both architectures built; when GitHub's Intel runner fails (its Homebrew step
+    # timing out, as on v0.2.5) the release still goes out with the arm64 .app alone (the owner's call, 2026-12-15).
+    # Everything else must have built
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.scm.result == 'success' &&
+          needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -343,12 +345,9 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
-          name: gtasa-pc-universal
+          pattern: gtasa-pc-*
           path: ${{ runner.temp }}/macos
-      - uses: actions/download-artifact@v4
-        with:
-          name: gtasa-pc-universal-dsym
-          path: ${{ runner.temp }}/macos
+          merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
           name: scm
@@ -356,23 +355,29 @@ jobs:
 
       - name: The assets
         run: |
-          cp "$RUNNER_TEMP/macos/gtasa-pc-universal.zip" "dist/gtasa-pc-$VERSION-macos-universal.zip"
-          cp "$RUNNER_TEMP/macos/gtasa-pc-universal-dsym.zip" "dist/gtasa-pc-$VERSION-macos-universal-debug.zip"
+          # the universal .app, else the arm64 one alone (the Intel build failed: see the job's if)
+          if [ -f "$RUNNER_TEMP/macos/gtasa-pc-universal.zip" ]; then mac=universal
+          elif [ -f "$RUNNER_TEMP/macos/gtasa-pc-arm64.zip" ]; then mac=arm64
+            echo "::warning::no universal macOS .app (the x86_64 build failed): releasing the arm64 .app alone"
+          else echo "::error::no macOS .app at all"; exit 1; fi
+          echo "MACOS_ASSET=macos-$mac" >> "$GITHUB_ENV"
+          cp "$RUNNER_TEMP/macos/gtasa-pc-$mac.zip" "dist/gtasa-pc-$VERSION-macos-$mac.zip"
+          cp "$RUNNER_TEMP/macos/gtasa-pc-$mac-dsym.zip" "dist/gtasa-pc-$VERSION-macos-$mac-debug.zip"
           # the scripts and the data files beside the .app (macos-port.yml's zip is the .app alone)
-          (cd "$RUNNER_TEMP/scm" && zip -qr9 "$GITHUB_WORKSPACE/dist/gtasa-pc-$VERSION-macos-universal.zip" .)
-          expected="windows-x86.zip windows-x64.zip macos-universal.zip macos-universal-debug.zip"
+          (cd "$RUNNER_TEMP/scm" && zip -qr9 "$GITHUB_WORKSPACE/dist/gtasa-pc-$VERSION-macos-$mac.zip" .)
+          expected="windows-x86.zip windows-x64.zip macos-$mac.zip macos-$mac-debug.zip"
           for arch in x86-64 i386 aarch64; do expected="$expected linux-$arch.tar.xz linux-$arch-debug.tar.xz"; done
           for asset in $expected; do
             [ -f "dist/gtasa-pc-$VERSION-$asset" ] || { echo "::error::no gtasa-pc-$VERSION-$asset"; exit 1; }
           done
           # every player archive has the fixed scripts and the data files, the same files
-          for asset in windows-x86.zip windows-x64.zip macos-universal.zip linux-x86-64.tar.xz linux-i386.tar.xz linux-aarch64.tar.xz; do
+          for asset in windows-x86.zip windows-x64.zip macos-$mac.zip linux-x86-64.tar.xz linux-i386.tar.xz linux-aarch64.tar.xz; do
             case "$asset" in
               *.zip) list=$(unzip -Z1 "dist/gtasa-pc-$VERSION-$asset") ;;
               *) list=$(tar -tJf "dist/gtasa-pc-$VERSION-$asset") ;;
             esac
             for f in data/script/main.scm data/script/script.img data/gta.dat data/handling.cfg data/maps/interior/gen_int5.ide \
-                models/effects.fxp stream.ini audio/CONFIG/AudioEventHistory.txt; do
+                models/effects.fxp models/padbtns.txd stream.ini audio/CONFIG/AudioEventHistory.txt; do
               grep -qE "(^|/)$f\$" <<< "$list" || { echo "::error::no $f in gtasa-pc-$VERSION-$asset"; exit 1; }
             done
           done

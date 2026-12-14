@@ -16,7 +16,7 @@ std::string ResolvePath(const char *path);
 bool PortSelectDataDirectory(int *argc, char **argv);
 // The folder the port keeps its files in: $GTASA_USER_DIR, or $XDG_DATA_HOME/gtasa-pc, or ~/.local/share/gtasa-pc;
 // on macOS $GTASA_USER_DIR or ~/Library/Application Support/gtasa-pc.
-// It is made if missing. The game's "GTA San Andreas User Files" (saves, gta_sa.set, Gallery, User Tracks) go in it.
+// It is made if missing. The game's "GTA San Andreas User Files" (saves, sa.ini, Gallery, User Tracks) go in it.
 const char *PortUserDirectory();
 // The folder the port keeps what it can make again in (the Vulkan renderer's SPIR-V and pipeline caches, #4717):
 // $XDG_CACHE_HOME/gtasa-pc, or ~/.cache/gtasa-pc (macOS: ~/Library/Caches/gtasa-pc); with $GTASA_USER_DIR set, its
@@ -67,6 +67,43 @@ void PortWaitNote(const char *what, const void *object = 0);
 // caller)
 void PortDescribeAddress(const void *address, char *text, unsigned size);
 
+// ---- the crash report (crash_report.cpp, #5619; docs/linux-port.md, "If the game crashes") ----
+
+// What the crashing thread's handler knows of the crash, for the watchdog's report of it
+struct PortCrash
+{
+    int signal, code;
+    const char *what;  // what si_code says ("" if nothing)
+    void *address;     // siginfo's: the faulting address
+    void *pc;          // the crash's program counter (NULL where unknown: macOS)
+    void *callerHint;  // a call through a null pointer: the stack's top word, its return address on x86
+    int tid, watchdogTid;
+    void *frames[64];  // backtrace()'s, the crash's from `first` on
+    int count, first;
+    char path[1100];  // the report's file
+    char diagnostics[1024];
+    char game[512];
+};
+// Called by main once the user folder is known: SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT write
+// crash-<date>-<time>.txt in it, and to stderr, then end the game. `describe` writes the game's state for it (it runs
+// in the signal's handler: reads only)
+void PortCrashReportInstall(void (*describe)(char *text, unsigned size));
+// The build's git description (tag, commits since, commit), from the configure
+const char *PortBuildId();
+// hang_watchdog.cpp: the watchdog's thread writes its report of `crash` (every thread's backtrace, named) to
+// crash->path and stderr; true once it's written, false if there's no watchdog or it didn't answer in `timeoutMs`.
+// Called by the crashing thread's handler
+bool PortHangWatchdogCrashReport(const PortCrash *crash, unsigned timeoutMs);
+void PortCrashReportSetWatchdogThread(int tid);
+// crash_notice.cpp: at the start, before the selection window, a crash report newer than the last one the player was
+// told about (sa.ini's CrashReportShown) is said once, with where it is and where to send it, in a message box
+// with "Open folder" and "OK"; on stderr only, and not recorded, where no box is shown (headless and test runs). True
+// when there was a new report: the selection window is then shown even with its "Don't ask again" (PortSelectDevice)
+bool PortCrashNotice();
+// the crash-*.txt reports in `folder` whose names are after `shown` (the newest one shown, "" for none): their count,
+// and the newest one's name
+int PortCrashReportsNewerThan(const char *folder, const char *shown, std::string *newest);
+
 // A test pad file's "screenshot <file>" (window_sdl2.cpp): the next swapped frame's back buffer as a PPM. The
 // renderer takes the request on its thread: true with the file's name if there is one (#4681)
 bool PortTakeScreenshotRequest(char *path, unsigned size);
@@ -74,9 +111,9 @@ bool PortTakeScreenshotRequest(char *path, unsigned size);
 // main thread's next turn; -1 for none (#4719)
 int PortTakeTestModeRequest();
 
-// ---- settings (settings.cpp): an ini file where osw.cpp keeps the registry's, in the user's folder ----
+// ---- settings (settings.cpp): osw.cpp's registry values, kept in sa.ini (#5664, src/Game/Core/UserSettings.cpp) ----
 
-// HKCU\SOFTWARE\Rockstar North Ltd\GTA:San Andreas's values, as [GTA:San Andreas] in settings.ini there
+// HKCU\SOFTWARE\Rockstar North Ltd\GTA:San Andreas's values by their names there (section: "GTA:San Andreas")
 bool PortSettingsGetString(const char *section, const char *name, char *value, unsigned size);
 bool PortSettingsGetInt(const char *section, const char *name, int *value);
 void PortSettingsSetString(const char *section, const char *name, const char *value);
@@ -122,6 +159,8 @@ bool PortWindowInitialise();
 void PortWindowShutdown();
 // The game's video modes, by width then height as a D3D9 adapter lists them: 640x480 to the desktop's size
 int PortWindowGetVideoModes(PortVideoMode *modes, int maxModes);
+// The desktop's size on the chosen display, the mode a first start takes (#5554); false when it isn't known
+bool PortWindowGetDesktopSize(int *width, int *height);
 // Shows the window in one of them, as the D3D9 device's mode change does (RwEngineSetVideoMode, RwD3D9ChangeVideoMode)
 void PortWindowSetVideoMode(const PortVideoMode &mode);
 // Opens the game's window (hidden until PortWindowShow); returns an opaque handle, PsGlobal's HWND
@@ -171,35 +210,9 @@ enum PortKeyboardLayout
 };
 PortKeyboardLayout PortWindowKeyboardLayout();
 
-// ---- pads (the window layer's: SDL2's game controllers and joysticks, or none headless) ----
-//
-// Each is shaped as a DirectInput 8 game controller (platform/dinput_port.cpp gives them to osw.cpp's pad code): the
-// axes in DIJOYSTATE2's order, the buttons numbered as DirectInput numbers them, one POV hat.
-enum { PORT_PAD_AXIS_X, PORT_PAD_AXIS_Y, PORT_PAD_AXIS_Z, PORT_PAD_AXIS_RX, PORT_PAD_AXIS_RY, PORT_PAD_AXIS_RZ,
-       PORT_PAD_AXIS_SLIDER0, PORT_PAD_AXIS_SLIDER1, PORT_PAD_AXES };
-enum { PORT_PAD_BUTTONS = 32 };
+// ---- pads: pads.h (pads_sdl2.cpp: SDL2's game controllers and joysticks; window_null.cpp: none headless) ----
+#include "pads.h"
 
-struct PortPadInfo
-{
-    char name[128];
-    unsigned short vendor, product;
-    unsigned axes;  // a bit for each PORT_PAD_AXIS_ it has
-    int buttons, povs;
-};
-
-struct PortPadState
-{
-    int axes[PORT_PAD_AXES];                  // -32768 to 32767
-    unsigned char buttons[PORT_PAD_BUTTONS];  // 0x80 held
-    unsigned pov;                             // hundredths of a degree clockwise from up, or 0xffffffff centred
-};
-
-// the pads attached now, which the next calls number from 0 (DirectInput's EnumDevices): game controllers only, as
-// DI8DEVCLASS_GAMECTRL gives them (not a keyboard's or mouse's HID control interface SDL lists as a joystick, #4644)
-int PortPadEnumerate();
-bool PortPadGetInfo(int pad, PortPadInfo *info);
-// false once it has been unplugged
-bool PortPadGetState(int pad, PortPadState *state);
 // what the camera's raster shows when the frame ends (RwCameraShowRaster): the GL context's swap
 void PortWindowSwap(bool vsync);
 // frames the swap has presented per second, for the launcher's on-screen FPS counter (C linkage: the Android
@@ -244,6 +257,9 @@ int PortWindowVulkanRenderCheck();
 // cleared, presented frame and a cleared texture read back
 int PortWindowMetalRenderCheck();
 void PortWindowMessageBox(bool error, const char *title, const char *text);
+// a message box with `count` buttons, before any window is made (no parent): the one pressed (0 the first; Return
+// presses the last, as does Escape or closing the box), or -1 if no box was shown (the headless build, an error)
+int PortWindowAsk(const char *title, const char *text, const char *const *buttons, int count);
 // true for the headless build: no window, no display
 bool PortWindowIsHeadless();
 // the display the game's window opens on and its modes are listed for (the selection window's adapter, #4686): 0 to
@@ -269,6 +285,14 @@ const char *PortWindowLastError();
 const char *PortRenderSelected();
 const char *PortRenderDescription();
 const char *PortRenderFailure();
+// Frame Pacing (#5588): waits until the last paced frame is on screen (osw_linux.cpp's WaitForFrameLimit, with the
+// setting, the frame limit the next one keeps, 0 none, and the display's refresh, 0 unknown); 1 if it was seen there, 2
+// if it was also shown at its slot for the limit (the display keeps it), 0 at once without a renderer that can tell or
+// with nothing paced
+int PortRenderWaitForPresent(bool pacing, int limit, int refresh);
+// what it can do of Display Setup's Smooth Gradients (#5614): "16-bit targets and dither" or "dither only (why)", ""
+// until its device is open
+const char *PortRenderSmoothGradients();
 
 // ---- start-up diagnostics (diagnostics.cpp, #4745) ----
 //
@@ -280,6 +304,8 @@ const char *PortDiagnosticsSoftwareGL();
 // the line printed at every start once the renderer started or failed (no setting needed): the build's architecture,
 // SDL's version and video driver, the renderer and what it runs on or why it failed, the Vulkan loader's version
 void PortDiagnosticsPrintLine();
+// the last line printed, for the crash and hang reports (#5619); "" before the first
+const char *PortDiagnosticsLine();
 // `gta_sa --diagnose`: the full report (the build, the environment, the libraries, libglvnd's EGL vendors, EGL's
 // displays and GL ES contexts, SDL's video drivers and GL paths, the Vulkan loader, its driver files and devices) on
 // stdout; the exit status
@@ -303,6 +329,7 @@ struct PortSelectionDialog
     char note[256];
     int numDisplays, numModes, numRenderers;
     int display, mode, renderer;  // the selected item of each list
+    bool skipNextTime;            // the "Don't ask again" box (sa.ini's SkipDeviceWindow)
     // when the display changes: its modes into modes and numModes, and mode to select
     void (*listModes)(PortSelectionDialog *dialog);
 };
@@ -311,6 +338,11 @@ struct PortSelectionDialog
 // once. $GTASA_PORT_SELECT: "ok" or "exit" draws it once and takes that button (tests); $GTASA_PORT_SELECT_SHOT: the
 // window's pixels as a binary PPM written there before that
 bool PortWindowSelectionDialog(PortSelectionDialog *dialog);
+// At the start, before any window of the game's: the player holds Shift, or a pad's Back (Select), to have the selection
+// window though its "Don't ask again" is set. Shift is read from the X server (SDL's x11 driver: XQueryKeymap), which
+// sees it whatever window has the focus; SDL's Wayland driver and macOS have no way to read a key before a window of
+// the game's has the focus, so there only the pad's Back counts. The headless layer: false
+bool PortWindowStartWindowRequested();
 
 // ---- movies: osw.cpp's player (osw_linux.cpp) on DirectShow's subset (include/prerelease/dshow.h), which
 // movie/dshow_ffmpeg.cpp implements on FFmpeg, or stubs/movie_null.cpp's makes no graph ----

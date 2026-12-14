@@ -661,8 +661,9 @@ Int8 CRunningScript::ProcessCommands2200To2299(Int32 CurrCommand)
 
             int32 orientation = ScriptParams[6];
 
-            NewX = NewX * HUD_MULT_X;
-            column_size = column_size * HUD_MULT_X;
+            // PC's stretched screen: the HUD draws the menu inside the 4:3 transform (#5554, HUD_STRETCH_X)
+            NewX = NewX * HUD_STRETCH_X;
+            column_size = column_size * HUD_STRETCH_X;
             NewY = NewY * HUD_MULT_Y;
 
             ScriptParams[0] = CMenuSystem::CreateNewMenu(MENU_TYPE_STANDARD, pTitle, NewX, NewY, column_size,
@@ -1534,8 +1535,9 @@ Int8 CRunningScript::ProcessCommands2300To2399(Int32 CurrCommand)
 
             int32 nSwirl = ScriptParams[0];
 
-            fPosXTop = fPosXTop * HUD_MULT_X;
-            fPosXBottom = fPosXBottom * HUD_MULT_X;
+            // PC's stretched screen: the HUD draws the window inside the 4:3 transform (#5554, HUD_STRETCH_X)
+            fPosXTop = fPosXTop * HUD_STRETCH_X;
+            fPosXBottom = fPosXBottom * HUD_STRETCH_X;
             fPosYTop = fPosYTop * HUD_MULT_Y;
             fPosYBottom = fPosYBottom * HUD_MULT_Y;
 
@@ -1993,9 +1995,10 @@ Int8 CRunningScript::ProcessCommands2400To2499(Int32 CurrCommand)
         Bool bInput = ScriptParams[4];
         Bool bBorder = ScriptParams[5];
         int32 orientation = ScriptParams[6];
-        NewX = NewX * HUD_MULT_X;
+        // PC's stretched screen: the HUD draws the menu inside the 4:3 transform (#5554, HUD_STRETCH_X)
+        NewX = NewX * HUD_STRETCH_X;
         // Android scales it by the screen's height here
-        column_size = column_size * HUD_MULT_X;
+        column_size = column_size * HUD_STRETCH_X;
         NewY = NewY * HUD_MULT_Y;
         ScriptParams[0] = CMenuSystem::CreateNewMenu(MENU_TYPE_GRID, pTitle, NewX, NewY, column_size, num_columns,
                                                      bInput, bBorder, orientation);

@@ -132,6 +132,7 @@ struct PipelineState
     VkPrimitiveTopology topology;
     bool hasDepth;
     VkSampleCountFlagBits samples;
+    VkFormat colorFormat;  // the attachment's: Smooth Gradients' 16 bits (#5614) or PC's 8 (vk::ColourFormat)
     bool blend;
     VkBlendFactor src, dst, srcAlpha, dstAlpha;
     VkColorComponentFlags colorWriteMask;
@@ -148,6 +149,7 @@ std::string PipelineKey(unsigned shaderId, const PipelineState &st)
     key.append((const char *)&st.topology, sizeof(st.topology));
     key.push_back((char)st.hasDepth);
     key.push_back((char)st.samples);
+    key.append((const char *)&st.colorFormat, sizeof(st.colorFormat));
     key.push_back((char)st.blend);
     if (st.blend)
     {
@@ -246,7 +248,7 @@ VkPipeline MakePipeline(VkShaderModule vertexModule, VkShaderModule pixelModule,
     VkPipelineDynamicStateCreateInfo dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
     dynamic.dynamicStateCount = sizeof(dynamics) / sizeof(dynamics[0]);
     dynamic.pDynamicStates = dynamics;
-    VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+    VkFormat colorFormat = st.colorFormat;
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &colorFormat;
@@ -386,6 +388,7 @@ bool ParseEntry(const char *line, PipelineEntry &entry)
     entry.st.topology = (VkPrimitiveTopology)topology;
     entry.st.hasDepth = depth != 0;
     entry.st.samples = (VkSampleCountFlagBits)samples;
+    entry.st.colorFormat = VK_FORMAT_R8G8B8A8_UNORM;  // not in the list: Warm makes it the targets' at the time
     entry.st.blend = blend != 0;
     entry.st.src = (VkBlendFactor)src;
     entry.st.dst = (VkBlendFactor)dst;
@@ -473,13 +476,15 @@ void Warm(VKShader *shader, const PipelineEntry &entry, std::vector<WarmJob> &jo
             return;
     }
     WarmJob job;
-    job.key = PipelineKey(shader->id, entry.st);
+    job.st = entry.st;
+    // the targets' colour format now (Smooth Gradients', #5614): the list's entries are the same in both
+    job.st.colorFormat = vk::ColourFormat();
+    job.key = PipelineKey(shader->id, job.st);
     if (pipelines.count(job.key) || !warmQueued.insert(job.key).second)
         return;
     job.vertexModule = shader->vertexModule;
     job.pixelModule = shader->pixelModule;
     job.shaderId = shader->id;
-    job.st = entry.st;
     jobs.push_back(job);
 }
 
@@ -640,6 +645,7 @@ bool PrepareDraw(VKShader *shader, VkPrimitiveTopology topology, const uint32_t 
     st.topology = topology;
     st.hasDepth = hasDepth;
     st.samples = samples;
+    st.colorFormat = ColourFormat();
     st.blend = state.blend;
     st.src = state.src;
     st.dst = state.dst;

@@ -32,7 +32,8 @@ let
   # for PC's streams, FFmpeg for the movies (phase 5)
   approved = set: with set; [ SDL2 libGL libglvnd mesa openal libogg libvorbis ffmpeg ];
   # the Vulkan renderer's (#4687, the user's OK of 2026-12-01 in #4683): the loader and its headers, and shaderc
-  # (glslang's compiler) for the shaders' SPIR-V; mesa (above) has lavapipe, the software Vulkan driver the tests run
+  # (glslang's compiler), loaded at run time for a shader the precompiled SPIR-V table lacks (#5663: a build whose
+  # shader code changed before tools/vkspirv.py ran; the build itself doesn't need it); mesa (above) has lavapipe, the software Vulkan driver the tests run
   # on (VK_DRIVER_FILES, set below). Not the validation layers (not approved). The aarch64 shell has them too (#4719)
   vulkan = set: with set; [ vulkan-loader vulkan-headers shaderc ];
   # on PATH only, never as build inputs: xorg-server propagates the build machine's (x86-64) libglvnd, whose
@@ -61,8 +62,8 @@ let
     '';
   };
   arm64Shell = pkgs.mkShellNoCC {
-    # llvm: llvm-nm and llvm-objcopy, which read aarch64 objects, for the render queue backends' symbol prefixes
-    # (tools/prefix-backend.py, #4719)
+    # llvm: llvm-nm and llvm-objcopy, which read aarch64 objects (CMake's CMAKE_NM and CMAKE_OBJCOPY; the render queue
+    # backends' symbol prefixes needed them until they moved into the source, #4719)
     nativeBuildInputs = [ pkgs.cmake pkgs.gnumake pkgs.pkg-config pkgs.python3 pkgs.llvmPackages.clang-unwrapped pkgs.lld
                           pkgs.llvmPackages.llvm pkgs.qemu-user ];
     GTASA_AARCH64_SYSROOT = aarch64Sysroot;

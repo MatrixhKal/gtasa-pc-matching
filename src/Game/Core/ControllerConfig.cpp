@@ -27,8 +27,10 @@
 #include <string.h>
 
 #include "../SaveLoad/pcsave.h"
+#include "UserSettings.h"
 // AllValidWinJoys (win.h) and gtaTranslateShiftKey
 #include "../win/osw.h"
+#include "../Renderer/PadGlyphs.h"
 
 // nothing in the original refers to b70178-b7017b, ahead of the header constants: a placeholder for what's there
 // real name unknown: nothing refers to it: a placeholder for what the original has there (was unk_b70178)
@@ -2299,7 +2301,15 @@ char *CControllerConfigManager::GetControllerSettingTextWithOrderNumber(e_Contro
             if (ControllerTypes == MOUSE)
                 return GetControllerSettingTextMouse(Action);
             if (ControllerTypes == JOY_STICK)
+            {
+                // Controller Setup's joypad bindings as the first pad's own buttons, when it's a game controller
+                // (#5634); PC's "JOYn" otherwise
+                static char GlyphToken[4];
+                if (CPadGlyphs::GetJoyButtonToken(ConfigurationForAction[Action][JOY_STICK].m_uiActionInitiator,
+                                                  GlyphToken))
+                    return GlyphToken;
                 return GetControllerSettingTextJoystick(Action);
+            }
         }
     }
     return NULL;
@@ -2558,6 +2568,15 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
 {
     char *pRetString = NULL;
 
+    // A pad used last (#5634): its own button's glyph, or the stick's for a move, whatever the control method. PC
+    // named the keyboard's keys (or "JOYn" with the joypad method), as it still does after a key or the mouse
+    char GlyphToken[4];
+    if (CPadGlyphs::GetPromptToken((e_ControllerAction)KeyIndex, GlyphToken))
+    {
+        CMessages::GxtStringCopy(pStringToFill, GlyphToken, MaximumLength);
+        return;
+    }
+
     if (FrontEndMenuManager.m_ControlMethod)
         pRetString = GetControllerSettingTextJoystick((e_ControllerAction)KeyIndex);
     else
@@ -2687,3 +2706,68 @@ void CControllerConfigManager::ResetSettingOrder(e_ControllerAction Action)
 // gta_sa.set holds a CControllerConfig for each action and way of control (SaveSettings, LoadSettings); the ports read
 // and write PC's file (#4468)
 static_assert(sizeof(CControllerConfig) == 8, "CControllerConfig is 8 bytes in PC's gta_sa.set");
+
+// ---- the controls in sa.ini (#5664): [Bindings], one line an action (Core/UserSettings.cpp's text) ----
+
+// UserSettings.cpp's numbers are this file's enums
+static_assert(USER_SETTINGS_NUM_ACTIONS == NUM_OF_CONTROLLER_ACTIONS, "sa.ini's actions are e_ControllerAction's");
+static_assert(USER_SETTINGS_NUM_WAYS == MAX_WAYS_OF_CONTROL, "sa.ini's ways of control are eControllerType's");
+static_assert(KEYBOARD == 0 && OPTIONAL_EXTRA_KEY == 1 && MOUSE == 2 && JOY_STICK == 3,
+              "sa.ini's Key, Key2, Mouse and Pad are eControllerType's order");
+static_assert(USER_SETTINGS_KEY_FIRST == rsESC && USER_SETTINGS_KEY_NONE == rsNULL, "sa.ini's keys are RsKeyCodes");
+static_assert(USER_SETTINGS_MOUSE_HIGHEST == SECOND_MS_X_BUTTON, "sa.ini's mouse buttons are eMouseButtons");
+static_assert(USER_SETTINGS_JOY_HIGHEST == JOYBUTTON_SIXTEEN, "sa.ini's pad buttons are eJOY_BUTTONS");
+static_assert(USER_SETTINGS_ORDER_HIGHEST == FOURTH, "sa.ini's order is eContSetOrder's");
+
+// Every action's bindings into sa.ini (CMenuManager::SaveSettings, in PC's ControlsManager.SaveSettings's place)
+void WriteBindingsToUserSettings()
+{
+    for (int Action = 0; Action < NUM_OF_CONTROLLER_ACTIONS; Action++)
+    {
+        unsigned Initiator[MAX_WAYS_OF_CONTROL], Order[MAX_WAYS_OF_CONTROL];
+        for (int Way = KEYBOARD; Way < MAX_WAYS_OF_CONTROL; Way++)
+        {
+            Initiator[Way] = ControlsManager.ConfigurationForAction[Action][Way].m_uiActionInitiator;
+            Order[Way] = ControlsManager.ConfigurationForAction[Action][Way].m_uiSetOrder;
+        }
+        UserSettingsSet("Bindings", UserSettingsActionNames[Action], FormatBindings(Initiator, Order));
+    }
+}
+
+// sa.ini's bindings into Config: each action whose line is there and readable (one that isn't is said, and keeps the
+// bindings it has, the defaults). How many lines were there
+int ReadBindingsFromUserSettings(CControllerConfig (*Config)[MAX_WAYS_OF_CONTROL])
+{
+    int Read = 0;
+    for (int Action = 0; Action < NUM_OF_CONTROLLER_ACTIONS; Action++)
+    {
+        std::string Text, Error;
+        if (!UserSettingsGet("Bindings", UserSettingsActionNames[Action], &Text))
+            continue;
+        Read++;
+        unsigned Initiator[MAX_WAYS_OF_CONTROL], Order[MAX_WAYS_OF_CONTROL];
+        if (!ParseBindings(Text.c_str(), Initiator, Order, &Error))
+        {
+            fprintf(stderr, "sa.ini: [Bindings] %s=%s: %s; its default controls are used\n",
+                    UserSettingsActionNames[Action], Text.c_str(), Error.c_str());
+            continue;
+        }
+        for (int Way = KEYBOARD; Way < MAX_WAYS_OF_CONTROL; Way++)
+        {
+            Config[Action][Way].m_uiActionInitiator = Initiator[Way];
+            Config[Action][Way].m_uiSetOrder = (eContSetOrder)Order[Way];
+        }
+    }
+    return Read;
+}
+
+// WinMain's, once the window and the pads are there and the controls are the defaults (osw.cpp, osw_linux.cpp): PC
+// read gta_sa.set's bindings here with ControlsManager.LoadSettings. Then a sa.ini without the menu's settings or the
+// controls (a first start, one made from the old files, a line taken out by hand) is written whole, with the defaults
+// in their place
+void LoadSavedControls()
+{
+    ReadBindingsFromUserSettings(ControlsManager.ConfigurationForAction);
+    if (!UserSettingsHasMenuAndControls())
+        FrontEndMenuManager.SaveSettings();
+}

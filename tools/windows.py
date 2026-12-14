@@ -4,8 +4,7 @@
 usage: windows.py [--arch x86|x64] [--jobs N] [--out FOLDER]
 
 It's ide/vs2025's Normal configuration (Win32 for x86, x64), every project's units as tools/project.py reads them,
-compiled by cl with each unit's own settings, plus the renderer choice the IDE build hasn't got (windowsrender.py:
-D3D9, OpenGL and Vulkan, chosen in the start-up dialog), and linked by link into build/windows-<arch>/gta_sa.exe,
+compiled by cl with each unit's own settings (MASM's by ml or ml64), and linked by link into build/windows-<arch>/gta_sa.exe,
 with its PDB, map and symbols file (linksymbols.py) and the DLLs it loads next to it: D3DX9_43.dll, OpenAL Soft's
 OpenAL32.dll and FFmpeg's, from build/windows-libs/ (windows_libs.py, which this runs first).
 
@@ -18,16 +17,17 @@ OpenAL32.dll and FFmpeg's, from build/windows-libs/ (windows_libs.py, which this
   MultiThreaded), /Z7 debug information and /EHsc.
 - **Linking**: the project's AdditionalDependencies, AdditionalLibraryDirectories and DelayLoadDLLs, MSBuild's default
   libraries, the game's resources (src/Game/win/gta_sa.rc, by rc), /DEBUG for the PDB and /MAP for the symbols file.
-- **Vulkan's shaders**: their SPIR-V table is tools/vkspirv.py's. Visual Studio has no glslc, so on a host without the
-  Vulkan SDK's, $GTASA_VULKAN_SPIRV_TABLE names a table made on another host (vkspirv.py --out FILE, as CI's spirv job
-  does); without either the exe has no Vulkan.
+- **The renderers**: PC's D3D9 driver and RWMBR's (OpenGL, Vulkan), picked in the start-up dialog, are the projects'
+  units like any other: each set's shared names are its own in the source (port/windows/renderer/render_set_names.h,
+  rq/RQBackendNames.h, set by the projects' defines and forced includes) and the dispatcher is committed MASM
+  (render_sets_x86.asm, render_sets_x64.asm), as is Vulkan's SPIR-V table (vk_spirv_table.cpp): see
+  tools/windowsrender.py. Nothing is renamed or generated here, so the solution in Visual Studio builds the same exe.
 
-The objects go to <out>/obj/, the renderer sets' to <out>/render/, and <out>/report.tsv has each unit's result.
+The objects go to <out>/obj/ and <out>/report.tsv has each unit's result.
 """
 import argparse
 import collections
 import concurrent.futures
-import copy
 import glob
 import os
 import re
@@ -39,7 +39,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import linksymbols  # noqa: E402
 import project  # noqa: E402
 import windows_libs  # noqa: E402
-import windowsrender  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATFORMS = {"x86": "Win32", "x64": "x64"}
@@ -189,11 +188,12 @@ def unit_options(toolchain, unit, extra_includes):
     settings = unit.settings
     cpp = source.endswith(".cpp") or settings.get("CompileAs") == "CompileAsCpp"
     options = toolchain.options(cpp)
-    # osw.cpp's renderer choice calls windowsrender.py's dispatcher (the IDE build, D3D9 only, has none)
-    options.defines = project.split_list(settings.get("PreprocessorDefinitions", "")) + ["GTASA_RENDER_SETS"]
+    options.defines = project.split_list(settings.get("PreprocessorDefinitions", ""))
     options.includes = [path_of(folder) for folder in project.split_list(settings.get("AdditionalIncludeDirectories",
                                                                                          ""))] + extra_includes
     options.forced = [path_of(path) for path in project.split_list(settings.get("ForcedIncludeFiles", ""))]
+    if settings.get("WarningLevel") == "TurnOffAllWarnings":
+        options.warnings = False
     for option in settings.get("AdditionalOptions", "").split():
         if option == "/J":
             options.unsigned_char = True
@@ -202,10 +202,33 @@ def unit_options(toolchain, unit, extra_includes):
     return options
 
 
+def git_text(folder, *arguments):
+    result = subprocess.run(["git", "-C", folder] + list(arguments), capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else "unknown"
+
+
+def gtasamf(toolchain, output):
+    """gtasamf, the modding framework built into the game (thirdparty/gtasamf, a submodule at a recorded revision):
+    its gtasamf_embed library, built by CMake and Ninja with this Visual Studio's cl, static runtime as the game's.
+    The game starts and stops it in WinMain (src/Game/win/osw.cpp). Returns the library's path."""
+    source = os.path.join(ROOT, "thirdparty", "gtasamf")
+    if not os.path.exists(os.path.join(source, "CMakeLists.txt")):
+        sys.exit("windows.py: thirdparty/gtasamf is empty: git submodule update --init thirdparty/gtasamf")
+    folder = os.path.join(output, "gtasamf")
+    for line in (["cmake", "-S", source, "-B", folder, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+                  "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl", "-DGTASAMF_EMBED_ONLY=ON"],
+                 ["cmake", "--build", folder]):
+        result = subprocess.run(line, capture_output=True, text=True, errors="replace", env=toolchain.environment)
+        if result.returncode:
+            print(result.stdout[-4000:] + result.stderr[-2000:])
+            sys.exit("windows.py: gtasamf didn't build")
+    print(f"gtasamf {git_text(source, 'rev-parse', '--short=12', 'HEAD')} (thirdparty/gtasamf), embedded")
+    return os.path.join(folder, "core", "gtasamf_embed.lib")
+
+
 def build(args):
     arch = args.arch
     platform = PLATFORMS[arch]
-    windowsrender.X64 = arch == "x64"
     windows_libs.ensure()
     toolchain = Toolchain(arch, args.jobs)
     output = os.path.abspath(args.out or os.path.join(ROOT, "build", f"windows-{arch}"))
@@ -223,7 +246,14 @@ def build(args):
     jobs = []
     for unit in units:
         source = os.path.join(ROOT, *unit.path.split("/"))
-        jobs.append((source, os.path.join(obj, stem(source) + ".obj"), unit_options(toolchain, unit, extra_includes)))
+        # by project too: rq_gles2's and rq_vulkan's RQBackendTable.cpp are two objects
+        options = unit_options(toolchain, unit, extra_includes)
+        # the unit that starts gtasamf: its header, and the build's version and commit for its declared identity
+        if unit.path.endswith("src/Game/win/osw.cpp"):
+            options.includes.append(os.path.join(ROOT, "thirdparty", "gtasamf", "include"))
+            options.defines += [f'GTASA_VERSION="{git_text(ROOT, "describe", "--tags", "--always", "--dirty")}"',
+                                f'GTASA_REVISION="{git_text(ROOT, "rev-parse", "--short=12", "HEAD")}"']
+        jobs.append((source, os.path.join(obj, unit.project + "_" + stem(source) + ".obj"), options))
     results = toolchain.compile(jobs, report=True)
     counts = collections.Counter()
     with open(os.path.join(output, "report.tsv"), "w", newline="") as f:
@@ -240,30 +270,14 @@ def build(args):
     if counts["errors"]:
         return 1
     objects = [job[1] for job in jobs]
+    objects.append(gtasamf(toolchain, output))
 
-    # the renderers (windowsrender.py): the D3D9 units' objects renamed as the D3D9 set's, RWMBR's set after them
-    by_stem = {stem(job[0]): job[1] for job in jobs}
-    d3d9 = [by_stem[stem(os.path.join(ROOT, *source.split("/")))] for source in windowsrender.D3D9_UNITS]
-    base_options = unit_options(toolchain, units[0], extra_includes)
-
-    class RenderToolchain:
-        """The toolchain as windowsrender.py sees it: options start from the game project's defines and include
-        folders."""
-
-        def options(self, cpp):
-            options = copy.deepcopy(base_options)
-            options.cpp = cpp
-            options.forced = []
-            options.unsigned_char = False
-            options.extra = []
-            return options
-
-        compile = staticmethod(toolchain.compile)
-        assemble = staticmethod(toolchain.assemble)
-
-    render = windowsrender.objects(RenderToolchain(), obj, output, d3d9, [p for p in objects if p not in d3d9])
-    renamed = dict(zip(d3d9, render[:len(d3d9)]))
-    objects = [renamed.get(path, path) for path in objects] + render[len(d3d9):]
+    # the dispatcher of the names both renderer sets define (port/windows/renderer's MASM, the platform's)
+    for unit in project.units("Normal", platform, kinds=("MASM",)):
+        source = os.path.join(ROOT, *unit.path.split("/"))
+        target = os.path.join(obj, stem(source) + ".obj")
+        toolchain.assemble(source, target)
+        objects.append(target)
 
     # the resources
     resource_units = project.units("Normal", platform, kinds=("ResourceCompile",))
