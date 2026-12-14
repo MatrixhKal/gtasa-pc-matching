@@ -287,10 +287,6 @@ public:
     static void DrawOddJobMessage(Bool8 bBeforeFade);
     static void DrawMissionTitle();
     static void DrawPlayerInfo();
-#ifdef PLATFORM_LINUX
-    // Android's player info: the touch widget's top-right box, not the PC's bottom-right stack
-    static void DrawPlayerInfoMobile(CPed *pPlayerPed);
-#endif
     static void DrawWanted();
     static void DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha);
 
