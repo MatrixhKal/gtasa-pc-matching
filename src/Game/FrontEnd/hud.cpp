@@ -857,7 +857,7 @@ void CHud::PrintArmourForPlayer(Int32 player, Int32 x, Int32 y)
         if (CWorld::Players[player].pPed->m_nArmour > 1.0f)
         {
             CSprite2d::DrawBarChart(x, y, HUD_PLAYERINFO_ARMOUR_BAR_WIDTH * HUD_MULT_X_PC,
-                                    HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y,
+                                    HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y_PC,
                                     CWorld::Players[player].pPed->m_nArmour / CWorld::Players[player].MaxArmour *
                                         100.0f,
                                     0, false, true, HudColour.GetRGBA(HUD_COLOUR_WHITE), CRGBA(0, 0, 0, 0));
@@ -873,7 +873,7 @@ void CHud::PrintBreathForPlayer(Int32 player, Int32 x, Int32 y)
                        CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER);
 
         CSprite2d::DrawBarChart(x, y, HUD_PLAYERINFO_BREATH_BAR_WIDTH * HUD_MULT_X_PC,
-                                HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y, breath * 100.0f, 0,
+                                HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y_PC, breath * 100.0f, 0,
                                 false, true, HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE), CRGBA(0, 0, 0, 0));
     }
 }
@@ -896,7 +896,7 @@ void CHud::PrintHealthForPlayer(Int32 player, Int32 x, Int32 y)
             float health = CWorld::Players[player].pPed->m_nHealth * 100.0f / CWorld::Players[player].MaxHealth;
 
             CSprite2d::DrawBarChart(HUD_PLAYERINFO_HEALTH_BAR_WIDTH * HUD_MULT_X_PC - width + x, y,
-                                    width, HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y, health, 0,
+                                    width, HUD_PLAYERINFO_BAR_HEIGHT * HUD_MULT_Y_PC, health, 0,
                                     false, true, HudColour.GetRGBA(HUD_COLOUR_RED), CRGBA(0, 0, 0, 0));
         }
     }
@@ -927,7 +927,7 @@ void CHud::DrawWeaponAmmo(CPed *pPed, Int32 x, Int32 y, float fAlpha)
 
     CFont::SetBackground(false, false);
     CFont::SetScale(HUD_SMALL_TEXT_SCALE_X * HUD_MULT_X_PC,
-                    HUD_SMALL_TEXT_SCALE_Y * HUD_MULT_Y);
+                    HUD_SMALL_TEXT_SCALE_Y * HUD_MULT_Y_PC);
     CFont::SetOrientation(FO_CENTRE);
     CFont::SetCentreSize(DEFAULT_HUD_WIDTH * HUD_MULT_X);
     CFont::SetProportional(true);
@@ -2529,8 +2529,8 @@ void CHud::DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha)
                 RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
                 RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(pTexture));
 
-                CSprite::RenderOneXLUSprite(x + SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f, y + SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT) * 0.5f, 1.0f,
-                                            SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f, SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT) * 0.5f, 255, 255, 255, 255, 1.0f, 255, 0,
+                CSprite::RenderOneXLUSprite(x + SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f, y + SCALE_HUD_Y_PC(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT) * 0.5f, 1.0f,
+                                            SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f, SCALE_HUD_Y_PC(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT) * 0.5f, 255, 255, 255, 255, 1.0f, 255, 0,
                                             0);
 
                 RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
@@ -2539,7 +2539,7 @@ void CHud::DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha)
     }
     else
     {
-        Sprites[HUD_FIST].Draw(CRect(x, y, x + SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH), y + SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT)), CRGBA(255, 255, 255, fAlpha));
+        Sprites[HUD_FIST].Draw(CRect(x, y, x + SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH), y + SCALE_HUD_Y_PC(HUD_PLAYERINFO_WEAPON_ICON_HEIGHT)), CRGBA(255, 255, 255, fAlpha));
     }
 }
 
@@ -2568,7 +2568,7 @@ void CHud::DrawWanted()
         return;
 
     CFont::SetBackground(false, false);
-    CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X), SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_SCALE_Y));
+    CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X), SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_SCALE_Y));
     CFont::SetOrientation(FO_RIGHT);
     CFont::SetProportional(true);
     CFont::SetFontStyle(FO_FONT_STYLE_BANK);
@@ -2591,7 +2591,7 @@ void CHud::DrawWanted()
         {
             CFont::SetEdge(1);
             CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
-            CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X), SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_SCALE_Y));
+            CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X), SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_SCALE_Y));
 
             // PC: `GetTimeInMilliseconds() > m_LastTimeWantedLevelChanged + HUD_WANTED_FLASH_TIME`, so stars that
             // changed before the clock wrapped at 2^32 ms (49.7 days) flashed until it came back round (#4427, wrapA):
@@ -2602,7 +2602,7 @@ void CHud::DrawWanted()
                  FLASH_EVERY_N_FRAME(4)))
             {
                 CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_YELLOW, alpha));
-                CFont::PrintString(fTextX, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_Y), 12),
+                CFont::PrintString(fTextX, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_Y), 12),
                                    GxtTempString);
             }
             else if (nWantedParole > ndxStar && FLASH_EVERY_N_FRAME(4))
@@ -2610,16 +2610,16 @@ void CHud::DrawWanted()
                 CFont::SetColor(CRGBA(HudColour.value[HUD_COLOUR_YELLOW].red * 0.8f,
                                       HudColour.value[HUD_COLOUR_YELLOW].green * 0.8f,
                                       HudColour.value[HUD_COLOUR_YELLOW].blue * 0.8f, alpha));
-                CFont::PrintString(fTextX, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_Y), 12),
+                CFont::PrintString(fTextX, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_Y), 12),
                                    GxtTempString);
             }
             else if (nWantedLevel <= ndxStar)
             {
                 CFont::SetEdge(0);
                 CFont::SetColor(CRGBA(0, 0, 0, alpha * 0.7f));
-                CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X) * 1.2f, SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_SCALE_Y) * 1.2f);
+                CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_WANTED_SCALE_X) * 1.2f, SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_SCALE_Y) * 1.2f);
                 CFont::PrintString(fTextX,
-                                   GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_Y), 12) - SCALE_HUD_Y(2.0f),
+                                   GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_WANTED_Y), 12) - SCALE_HUD_Y_PC(2.0f),
                                    GxtTempString);
             }
 
@@ -3036,7 +3036,7 @@ void CHud::DrawPlayerInfo()
     if (m_ClockState == 1)
     {
         CFont::SetBackground(false, false);
-        CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_NUMBERS_SCALE_X), SCALE_HUD_Y(HUD_PLAYERINFO_NUMBERS_SCALE_Y));
+        CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_NUMBERS_SCALE_X), SCALE_HUD_Y_PC(HUD_PLAYERINFO_NUMBERS_SCALE_Y));
         CFont::SetProportional(false);
         CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
         CFont::SetOrientation(FO_RIGHT);
@@ -3048,7 +3048,7 @@ void CHud::DrawPlayerInfo()
         AsciiToGxtChar(TempString, GxtTempString);
 
         CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_WHITE));
-        CFont::PrintString(HUD_RIGHT_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN), SCALE_HUD_Y(HUD_PLAYERINFO_CLOCK_Y), GxtTempString);
+        CFont::PrintString(HUD_RIGHT_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN), SCALE_HUD_Y_PC(HUD_PLAYERINFO_CLOCK_Y), GxtTempString);
         CFont::SetEdge(0);
     }
 
@@ -3066,18 +3066,18 @@ void CHud::DrawPlayerInfo()
     if (m_EnergyLostState != ZONE_OFF)
     {
         PrintHealthForPlayer(CWorld::PlayerInFocus, HUD_RIGHT_X_PC(HUD_PLAYERINFO_HEALTH_X),
-                             GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_HEALTH_Y), 10));
+                             GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_HEALTH_Y), 10));
         if (CWorld::Players[1].pPed)
             PrintHealthForPlayer(
                 1, HUD_RIGHT_X_PC(HUD_PLAYERINFO_HEALTH_X),
-                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_HEALTH_Y), 12), 12));
+                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_PLAYER2_HEALTH_Y), 12), 12));
 
         PrintArmourForPlayer(CWorld::PlayerInFocus, HUD_RIGHT_X_PC(HUD_PLAYERINFO_ARMOUR_X),
-                             GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_ARMOUR_Y), 3));
+                             GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_ARMOUR_Y), 3));
         if (CWorld::Players[1].pPed)
             PrintArmourForPlayer(
                 1, HUD_RIGHT_X_PC(HUD_PLAYERINFO_ARMOUR_X),
-                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_ARMOUR_Y), 12), 12));
+                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_PLAYER2_ARMOUR_Y), 12), 12));
 
         // breath while swimming, in a sinking vehicle, or for half a second after it was last used
         bool8 bDrawBreath = false;
@@ -3112,11 +3112,11 @@ void CHud::DrawPlayerInfo()
 
         if (bDrawBreath)
             PrintBreathForPlayer(CWorld::PlayerInFocus, HUD_RIGHT_X_PC(HUD_PLAYERINFO_BREATH_X),
-                                 GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_BREATH_Y), 6));
+                                 GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_BREATH_Y), 6));
         if (bDrawBreath2 && CWorld::Players[1].pPed)
             PrintBreathForPlayer(
                 1, HUD_RIGHT_X_PC(HUD_PLAYERINFO_BREATH_X),
-                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_BREATH_Y), 12), 12));
+                GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_PLAYER2_BREATH_Y), 12), 12));
     }
 
     // the money, shown for a while after it changes
@@ -3147,7 +3147,7 @@ void CHud::DrawPlayerInfo()
 
         CFont::SetProportional(false);
         CFont::SetBackground(false, false);
-        CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_NUMBERS_SCALE_X), SCALE_HUD_Y(HUD_PLAYERINFO_NUMBERS_SCALE_Y));
+        CFont::SetScale(SCALE_HUD_X_PC(HUD_PLAYERINFO_NUMBERS_SCALE_X), SCALE_HUD_Y_PC(HUD_PLAYERINFO_NUMBERS_SCALE_Y));
         CFont::SetOrientation(FO_RIGHT);
         CFont::SetRightJustifyWrap(0.0f);
         CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
@@ -3155,7 +3155,7 @@ void CHud::DrawPlayerInfo()
         CFont::SetEdge(2);
         CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
         CFont::PrintString(HUD_RIGHT_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN),
-                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_MONEY_Y), 12), GxtTempString);
+                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_MONEY_Y), 12), GxtTempString);
         CFont::SetEdge(0);
     }
 
@@ -3173,19 +3173,19 @@ void CHud::DrawPlayerInfo()
     if (m_WeaponState != ZONE_OFF)
     {
         DrawWeaponIcon(pPlayerPed, RsGlobal.screenWidth - (SCALE_HUD_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN) + HUD_SCREEN_WIDTH_PC * HUD_WEAPON_ICON_SCREEN_PART),
-                       SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y), alpha);
+                       SCALE_HUD_Y_PC(HUD_PLAYERINFO_WEAPON_Y), alpha);
         if (CWorld::Players[1].pPed)
             DrawWeaponIcon(CWorld::Players[1].pPed, RsGlobal.screenWidth - (SCALE_HUD_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN) + HUD_PLAYERINFO_PLAYER2_WEAPON_X_OFFSET),
-                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_WEAPON_Y), 12), alpha);
+                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_PLAYER2_WEAPON_Y), 12), alpha);
 
         // Accepted as the original's (PC-only brackets, class B, #3296, maintainer 2026-11-20; was FAKEMATCH #1622).
         // Only the doubled parentheses give the original's order of the sum
         DrawWeaponAmmo(pPlayerPed,
                        RsGlobal.screenWidth - (((HUD_SCREEN_WIDTH_PC * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
-                       SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
+                       SCALE_HUD_Y_PC(HUD_PLAYERINFO_WEAPON_Y) + SCALE_HUD_Y_PC(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
         if (CWorld::Players[1].pPed)
             DrawWeaponAmmo(CWorld::Players[1].pPed,
                            RsGlobal.screenWidth - (((HUD_SCREEN_WIDTH_PC * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X_PC(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X_PC(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
-                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), 12), alpha);
+                           GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y_PC(HUD_PLAYERINFO_PLAYER2_WEAPON_Y) + SCALE_HUD_Y_PC(HUD_PLAYERINFO_AMMO_Y_OFFSET), 12), alpha);
     }
 }

@@ -101,16 +101,23 @@ inline Int64 ClFtol(float f)
 #define HUD_CENTER_Y(y) (RsGlobal.screenHeight / 2 - SCALE_HUD_Y(y))
 // The PC HUD's own proportions where it is drawn on the phone's wide screen: the 640 x 448 frame sat on a 4:3
 // screen, so a length across it is 448 / 640 * 4 / 3 = 14 / 15 of a length down it, and the player info and the
-// wanted stars keep that (HUD_MULT_X_PC) where the touch widgets use the wide screen's HUD_MULT_X. On PC these are
-// HUD_MULT_X and the screen's width, so their sites keep their tokens
+// wanted stars keep that (HUD_MULT_X_PC) where the touch widgets use the wide screen's HUD_MULT_X. The player info's
+// x and y both take HUD_PLAYERINFO_SCALE, 3 / 2 of the frame: it is the smallest HUD cluster the game has and at the
+// frame's own size it read too small on a phone, so it is drawn as if its 640 x 448 frame were 3 / 2 as tall, which
+// puts its x scale (14 / 15 * 3 / 2 = 7 / 5 of HUD_MULT_Y) just under the widescreen's HUD_MULT_X and keeps the
+// glyphs' aspect. On PC these are HUD_MULT_X, HUD_MULT_Y and the screen's width, so their sites keep their tokens
 #ifdef PLATFORM_LINUX
-#define HUD_MULT_X_PC (HUD_MULT_Y * (14.0f / 15.0f))
+#define HUD_PLAYERINFO_SCALE 1.5f
+#define HUD_MULT_X_PC (HUD_MULT_Y * (14.0f / 15.0f) * HUD_PLAYERINFO_SCALE)
+#define HUD_MULT_Y_PC (HUD_MULT_Y * HUD_PLAYERINFO_SCALE)
 #define HUD_SCREEN_WIDTH_PC (DEFAULT_HUD_WIDTH * HUD_MULT_X_PC)
 #else
 #define HUD_MULT_X_PC HUD_MULT_X
+#define HUD_MULT_Y_PC HUD_MULT_Y
 #define HUD_SCREEN_WIDTH_PC RsGlobal.screenWidth
 #endif
 #define SCALE_HUD_X_PC(x) ((x) * HUD_MULT_X_PC)
+#define SCALE_HUD_Y_PC(y) ((y) * HUD_MULT_Y_PC)
 #define HUD_RIGHT_X_PC(x) (SCREEN_WIDTH - SCALE_HUD_X_PC(x))
 // the camera's view window and aspect ratio before the game's settings change them (CameraSize)
 #define DEFAULT_VIEWWINDOW 0.7f
