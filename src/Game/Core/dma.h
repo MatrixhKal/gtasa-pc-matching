@@ -152,3 +152,13 @@ inline Int64 ClFtol(float f)
 #define HUD_PLAYERINFO_WANTED_STAR_SPACING 18.0f
 #define HUD_PLAYERINFO_WANTED_SCALE_X 0.605f
 #define HUD_PLAYERINFO_WANTED_SCALE_Y 1.21f
+// The player info's touch widget (CWidgetPlayerInfo, TouchDefaultPhoneWidescreen.cfg's WIDGET_POSITION_PLAYER_INFO):
+// its origin 555, 70 and half sizes 75, 45 on the 640 x 448 screen, both halves squared at HUD_MULT_X by
+// WIDGET_FLAG_PRESERVE_ASPECT. Its left and right are the origin's x times HUD_MULT_X; its upper edge is the origin's
+// y times HUD_MULT_Y less the half height times HUD_MULT_X, the lower one plus it. The expressions below leave the two
+// height terms to divide HUD_MULT_X back out, for SCALE_HUD_Y to put it back
+#define HUD_PLAYERINFO_WIDGET_LEFT SCALE_HUD_X(480.0f)  // 555 - 75
+#define HUD_PLAYERINFO_WIDGET_RIGHT SCALE_HUD_X(630.0f)  // 555 + 75
+#define HUD_PLAYERINFO_WIDGET_TOP (SCALE_HUD_Y(70.0f) - SCALE_HUD_X(45.0f))  // 70 - 45 * HUD_MULT_X / HUD_MULT_Y
+#define HUD_PLAYERINFO_WIDGET_WIDTH SCALE_HUD_X(150.0f)  // 75 + 75
+#define HUD_PLAYERINFO_WIDGET_HEIGHT SCALE_HUD_X(90.0f)  // 45 + 45

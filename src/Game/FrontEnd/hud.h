@@ -233,6 +233,11 @@ typedef enum
 #define HUD_SNIPER_SCOPE_SIZE 210.0f  // real name unknown
 #define HUD_ROCKET_CROSSHAIR_SIZE 24.0f  // real name unknown
 #define HUD_ROCKET_CROSSHAIR_OFFSET 20.0f  // real name unknown
+// The scope and rocket crosshair's sizes on Android's HUD: parts of the screen's shorter side, square (its
+// CHud::DrawCrossHairs, hud.cpp), where PC's sizes are on the 640 x 448 screen
+#define HUD_CAMERA_SCOPE_SCREEN_PART 0.275f  // real name unknown
+#define HUD_SNIPER_SCOPE_SCREEN_PART 0.4f  // real name unknown
+#define HUD_ROCKET_CROSSHAIR_SCREEN_PART 0.04f  // real name unknown
 
 class CHud
 {

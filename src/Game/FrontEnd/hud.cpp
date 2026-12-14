@@ -63,6 +63,10 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
 #include "../Core/ModelIds.h"
 #include "../Control/replay.h"
 
+#ifdef PLATFORM_LINUX
+#include "../Renderer/Draw.h"  // CDraw::GetAspectRatio, for the touch HUD's widget layout
+#endif
+
 // Android has eight big-message rows where this build has seven (messages.h has BIG_MESSAGE_5 to 7): its BIG_MESSAGE_8
 // is a row of its own (drawn at the top of the screen), while this build's row 6 is its BIG_MESSAGE_7 (value 6 in
 // libGTASA's DWARF, messages.h:67, and drawn the same way at y 60). NUM_BIG_MESSAGE_ROWS follows BIG_MESSAGE_7 here,
@@ -926,8 +930,14 @@ void CHud::DrawWeaponAmmo(CPed *pPed, Int32 x, Int32 y, float fAlpha)
     AsciiToGxtChar(gString, gGxtString);
 
     CFont::SetBackground(false, false);
+#ifdef PLATFORM_LINUX
+    // Android's ammo scale is the player info widget's width's (CWidgetPlayerInfo::DrawAmmo, WidgetPlayerInfo.cpp),
+    // square as all its HUD's text is: this engine's (s * 0.54f, s)
+    CFont::SetScale(HUD_PLAYERINFO_WIDGET_WIDTH * 0.0055f * 0.54f, HUD_PLAYERINFO_WIDGET_WIDTH * 0.0055f);
+#else
     CFont::SetScale(HUD_SMALL_TEXT_SCALE_X * HUD_MULT_X,
                     HUD_SMALL_TEXT_SCALE_Y * HUD_MULT_Y);
+#endif
     CFont::SetOrientation(FO_CENTRE);
     CFont::SetCentreSize(DEFAULT_HUD_WIDTH * HUD_MULT_X);
     CFont::SetProportional(true);
@@ -1125,10 +1135,10 @@ void CHud::DrawRadar()
     CRadar::DrawMap();
 
 #ifdef PLATFORM_LINUX
-    // Android's radar is the touch widget's square (Radar.h's RADAR_*), and the reference phone's RadarShapeR leaves its
-    // corners square, so PC's disc quarters, which carve the oval, are left out: the disc is Android's instead, drawn
-    // below from the same centre and half sizes. The plane's square and the altimeter go off them too, as Android's
-    // CHud::DrawRadar (hud.cpp) places the widget's own.
+    // Android's radar is the touch widget's square (Radar.h's RADAR_*), its disc the widget's own: PC's quarters that
+    // carve its 640 x 448 oval are left out, and the disc below is drawn from the same centre and half sizes as the
+    // map. The plane's square and the altimeter go off them too, as Android's CHud::DrawRadar (hud.cpp) places the
+    // widget's own.
     if (FrontEndMenuManager.m_field24 != RADAR_MODE_BLIPS_ONLY)
     {
         float fX = SCALE_HUD_X(RADAR_LEFT) + SCALE_HUD_X(RADAR_WIDTH) * 0.5f;
@@ -2568,7 +2578,13 @@ void CHud::DrawWanted()
         return;
 
     CFont::SetBackground(false, false);
+#ifdef PLATFORM_LINUX
+    // Android's stars are 0.7% of the player info widget's width (CWidgetPlayerInfo::DrawWanted,
+    // WidgetPlayerInfo.cpp), square through this engine's (s * 0.54f, s)
+    CFont::SetScale(HUD_PLAYERINFO_WIDGET_WIDTH * 0.007f * 0.54f, HUD_PLAYERINFO_WIDGET_WIDTH * 0.007f);
+#else
     CFont::SetScale(SCALE_HUD_X(HUD_PLAYERINFO_WANTED_SCALE_X), SCALE_HUD_Y(HUD_PLAYERINFO_WANTED_SCALE_Y));
+#endif
     CFont::SetOrientation(FO_RIGHT);
     CFont::SetProportional(true);
     CFont::SetFontStyle(FO_FONT_STYLE_BANK);
@@ -2580,10 +2596,53 @@ void CHud::DrawWanted()
     TempString[1] = '\0';
     AsciiToGxtChar(TempString, GxtTempString);
 
+#ifdef PLATFORM_LINUX
+    float fWantedX = HUD_PLAYERINFO_WIDGET_RIGHT;
+    float fWantedY = HUD_PLAYERINFO_WIDGET_TOP + HUD_PLAYERINFO_WIDGET_HEIGHT - CFont::GetHeight();
+
+    // Android lifts the row 30 pixels on a screen wider than 1.9:1
+    if (CDraw::GetAspectRatio() > 1.9f)
+        fWantedY -= 30.0f;
+#else
     float fTextX = HUD_RIGHT_X(HUD_PLAYERINFO_WANTED_X);
+#endif
 
     if ((nWantedLevel > 0 && wait_frame) || nWantedParole > 0)
     {
+#ifdef PLATFORM_LINUX
+        // the widget's row: right to left from just under its lower edge, a star every 15% of its width
+        for (Int32 ndxStar = 0; ndxStar < HUD_NUM_WANTED_STARS; ndxStar++)
+        {
+            CFont::SetEdge(1);
+            CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
+            CFont::SetScale(HUD_PLAYERINFO_WIDGET_WIDTH * 0.007f * 0.54f, HUD_PLAYERINFO_WIDGET_WIDTH * 0.007f);
+
+            if (nWantedLevel > ndxStar &&
+                (CTimer::GetTimeInMilliseconds() - FindPlayerWanted()->m_LastTimeWantedLevelChanged >
+                     HUD_WANTED_FLASH_TIME ||
+                 FLASH_EVERY_N_FRAME(4)))
+            {
+                CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_YELLOW, alpha));
+                CFont::PrintString(fWantedX, fWantedY, GxtTempString);
+            }
+            else if (nWantedParole > ndxStar && FLASH_EVERY_N_FRAME(4))
+            {
+                CFont::SetColor(CRGBA(HudColour.value[HUD_COLOUR_YELLOW].red * 0.8f,
+                                      HudColour.value[HUD_COLOUR_YELLOW].green * 0.8f,
+                                      HudColour.value[HUD_COLOUR_YELLOW].blue * 0.8f, alpha));
+                CFont::PrintString(fWantedX, fWantedY, GxtTempString);
+            }
+            else if (nWantedLevel <= ndxStar)
+            {
+                CFont::SetEdge(0);
+                CFont::SetColor(CRGBA(0, 0, 0, alpha * 0.7f));
+                CFont::SetScale(HUD_PLAYERINFO_WIDGET_WIDTH * 0.0075f * 0.54f, HUD_PLAYERINFO_WIDGET_WIDTH * 0.0075f);
+                CFont::PrintString(fWantedX, fWantedY, GxtTempString);
+            }
+
+            fWantedX -= HUD_PLAYERINFO_WIDGET_WIDTH * 0.15f;
+        }
+#else
         // right to left: the wanted level's stars in yellow (flashing for 2 seconds after a change), the stars the
         // level drops back to after parole in a flashing dim yellow, and the rest as black outlines (the dimming, the
         // outline's alpha and size are bare, one-off tuning)
@@ -2625,6 +2684,7 @@ void CHud::DrawWanted()
 
             fTextX -= SCALE_HUD_X(HUD_PLAYERINFO_WANTED_STAR_SPACING);
         }
+#endif
 
         CFont::SetEdge(0);
     }
@@ -2847,12 +2907,22 @@ void CHud::DrawCrossHairs()
             // the brackets round SCALE_HUD_X/SCALE_HUD_Y here and in the next branch only move the
             // scheduler's region breaks, and ch_pos_x/ch_pos_y subtract the size's expression where Android has
             // ch_size_x/ch_size_y (that keeps the size on the x87 stack after its store)
+#ifdef PLATFORM_LINUX
+            // Android's crosshair is square, both sides its height's (CHud::DrawCrossHairs, its hud.cpp)
+            float ch_size_x = (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
+            float ch_size_y = (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
+
+            // the crosshair sprite is one quarter, drawn four times mirrored around the aim point
+            float ch_pos_x = f3rdPersonAimX + ch_size_x * 0.5f - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
+            float ch_pos_y = f3rdPersonAimY + ch_size_y * 0.5f - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
+#else
             float ch_size_x = (SCALE_HUD_X(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
             float ch_size_y = (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
 
             // the crosshair sprite is one quarter, drawn four times mirrored around the aim point
             float ch_pos_x = f3rdPersonAimX + ch_size_x * 0.5f - (SCALE_HUD_X(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
             float ch_pos_y = f3rdPersonAimY + ch_size_y * 0.5f - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE)) * fScopeSizeMult;
+#endif
 
             Sprites[HUD_STANDARD_CROSSHAIR].Draw(
                 CRect(ch_pos_x, ch_pos_y, ch_pos_x + ch_size_x * 0.5f, ch_pos_y + ch_size_y * 0.5f),
@@ -2873,11 +2943,20 @@ void CHud::DrawCrossHairs()
                   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_1STPERSON_RUNABOUT ||
                   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_HELICANNON_1STPERSON))
         {
+#ifdef PLATFORM_LINUX
+            // Android's crosshair is square, both sides its height's (CHud::DrawCrossHairs, its hud.cpp)
+            float ch_size_x = SCALE_HUD_Y(HUD_CROSSHAIR_SIZE);
+            float ch_size_y = SCALE_HUD_Y(HUD_CROSSHAIR_SIZE);
+
+            float ch_pos_x = (RsGlobal.screenWidth / 2 - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE) * 0.5f));
+            float ch_pos_y = (RsGlobal.screenHeight / 2 - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE) * 0.5f));
+#else
             float ch_size_x = SCALE_HUD_X(HUD_CROSSHAIR_SIZE);
             float ch_size_y = SCALE_HUD_Y(HUD_CROSSHAIR_SIZE);
 
             float ch_pos_x = (RsGlobal.screenWidth / 2 - (SCALE_HUD_X(HUD_CROSSHAIR_SIZE) * 0.5f));
             float ch_pos_y = (RsGlobal.screenHeight / 2 - (SCALE_HUD_Y(HUD_CROSSHAIR_SIZE) * 0.5f));
+#endif
 
             Sprites[HUD_STANDARD_CROSSHAIR].Draw(
                 CRect(ch_pos_x, ch_pos_y, ch_pos_x + ch_size_x * 0.5f, ch_pos_y + ch_size_y * 0.5f),
@@ -2903,11 +2982,21 @@ void CHud::DrawCrossHairs()
                 FindPlayerPed()->GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE ||
                 CTheScripts::bDrawCrossHair == SCRIPT_CROSSHAIR_CAMERA)
             {
+#ifdef PLATFORM_LINUX
+                // Android takes the scope's size from the screen's shorter side (CHud::DrawCrossHairs, its hud.cpp)
+                float fScreenSize =
+                    RsGlobal.screenWidth > RsGlobal.screenHeight ? RsGlobal.screenHeight : RsGlobal.screenWidth;
+#endif
                 if (FindPlayerPed()->GetWeapon()->m_eWeaponType == WEAPONTYPE_CAMERA ||
                     CTheScripts::bDrawCrossHair == SCRIPT_CROSSHAIR_CAMERA)
                 {
+#ifdef PLATFORM_LINUX
+                    fSizex = fScreenSize * HUD_CAMERA_SCOPE_SCREEN_PART;
+                    fSizey = fSizex;
+#else
                     fSizex = SCALE_HUD_X(HUD_CAMERA_SCOPE_WIDTH);
                     fSizey = SCALE_HUD_Y(HUD_CAMERA_SCOPE_HEIGHT);
+#endif
                     // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #2197).
                     // zeroed in each arm, not once after them: cl merges the two copies, but
                     // only after the frame is packed, and the original's frame has 7 references to each offset
@@ -2915,8 +3004,13 @@ void CHud::DrawCrossHairs()
                 }
                 else
                 {
+#ifdef PLATFORM_LINUX
+                    fSizex = fScreenSize * HUD_SNIPER_SCOPE_SCREEN_PART;
+                    fSizey = fSizex;
+#else
                     fSizex = SCALE_HUD_X(HUD_SNIPER_SCOPE_SIZE);
                     fSizey = SCALE_HUD_Y(HUD_SNIPER_SCOPE_SIZE);
+#endif
                     fOffsetx = fOffsety = 0.0f;
                 }
 
@@ -2944,8 +3038,16 @@ void CHud::DrawCrossHairs()
                      TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER_HS ||
                      TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER_RUNABOUT_HS)
             {
+#ifdef PLATFORM_LINUX
+                // Android's rocket crosshair is square, a part of the screen's shorter side (CHud::DrawCrossHairs)
+                float fScreenSize =
+                    RsGlobal.screenWidth > RsGlobal.screenHeight ? RsGlobal.screenHeight : RsGlobal.screenWidth;
+                fSizex = fScreenSize * HUD_ROCKET_CROSSHAIR_SCREEN_PART;
+                fSizey = fSizex;
+#else
                 fSizex = SCALE_HUD_X(HUD_ROCKET_CROSSHAIR_SIZE);
                 fSizey = SCALE_HUD_Y(HUD_ROCKET_CROSSHAIR_SIZE);
+#endif
                 fOffsetx = SCALE_HUD_X(HUD_ROCKET_CROSSHAIR_OFFSET);
                 fOffsety = SCALE_HUD_Y(HUD_ROCKET_CROSSHAIR_OFFSET);
                 pTexture = Sprites[HUD_ROCKET_CROSSHAIR].mpTexture;
@@ -2983,8 +3085,291 @@ void CHud::DrawCrossHairs()
 }
 
 
+#ifdef PLATFORM_LINUX
+// Android draws the player info's weapon icon across the widget's weapon box, the box's square and the texture over
+// it, the fist sprite likewise (CWidgetPlayerInfo::DrawWeaponIcon, WidgetPlayerInfo.cpp): PC's own icon sizes, 47 by
+// 58 on the 640 x 448 screen, belong to its layout and the box replaces them on the touch HUD
+static void MobileDrawWeaponIcon(CPed *pPed, float fLeft, float fTop, float fSize, float fAlpha)
+{
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERLINEAR);
+
+    CWeaponInfo *pWeaponInfo = CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), WEAPONSKILL_STD);
+
+    if (pWeaponInfo->m_modelId > 0)
+    {
+        CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(pWeaponInfo->m_modelId);
+        RwTexDictionary *pTxd = CTxdStore::GetTxd(pModelInfo->GetTexDictionary());
+
+        if (pTxd)
+        {
+            RwTexture *pTexture = RwTexDictionaryFindHashNamedTexture(
+                pTxd, CKeyGen::AppendStringToKey(pModelInfo->GetHashKey(), "ICON"));
+
+            if (pTexture)
+            {
+                RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
+                RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(pTexture));
+
+                CSprite::RenderOneXLUSprite(fLeft + fSize * 0.5f, fTop + fSize * 0.5f, 1.0f, fSize * 0.5f,
+                                            fSize * 0.5f, 255, 255, 255, 255, 1.0f, 255, 0, 0);
+
+                RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
+            }
+        }
+    }
+    else
+    {
+        CHud::Sprites[HUD_FIST].Draw(CRect(fLeft, fTop, fLeft + fSize, fTop + fSize),
+                                     CRGBA(255, 255, 255, fAlpha));
+    }
+}
+#endif
+
 void CHud::DrawPlayerInfo()
 {
+#ifdef PLATFORM_LINUX
+    CPed *pPlayerPed = CWorld::Players[CWorld::PlayerInFocus].pPed;
+    float alpha;
+
+    char TempString[HUD_STRING_LENGTH];
+    char GxtTempString[HUD_STRING_LENGTH];
+
+    // Android's player info is the touch widget's (CWidgetPlayerInfo::Draw and the bars below it,
+    // WidgetPlayerInfo.cpp): its rect is the touch config's WIDGET_POSITION_PLAYER_INFO (HUD_PLAYERINFO_WIDGET_*),
+    // and the rows hang off its upper edge, the clock 5% down, the money 25.5%, the health bar 45.5%, the armour
+    // 56.5%, the breath 67.5%. The numbers, the strings and the bars' rules are PC's, and Android's font scale s is
+    // this engine's (s * 0.54f, s), as the help text's port measured.
+    float fInfoLeft = HUD_PLAYERINFO_WIDGET_LEFT;
+    float fInfoTop = HUD_PLAYERINFO_WIDGET_TOP;
+    float fInfoWidth = HUD_PLAYERINFO_WIDGET_WIDTH;
+    float fInfoHeight = HUD_PLAYERINFO_WIDGET_HEIGHT;
+    float fInfoTextX = fInfoLeft + fInfoWidth * 0.55f;  // the clock's, the money's and the bars' right end
+
+    // the clock, right-aligned 5% down the widget
+    if (m_ClockState == 1)
+    {
+        CFont::SetBackground(false, false);
+        CFont::SetScale(fInfoWidth * 0.006f * 0.54f, fInfoWidth * 0.006f);
+        CFont::SetProportional(false);
+        CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
+        CFont::SetOrientation(FO_RIGHT);
+        CFont::SetRightJustifyWrap(0.0f);
+        CFont::SetEdge(2);
+        CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+
+        sprintf(TempString, "%02d:%02d", CClock::GetGameClockHours(), CClock::GetGameClockMinutes());
+        AsciiToGxtChar(TempString, GxtTempString);
+
+        CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_WHITE));
+        CFont::PrintString(fInfoTextX, fInfoTop + fInfoHeight * 0.05f, GxtTempString);
+        CFont::SetEdge(0);
+    }
+
+    // health, armour and breath, shown for a while after the player is hurt
+    if (CWorld::Players[CWorld::PlayerInFocus].LastTimeEnergyLost != m_LastTimeEnergyLost)
+    {
+        DrawFadeState(DS_ENERGY_LOST, true);
+        m_LastTimeEnergyLost = CWorld::Players[CWorld::PlayerInFocus].LastTimeEnergyLost;
+    }
+    else
+    {
+        DrawFadeState(DS_ENERGY_LOST, false);
+    }
+
+    if (m_EnergyLostState != ZONE_OFF)
+    {
+        // the health bar, 45.5% down: as long as the top health allows, its right end the widget's 55%; hidden for
+        // 150 of every 350 ms while the script flashes it or the health is low
+        if (m_ItemToFlash != HUD_FLASH_HEALTH || FLASH_EVERY_N_FRAME(8))
+        {
+            if ((Int16)pPlayerPed->m_nHealth >= HUD_HEALTH_FLASH_LEVEL || FLASH_EVERY_N_FRAME(8))
+            {
+                float fBarMax = fInfoWidth * 0.55f;
+                uint16 width = CWorld::Players[CWorld::PlayerInFocus].MaxHealth * fBarMax /
+                               CStats::GetFatAndMuscleModifier(STAT_MODIFIER_MAX_HEALTH_LIMIT);
+                float health = pPlayerPed->m_nHealth * 100.0f / CWorld::Players[CWorld::PlayerInFocus].MaxHealth;
+
+                CSprite2d::DrawBarChart((int)(fInfoTextX - width), (int)(fInfoTop + fInfoHeight * 0.455f), width,
+                                        (int)(fInfoHeight * 0.095f), health, 0, false, true,
+                                        HudColour.GetRGBA(HUD_COLOUR_RED), CRGBA(0, 0, 0, 0));
+            }
+        }
+
+        if (CWorld::Players[1].pPed)
+        {
+            if (m_ItemToFlash != HUD_FLASH_HEALTH || FLASH_EVERY_N_FRAME(8))
+            {
+                if ((Int16)CWorld::Players[1].pPed->m_nHealth >= HUD_HEALTH_FLASH_LEVEL || FLASH_EVERY_N_FRAME(8))
+                {
+                    float fBarMax = fInfoWidth * 0.55f;
+                    uint16 width = CWorld::Players[1].MaxHealth * fBarMax /
+                                   CStats::GetFatAndMuscleModifier(STAT_MODIFIER_MAX_HEALTH_LIMIT);
+                    float health = CWorld::Players[1].pPed->m_nHealth * 100.0f / CWorld::Players[1].MaxHealth;
+
+                    CSprite2d::DrawBarChart((int)(fInfoTextX - width), (int)(fInfoTop + fInfoHeight * 1.455f),
+                                            width, (int)(fInfoHeight * 0.095f), health, 0, false, true,
+                                            HudColour.GetRGBA(HUD_COLOUR_RED), CRGBA(0, 0, 0, 0));
+                }
+            }
+        }
+
+        // the armour bar, 56.5% down, white: while the player has armour, or the script flashes it
+        if (m_ItemToFlash != HUD_FLASH_ARMOUR || FLASH_EVERY_N_FRAME(8))
+        {
+            if (pPlayerPed->m_nArmour > 1.0f)
+            {
+                float fBarMax = fInfoWidth * 0.55f;
+                uint16 width = fBarMax * CMaths::Min(CWorld::Players[CWorld::PlayerInFocus].MaxArmour / 150.0f, 1.0f);
+                float armour = pPlayerPed->m_nArmour / CWorld::Players[CWorld::PlayerInFocus].MaxArmour * 100.0f;
+
+                CSprite2d::DrawBarChart((int)(fInfoTextX - width), (int)(fInfoTop + fInfoHeight * 0.565f), width,
+                                        (int)(fInfoHeight * 0.095f), armour, 0, false, true,
+                                        HudColour.GetRGBA(HUD_COLOUR_WHITE), CRGBA(0, 0, 0, 0));
+            }
+
+            if (CWorld::Players[1].pPed && CWorld::Players[1].pPed->m_nArmour > 1.0f)
+            {
+                float fBarMax = fInfoWidth * 0.55f;
+                uint16 width = fBarMax * CMaths::Min(CWorld::Players[1].MaxArmour / 150.0f, 1.0f);
+                float armour = CWorld::Players[1].pPed->m_nArmour / CWorld::Players[1].MaxArmour * 100.0f;
+
+                CSprite2d::DrawBarChart((int)(fInfoTextX - width), (int)(fInfoTop + fInfoHeight * 1.565f), width,
+                                        (int)(fInfoHeight * 0.095f), armour, 0, false, true,
+                                        HudColour.GetRGBA(HUD_COLOUR_WHITE), CRGBA(0, 0, 0, 0));
+            }
+        }
+
+        // breath while swimming, in a sinking vehicle, or for half a second after it was last used
+        bool8 bDrawBreath = false;
+        bool8 bDrawBreath2 = false;
+
+        if (pPlayerPed->GetPedIntelligence()->GetTaskSwim() ||
+            (pPlayerPed->m_nPedFlags.bInVehicle && pPlayerPed->m_pMyVehicle &&
+             pPlayerPed->m_pMyVehicle->m_nPhysicalFlags.bIsInWater &&
+             pPlayerPed->m_pMyVehicle->m_nVehicleFlags.bIsDrowning) ||
+            (pPlayerPed->GetPlayerData()->m_fBreath <
+                 CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER) &&
+             CTimer::GetTimeInMilliseconds() - m_LastBreathTime < HUD_BREATH_LINGER_TIME))
+        {
+            bDrawBreath = true;
+            m_LastBreathTime = CTimer::GetTimeInMilliseconds();
+        }
+
+        if (CWorld::Players[1].pPed)
+        {
+            if (CWorld::Players[1].pPed->GetPedIntelligence()->GetTaskSwim() ||
+                (CWorld::Players[1].pPed->m_nPedFlags.bInVehicle && CWorld::Players[1].pPed->m_pMyVehicle &&
+                 CWorld::Players[1].pPed->m_pMyVehicle->m_nPhysicalFlags.bIsInWater &&
+                 CWorld::Players[1].pPed->m_pMyVehicle->m_nVehicleFlags.bIsDrowning) ||
+                CWorld::Players[1].pPed->GetPlayerData()->m_fBreath <
+                    CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER))
+            {
+                bDrawBreath2 = true;
+                m_LastBreathTime = CTimer::GetTimeInMilliseconds();
+            }
+        }
+
+        if (m_ItemToFlash != HUD_FLASH_BREATH || FLASH_EVERY_N_FRAME(8))
+        {
+            // the breath bar, 67.5% down and from the widget's left edge, 55% of its width
+            if (bDrawBreath)
+            {
+                float breath =
+                    pPlayerPed->GetPlayerData()->m_fBreath / CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER);
+
+                CSprite2d::DrawBarChart((int)fInfoLeft, (int)(fInfoTop + fInfoHeight * 0.675f),
+                                        (int)(fInfoWidth * 0.55f), (int)(fInfoHeight * 0.095f), breath * 100.0f, 0,
+                                        false, true, HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE), CRGBA(0, 0, 0, 0));
+            }
+
+            if (bDrawBreath2 && CWorld::Players[1].pPed)
+            {
+                float breath = CWorld::Players[1].pPed->GetPlayerData()->m_fBreath /
+                               CStats::GetFatAndMuscleModifier(STAT_MODIFIER_BREATH_UNDERWATER);
+
+                CSprite2d::DrawBarChart((int)fInfoLeft, (int)(fInfoTop + fInfoHeight * 1.675f),
+                                        (int)(fInfoWidth * 0.55f), (int)(fInfoHeight * 0.095f), breath * 100.0f, 0,
+                                        false, true, HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE), CRGBA(0, 0, 0, 0));
+            }
+        }
+    }
+
+    // the money, shown for a while after it changes
+    if (m_LastDisplayScore != CWorld::Players[CWorld::PlayerInFocus].DisplayScore)
+    {
+        alpha = DrawFadeState(DS_DISPLAY_SCORE, true);
+        m_LastDisplayScore = CWorld::Players[CWorld::PlayerInFocus].DisplayScore;
+    }
+    else
+    {
+        alpha = DrawFadeState(DS_DISPLAY_SCORE, false);
+    }
+
+    if (m_DisplayScoreState != ZONE_OFF)
+    {
+        if (CWorld::Players[CWorld::PlayerInFocus].DisplayScore >= 0)
+        {
+            CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_GREEN, alpha));
+            sprintf(TempString, "$%08d", ABS(CWorld::Players[CWorld::PlayerInFocus].DisplayScore));
+        }
+        else
+        {
+            CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_RED, alpha));
+            sprintf(TempString, "-$%07d", ABS(CWorld::Players[CWorld::PlayerInFocus].DisplayScore));
+        }
+
+        AsciiToGxtChar(TempString, GxtTempString);
+
+        CFont::SetProportional(false);
+        CFont::SetBackground(false, false);
+        CFont::SetScale(fInfoWidth * 0.00525f * 0.54f, fInfoWidth * 0.00525f);
+        CFont::SetOrientation(FO_RIGHT);
+        CFont::SetRightJustifyWrap(0.0f);
+        CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
+        CFont::SetDropShadowPosition(0);
+        CFont::SetEdge(2);
+        CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
+
+        // 25.5% down the widget, smaller from ten million
+        if (CWorld::Players[CWorld::PlayerInFocus].DisplayScore >= 10000000)
+            CFont::SetScale(fInfoWidth * 0.00485f * 0.54f, fInfoWidth * 0.00485f);
+
+        CFont::PrintString(fInfoTextX, fInfoTop + fInfoHeight * 0.255f, GxtTempString);
+        CFont::SetEdge(0);
+    }
+
+    // the weapon and its ammo, shown for a while after it changes
+    if (m_LastWeapon != pPlayerPed->GetWeapon()->m_eWeaponType)
+    {
+        alpha = DrawFadeState(DS_WEAPON, true);
+        m_LastWeapon = pPlayerPed->GetWeapon()->m_eWeaponType;
+    }
+    else
+    {
+        alpha = DrawFadeState(DS_WEAPON, false);
+    }
+
+    if (m_WeaponState != ZONE_OFF)
+    {
+        // the icon, a square of 0.35 times the widget's width (0.4 on a screen narrower than 1.9:1) under the
+        // widget's right end (CWidgetPlayerInfo::Update and ::Draw, WidgetPlayerInfo.cpp), the count 90% down the box
+        float fWeaponPart = CDraw::GetAspectRatio() > 1.9f ? 0.35f : 0.4f;
+        float fWeaponBox = fInfoWidth * fWeaponPart;
+        float fWeaponLeft = fInfoLeft + fInfoWidth * (1.0f - fWeaponPart);
+        float fWeaponTop = fInfoTop + fInfoHeight;
+
+        MobileDrawWeaponIcon(pPlayerPed, fWeaponLeft, fWeaponTop, fWeaponBox, alpha);
+        DrawWeaponAmmo(pPlayerPed, (Int32)(fWeaponLeft + fWeaponBox * 0.5f), (Int32)(fWeaponTop + fWeaponBox * 0.9f),
+                       alpha);
+
+        if (CWorld::Players[1].pPed)
+        {
+            MobileDrawWeaponIcon(CWorld::Players[1].pPed, fWeaponLeft, fWeaponTop + fInfoHeight, fWeaponBox, alpha);
+            DrawWeaponAmmo(CWorld::Players[1].pPed, (Int32)(fWeaponLeft + fWeaponBox * 0.5f),
+                           (Int32)(fWeaponTop + fInfoHeight + fWeaponBox * 0.9f), alpha);
+        }
+    }
+#else
     CPed *pPlayerPed = CWorld::Players[CWorld::PlayerInFocus].pPed;
     float alpha;
 
@@ -3146,4 +3531,5 @@ void CHud::DrawPlayerInfo()
                            RsGlobal.screenWidth - (((RsGlobal.screenWidth * HUD_WEAPON_ICON_SCREEN_PART)) + SCALE_HUD_X(HUD_PLAYERINFO_RIGHT_MARGIN)) + (SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
                            GetYPosBasedOnHealth(CWorld::PlayerInFocus, SCALE_HUD_Y(HUD_PLAYERINFO_PLAYER2_WEAPON_Y) + SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), 12), alpha);
     }
+#endif
 }

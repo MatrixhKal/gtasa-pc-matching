@@ -20,16 +20,16 @@
 // the radar's place on the 640 x 448 screen that SCALE_HUD_X and SCALE_HUD_Y scale from: its left edge, its top
 // as a distance up from the screen's bottom, and its size. Real names unknown
 #ifdef PLATFORM_LINUX
-// Android's radar, at the screen's top left: the touch widget's square, its centre 50, 70 and its half-size 45
-// (TouchDefaultPhoneWidescreen.cfg's WIDGET_POSITION_RADAR), 90 across. The reference phone's RadarShapeR draws the map
-// across the full width and 90% of the height (its RadarRectY 0.9), its square corners (RadarShape 1) with no outline
-// (RadarOutline 0): 90 wide by 81 high, its top 4.5 down. Android's WIDGET_FLAG_PRESERVE_ASPECT scales both sides by
-// HUD_MULT_X (not HUD_MULT_Y), so the two height terms divide it back out at runtime, for SCALE_HUD_Y to put it back
-// (measured at 1200 x 540: 9.375..178.125 across, 8.4375..160.3125 down)
+// Android's radar, at the screen's top left: the touch widget's square, its centre 50, 70 and its half sizes 45, 45
+// (TouchDefaultPhoneWidescreen.cfg's WIDGET_POSITION_RADAR). WIDGET_FLAG_PRESERVE_ASPECT squares both halves at
+// HUD_MULT_X (not HUD_MULT_Y), so the square is 90 across and 90 down times HUD_MULT_X: a circle's map, not the 90 by 81
+// the reference phone's shaped radar config draws (its RadarShapeR), and the widget's disc round it. The two height
+// terms divide HUD_MULT_X back out, for SCALE_HUD_Y to put it back, and the top is the origin's 70 less those 45
+// (measured at 1200 x 540: 9.375..178.125 across, 0..168.75 down, the square touching the screen's top edge)
 #define RADAR_LEFT 5.0f  // real name unknown
-#define RADAR_TOP_FROM_BOTTOM (448.0f - 4.5f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
+#define RADAR_TOP_FROM_BOTTOM (448.0f - 70.0f + 45.0f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
 #define RADAR_WIDTH 90.0f  // real name unknown
-#define RADAR_HEIGHT (81.0f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
+#define RADAR_HEIGHT (90.0f * HUD_MULT_X / HUD_MULT_Y)  // real name unknown
 #else
 #define RADAR_LEFT 40.0f  // real name unknown
 #define RADAR_TOP_FROM_BOTTOM 104.0f  // real name unknown
