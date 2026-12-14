@@ -1193,6 +1193,29 @@ void CHud::DrawRadar()
                                       fThumbY + (int)(fSizeY * 0.05f) - 1.0f),
                                 CRGBA(255, 255, 255, 255));
         }
+
+        // the disc round the radar, a quarter at a time, as PC draws it: its quarters mirrored off the centre, its
+        // border outside the map (RADAR_* is the touch widget's here)
+        Sprites[HUD_RADAR_DISC].Draw(CRect((SCALE_HUD_X(RADAR_LEFT) - SCALE_HUD_X(HUD_RADAR_DISC_BORDER)),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) - SCALE_HUD_Y(HUD_RADAR_DISC_BORDER),
+                                           SCALE_HUD_X(RADAR_LEFT) + (SCALE_HUD_X(RADAR_WIDTH) * 0.5f),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + (SCALE_HUD_Y(RADAR_HEIGHT) * 0.5f)),
+                                     CRGBA(0, 0, 0, 255));
+        Sprites[HUD_RADAR_DISC].Draw(CRect(SCALE_HUD_X(RADAR_LEFT) + SCALE_HUD_X(RADAR_WIDTH) + SCALE_HUD_X(HUD_RADAR_DISC_BORDER),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) - SCALE_HUD_Y(HUD_RADAR_DISC_BORDER),
+                                           SCALE_HUD_X(RADAR_LEFT) + (SCALE_HUD_X(RADAR_WIDTH) * 0.5f),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + (SCALE_HUD_Y(RADAR_HEIGHT) * 0.5f)),
+                                     CRGBA(0, 0, 0, 255));
+        Sprites[HUD_RADAR_DISC].Draw(CRect((SCALE_HUD_X(RADAR_LEFT) - SCALE_HUD_X(HUD_RADAR_DISC_BORDER)),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + SCALE_HUD_Y(RADAR_HEIGHT) + SCALE_HUD_Y(HUD_RADAR_DISC_BORDER),
+                                           SCALE_HUD_X(RADAR_LEFT) + (SCALE_HUD_X(RADAR_WIDTH) * 0.5f),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + (SCALE_HUD_Y(RADAR_HEIGHT) * 0.5f)),
+                                     CRGBA(0, 0, 0, 255));
+        Sprites[HUD_RADAR_DISC].Draw(CRect(SCALE_HUD_X(RADAR_LEFT) + SCALE_HUD_X(RADAR_WIDTH) + SCALE_HUD_X(HUD_RADAR_DISC_BORDER),
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + SCALE_HUD_Y(RADAR_HEIGHT) + SCALE_HUD_Y(HUD_RADAR_DISC_BORDER),
+                                           SCALE_HUD_X(RADAR_LEFT) + SCALE_HUD_X(RADAR_WIDTH) * 0.5f,
+                                           HUD_BOTTOM_Y(RADAR_TOP_FROM_BOTTOM) + SCALE_HUD_Y(RADAR_HEIGHT) * 0.5f),
+                                     CRGBA(0, 0, 0, 255));
     }
 #else
     if (FrontEndMenuManager.m_field24 != RADAR_MODE_BLIPS_ONLY)
@@ -2985,113 +3008,12 @@ void CHud::DrawCrossHairs()
 // Android's player info, from CWidgetPlayerInfo::Draw (WidgetPlayerInfo.cpp): the touch widget's rect (the cfg's
 // WIDGET_POSITION_PLAYER_INFO, 555, 70, 75, 45, its centre and half sizes, its height in the x scale as the widget's
 // WIDGET_FLAG_PRESERVE_ASPECT makes it), the clock and the money right-justified at 55% of its width, the health, armour
-// and breath bars under them out to the same edge, the weapon in its right 35% (40% below a 1.9 aspect), the ammo under
-// the weapon and the wanted stars down its right edge. Its sizes are the widget's own: the ammo and the wanted stars in
-// its width, the clock, the money and the bars too. The widget's CFont::SetScale(s) is this build's SetScale(s * 0.54, s)
-// (Android's single value is its height, the width 54% of it). Always drawn while the HUD is: the mobile player info has
-// no fade states, only its bars flash (SHOULD_FLASH) and its wanted stars hide for the frame the level changes.
-static void DrawMobileWeaponIcon(CPed *pPed, const CRect &weaponRect, float fAlpha)
-{
-    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERLINEAR);
-
-    CWeaponInfo *pWeaponInfo = CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), WEAPONSKILL_STD);
-
-    if (pWeaponInfo->m_modelId > 0)
-    {
-        CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(pWeaponInfo->m_modelId);
-        RwTexDictionary *pTxd = CTxdStore::GetTxd(pModelInfo->GetTexDictionary());
-
-        if (pTxd)
-        {
-            RwTexture *pTexture = RwTexDictionaryFindHashNamedTexture(
-                pTxd, CKeyGen::AppendStringToKey(pModelInfo->GetHashKey(), "ICON"));
-
-            if (pTexture)
-            {
-                RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
-                RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(pTexture));
-
-                CSprite::RenderOneXLUSprite(weaponRect.left + (weaponRect.right - weaponRect.left) * 0.5f,
-                                            weaponRect.bottom + (weaponRect.top - weaponRect.bottom) * 0.5f, 10.0f,
-                                            (weaponRect.right - weaponRect.left) * 0.5f,
-                                            (weaponRect.top - weaponRect.bottom) * 0.5f, 255, 255, 255, 255,
-                                            1.0f, (UInt8)fAlpha, 0, 0);
-
-                RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
-            }
-        }
-    }
-    else
-    {
-        CHud::Sprites[HUD_FIST].Draw(weaponRect, CRGBA(255, 255, 255, fAlpha));
-    }
-}
-
-static void DrawMobileWeaponAmmo(CPed *pPed, const CRect &weaponRect, float fWidgetWidth)
-{
-    Int32 nAmmo = pPed->GetWeapon()->m_nAmmoTotal;
-    CWeaponInfo *pWeaponInfo = CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), WEAPONSKILL_STD);
-
-    // no count for infinite ammo (9999 or more spare), in a frenzy, for weapons without ammo, or in the first two slots
-    if (CMaths::Min(HUD_MAX_AMMO_SHOWN, nAmmo - pPed->GetWeapon()->GetWeaponAmmoInClip()) == HUD_MAX_AMMO_SHOWN ||
-        CDarkel::FrenzyOnGoing() || pPed->GetWeapon()->m_eWeaponType == WEAPONTYPE_UNARMED ||
-        pPed->GetWeapon()->m_eWeaponType == WEAPONTYPE_DETONATOR ||
-        (pPed->GetWeapon()->m_eWeaponType >= WEAPONTYPE_DILDO1 &&
-         pPed->GetWeapon()->m_eWeaponType < WEAPONTYPE_GRENADE) ||
-        pPed->GetWeapon()->m_eWeaponType == WEAPONTYPE_PARACHUTE || pWeaponInfo->GetWeaponFireType() == FIRETYPE_USE ||
-        pWeaponInfo->m_nWeaponSlot < 2)
-        return;
-
-    char TempString[HUD_STRING_LENGTH];
-    char GxtTempString[HUD_STRING_LENGTH];
-
-    int32 nClipSize =
-        CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), pPed->GetWeaponSkill())->m_nAmmo;
-
-    // "spare-clip" for weapons with a real clip (the flamethrower's in tenths), else the total
-    if (nClipSize > 1 && nClipSize < HUD_NO_CLIP_SIZE)
-    {
-        if (pPed->GetWeapon()->m_eWeaponType == WEAPONTYPE_FLAMETHROWER)
-            sprintf(TempString, "%d-%d",
-                    (nAmmo - pPed->GetWeapon()->GetWeaponAmmoInClip()) / HUD_FLAMETHROWER_AMMO_SCALE,
-                    pPed->GetWeapon()->GetWeaponAmmoInClip() / HUD_FLAMETHROWER_AMMO_SCALE);
-        else
-            sprintf(TempString, "%d-%d", nAmmo - pPed->GetWeapon()->GetWeaponAmmoInClip(),
-                    pPed->GetWeapon()->GetWeaponAmmoInClip());
-    }
-    else
-    {
-        sprintf(TempString, "%d", nAmmo);
-    }
-
-    AsciiToGxtChar(TempString, GxtTempString);
-
-    CFont::SetBackground(false, false);
-    CFont::SetOrientation(FO_CENTRE);
-    CFont::SetCentreSize(SCALE_HUD_X(640.0f));
-    CFont::SetProportional(true);
-    CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-    CFont::SetEdge(1);
-    CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_LIGHTBLUE, 255));
-    CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-
-    float fTextScale = fWidgetWidth * 0.0055f;
-    CFont::SetScale(fTextScale * 0.54f, fTextScale);
-
-    // shrink the text to fit 42.5% of the widget's width
-    float fAvailableWidth = fWidgetWidth * 0.425f;
-    float fLength = CFont::GetStringWidth(GxtTempString, true, false);
-
-    if (fLength > fAvailableWidth)
-    {
-        fTextScale *= fAvailableWidth / fLength;
-        CFont::SetScale(fTextScale * 0.54f, fTextScale);
-    }
-
-    CFont::PrintString(weaponRect.left + (weaponRect.right - weaponRect.left) * 0.5f,
-                       weaponRect.bottom + (weaponRect.top - weaponRect.bottom) * 0.9f, GxtTempString);
-}
-
+// and breath bars under them out to the same edge, and the wanted stars down its right edge. The weapon is PC's, drawn
+// in CHud::DrawPlayerInfo after this in the widget's weapon column (its right 35%, 40% below a 1.9 aspect). Its sizes
+// are the widget's own: the wanted stars in its width, the clock, the money and the bars too. The widget's
+// CFont::SetScale(s) is this build's SetScale(s * 0.54, s) (Android's single value is its height, the width 54% of it).
+// Always drawn while the HUD is: the mobile player info has no fade states, only its bars flash (SHOULD_FLASH) and its
+// wanted stars hide for the frame the level changes.
 void CHud::DrawPlayerInfoMobile(CPed *pPlayerPed)
 {
     float fLeft = 480.0f * HUD_MULT_X;  // 555 - 75
@@ -3227,23 +3149,6 @@ void CHud::DrawPlayerInfoMobile(CPed *pPlayerPed)
         }
     }
 
-    // the weapon, in the widget's right: 35% of its width, square, from its top (40% below a 1.9 aspect); the ammo
-    // under it
-    float fWeaponPart = CDraw::GetAspectRatio() > 1.9f ? 0.35f : 0.4f;
-    CRect rectWeapon(fRight - fWidth * fWeaponPart, fTop, fRight, fTop + fWidth * fWeaponPart);
-
-    DrawMobileWeaponIcon(pPlayerPed, rectWeapon, 255.0f);
-    DrawMobileWeaponAmmo(pPlayerPed, rectWeapon, fWidth);
-
-    if (CWorld::Players[1].pPed)
-    {
-        CRect rectPlayerTwoWeapon(rectWeapon.left, rectWeapon.bottom + fHeight, rectWeapon.right,
-                                  rectWeapon.top + fHeight);
-
-        DrawMobileWeaponIcon(CWorld::Players[1].pPed, rectPlayerTwoWeapon, 255.0f);
-        DrawMobileWeaponAmmo(CWorld::Players[1].pPed, rectPlayerTwoWeapon, fWidth);
-    }
-
     // the wanted stars, right to left down the widget's right edge: the level's in yellow (flashing for two seconds
     // after a change), the stars it drops back to after parole in a dim flashing yellow, the rest black outlines
     {
@@ -3314,8 +3219,47 @@ void CHud::DrawPlayerInfoMobile(CPed *pPlayerPed)
 void CHud::DrawPlayerInfo()
 {
 #ifdef PLATFORM_LINUX
-    DrawPlayerInfoMobile(CWorld::Players[CWorld::PlayerInFocus].pPed);
-    return;
+    {
+        // Android's player info is the touch widget's (DrawPlayerInfoMobile); the weapon is PC's, in the widget's
+        // weapon column: its right edge on the widget's (630 units across, 555 + 75), its top PC's and the ammo under
+        // it. The mobile player info has no fade state of its own, so the weapon's is the PC one's.
+        CPed *pPlayerPed = CWorld::Players[CWorld::PlayerInFocus].pPed;
+        float alpha;
+
+        DrawPlayerInfoMobile(pPlayerPed);
+
+        if (m_LastWeapon != pPlayerPed->GetWeapon()->m_eWeaponType)
+        {
+            alpha = DrawFadeState(DS_WEAPON, true);
+            m_LastWeapon = pPlayerPed->GetWeapon()->m_eWeaponType;
+        }
+        else
+        {
+            alpha = DrawFadeState(DS_WEAPON, false);
+        }
+
+        if (m_WeaponState != ZONE_OFF)
+        {
+            Int32 nWeaponX = 630.0f * HUD_MULT_X - SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH);
+            Int32 nWeaponY = SCALE_HUD_Y(HUD_PLAYERINFO_WEAPON_Y);
+
+            DrawWeaponIcon(pPlayerPed, nWeaponX, nWeaponY, alpha);
+            DrawWeaponAmmo(pPlayerPed, nWeaponX + (Int32)(SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
+                           nWeaponY + (Int32)SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
+
+            if (CWorld::Players[1].pPed)
+            {
+                Int32 nPlayer2WeaponY = nWeaponY + (Int32)SCALE_HUD_X(90.0f);
+
+                DrawWeaponIcon(CWorld::Players[1].pPed, nWeaponX, nPlayer2WeaponY, alpha);
+                DrawWeaponAmmo(CWorld::Players[1].pPed,
+                               nWeaponX + (Int32)(SCALE_HUD_X(HUD_PLAYERINFO_WEAPON_ICON_WIDTH) * 0.5f),
+                               nPlayer2WeaponY + (Int32)SCALE_HUD_Y(HUD_PLAYERINFO_AMMO_Y_OFFSET), alpha);
+            }
+        }
+
+        return;
+    }
 #endif
 
     CPed *pPlayerPed = CWorld::Players[CWorld::PlayerInFocus].pPed;
