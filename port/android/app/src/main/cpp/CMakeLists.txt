@@ -6,6 +6,16 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# The APK is the debug variant: Gradle configures CMake with CMAKE_BUILD_TYPE=Debug, and the
+# NDK's legacy toolchain (r26, its default) gives Debug no optimization flag at all (the
+# Debug flags add only -fno-limit-debug-info; -O3 -DNDEBUG is Release's). Gradle's cFlags
+# reached the C compiler alone. Every C++ unit -- src/Game, the renderer, the platform layer,
+# SDL2, ImGui -- would compile at clang's -O0, where the Linux port builds the same sources
+# at -O2 (RelWithDebInfo). Both languages get -O2 here, every target included: the C sources
+# (RenderWare, zlib, PNG, vorbis) keep the -O2 they had, and the C++ ones gain it.
+set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O2")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O2")
+
 get_filename_component(REPO_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../../.. ABSOLUTE)
 set(SDL2_DIR "${REPO_ROOT}/port/android/third_party/SDL2")
 set(OPENAL_DIR "${REPO_ROOT}/port/android/third_party/openal")
@@ -95,6 +105,14 @@ add_library(main SHARED main.c ${GTASA_CORE_OBJECTS} $<TARGET_OBJECTS:gtasa_imgu
 set_target_properties(main PROPERTIES LINKER_LANGUAGE CXX)
 
 target_compile_options(main PRIVATE -Wall -Wextra -O2)
+
+# libmain.so holds the whole game, and nothing outside it interposes its symbols (SDL2 is a
+# .so of its own; OpenAL, vorbis and the C++ runtime are linked in). Without this, every call
+# to a default-visibility function in another unit goes through its PLT entry and every
+# intra-library global through the GOT; with it the link binds both directly (RwEngineInstance
+# alone is read by nearly every RenderWare call). The exported names (SDL_main, gtasa_main,
+# the JNI entry points) stay in dynsym: only the references inside the library change.
+target_link_options(main PRIVATE "-Wl,-Bsymbolic")
 
 # c++_static and c++abi first: the NDK's static C++ runtime, linked into libmain.so itself
 # so the APK needs no libc++_shared.so, and the game does not borrow the copies SDL2 may

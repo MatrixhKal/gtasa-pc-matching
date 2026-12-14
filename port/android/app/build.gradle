@@ -20,7 +20,9 @@ android {
 
         externalNativeBuild {
             cmake {
-                cFlags '-O2'
+                // The optimization level is the CMakeLists' (src/main/cpp/CMakeLists.txt):
+                // Gradle's cFlags reached the C compiler alone, and the NDK's legacy
+                // toolchain leaves the debug build type without any -O.
                 arguments '-DANDROID_STL=c++_static'
             }
         }
