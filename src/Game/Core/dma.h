@@ -99,6 +99,19 @@ inline Int64 ClFtol(float f)
 #define HUD_RIGHT_X(x) (SCREEN_WIDTH - SCALE_HUD_X(x))
 #define HUD_BOTTOM_Y(y) (SCREEN_HEIGHT - SCALE_HUD_Y(y))
 #define HUD_CENTER_Y(y) (RsGlobal.screenHeight / 2 - SCALE_HUD_Y(y))
+// The PC HUD's own proportions where it is drawn on the phone's wide screen: the 640 x 448 frame sat on a 4:3
+// screen, so a length across it is 448 / 640 * 4 / 3 = 14 / 15 of a length down it, and the player info and the
+// wanted stars keep that (HUD_MULT_X_PC) where the touch widgets use the wide screen's HUD_MULT_X. On PC these are
+// HUD_MULT_X and the screen's width, so their sites keep their tokens
+#ifdef PLATFORM_LINUX
+#define HUD_MULT_X_PC (HUD_MULT_Y * (14.0f / 15.0f))
+#define HUD_SCREEN_WIDTH_PC (DEFAULT_HUD_WIDTH * HUD_MULT_X_PC)
+#else
+#define HUD_MULT_X_PC HUD_MULT_X
+#define HUD_SCREEN_WIDTH_PC RsGlobal.screenWidth
+#endif
+#define SCALE_HUD_X_PC(x) ((x) * HUD_MULT_X_PC)
+#define HUD_RIGHT_X_PC(x) (SCREEN_WIDTH - SCALE_HUD_X_PC(x))
 // the camera's view window and aspect ratio before the game's settings change them (CameraSize)
 #define DEFAULT_VIEWWINDOW 0.7f
 #define DEFAULT_ASPECTRATIO (4.0f / 3.0f)
@@ -152,13 +165,3 @@ inline Int64 ClFtol(float f)
 #define HUD_PLAYERINFO_WANTED_STAR_SPACING 18.0f
 #define HUD_PLAYERINFO_WANTED_SCALE_X 0.605f
 #define HUD_PLAYERINFO_WANTED_SCALE_Y 1.21f
-// The player info's touch widget (CWidgetPlayerInfo, TouchDefaultPhoneWidescreen.cfg's WIDGET_POSITION_PLAYER_INFO):
-// its origin 555, 70 and half sizes 75, 45 on the 640 x 448 screen, both halves squared at HUD_MULT_X by
-// WIDGET_FLAG_PRESERVE_ASPECT. Its left and right are the origin's x times HUD_MULT_X; its upper edge is the origin's
-// y times HUD_MULT_Y less the half height times HUD_MULT_X, the lower one plus it. The expressions below leave the two
-// height terms to divide HUD_MULT_X back out, for SCALE_HUD_Y to put it back
-#define HUD_PLAYERINFO_WIDGET_LEFT SCALE_HUD_X(480.0f)  // 555 - 75
-#define HUD_PLAYERINFO_WIDGET_RIGHT SCALE_HUD_X(630.0f)  // 555 + 75
-#define HUD_PLAYERINFO_WIDGET_TOP (SCALE_HUD_Y(70.0f) - SCALE_HUD_X(45.0f))  // 70 - 45 * HUD_MULT_X / HUD_MULT_Y
-#define HUD_PLAYERINFO_WIDGET_WIDTH SCALE_HUD_X(150.0f)  // 75 + 75
-#define HUD_PLAYERINFO_WIDGET_HEIGHT SCALE_HUD_X(90.0f)  // 45 + 45
